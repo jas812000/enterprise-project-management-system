@@ -292,6 +292,34 @@ def verify_project_foundation_security(operator):
     print('PASS: V49 foundation ownership, PUBLIC ACLs and guard isolation')
 
 
+def verify_pad_role_foundation(operator):
+    """Verify catalog expansion and closed PAD assignment boundary."""
+    if operator.sql("""
+        SELECT (SELECT count(*) FROM public.security_roles)=8
+           AND (SELECT count(*) FROM public.security_permissions)=32
+           AND (SELECT count(*) FROM public.security_role_permissions)=49
+           AND EXISTS (SELECT 1 FROM public.security_roles
+             WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER' AND is_system_defined AND is_active)
+        """) != 't':
+        raise AssertionError('V50 RBAC catalog mismatch')
+    if operator.sql("""
+        SELECT EXISTS (SELECT 1 FROM pg_trigger
+          WHERE tgrelid='public.security_user_roles'::regclass
+          AND tgname='trg_pad_assignment_closed' AND tgenabled='O')
+          AND NOT EXISTS (SELECT 1 FROM public.security_user_roles x
+            JOIN public.security_roles r USING(role_id)
+            WHERE r.code='PROJECT_ASSURANCE_DELIVERY_MANAGER')
+          AND NOT has_function_privilege('epms_rbac_runtime',
+            'public.epms_pad_assignment_closed()', 'EXECUTE')
+          AND NOT has_function_privilege('epms_app',
+            'public.epms_pad_assignment_closed()', 'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',
+            'public.epms_pad_assignment_closed()', 'EXECUTE')
+        """) != 't':
+        raise AssertionError('V50 PAD assignment boundary mismatch')
+    print('PASS: V50 RBAC catalog and closed PAD assignment boundary')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -315,9 +343,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 50)):
+    if versions != list(range(1, 51)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V49 pending'
+            'Disposable database must start with exactly V1–V50 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -333,11 +361,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V49 pending after staged V41 migration'
+            'Expected V42–V50 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -356,12 +384,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V49 migration incomplete or representative data changed'
+            'V42–V50 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V49 changed protected account/emergency function '
+            'V42–V50 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -369,7 +397,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V49 upgrade preserves representative '
+        'PASS: V41 to V50 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -380,6 +408,7 @@ def exercise_migrations(report, admin_password, container):
     verify_project_organizational_terminology(operator)
     verify_project_management_relationships(operator)
     verify_project_foundation_security(operator)
+    verify_pad_role_foundation(operator)
     verify_failed_elevation_cleanup(operator, report)
 
 

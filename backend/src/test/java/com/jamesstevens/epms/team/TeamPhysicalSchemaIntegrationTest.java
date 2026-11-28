@@ -38,7 +38,7 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "'public.team_leadership_assignments','INSERT,UPDATE,DELETE')"));
             assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app', "
                     + "'public.team_leadership_succession_events','INSERT,UPDATE,DELETE')"));
-            assertTrue(value(sql, "SELECT (SELECT count(*) FROM public.security_role_permissions)=35"));
+            assertTrue(value(sql, "SELECT (SELECT count(*) FROM public.security_role_permissions)=49"));
             assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles)"));
             assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_operational_functions"));
             assertTrue(value(sql, "SELECT count(*)=4 FROM public.project_team_functions"));
@@ -77,6 +77,8 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "','ARCHIVED','Cancelled during setup')");
             assertThrows(SQLException.class, () -> sql.execute("UPDATE public.teams "
                     + "SET name='Renamed' WHERE team_id='" + teamC + "'"));
+
+            verifyPadRoleFoundation(sql, actor, leader);
 
             UUID membership = id(sql, "INSERT INTO public.team_memberships("
                     + "organization_id,team_id,user_id,membership_period_number) VALUES ('"
@@ -192,6 +194,32 @@ class TeamPhysicalSchemaIntegrationTest {
         assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_setup_statuses"));
         assertTrue(value(sql, "SELECT count(*)=8 FROM public.project_lifecycle_statuses"));
         assertTrue(value(sql, "SELECT count(*)=0 FROM public.project_status_history"));
+    }
+
+    private static void verifyPadRoleFoundation(Statement sql, UUID actor, UUID target) throws SQLException {
+        assertTrue(value(sql, "SELECT count(*)=8 FROM public.security_roles"));
+        assertTrue(value(sql, "SELECT count(*)=32 FROM public.security_permissions"));
+        assertTrue(value(sql, "SELECT count(*)=6 FROM public.security_role_permissions rp "
+                + "JOIN public.security_roles r USING(role_id) "
+                + "WHERE r.code='PROJECT_ASSURANCE_DELIVERY_MANAGER'"));
+        SQLException direct = assertThrows(SQLException.class, () -> sql.execute(
+                "INSERT INTO public.security_user_roles(user_id,role_id) SELECT '" + target
+                + "',role_id FROM public.security_roles WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER'"));
+        assertEquals("42501", direct.getSQLState());
+        sql.execute("SET ROLE epms_rbac_runtime");
+        try {
+            SQLException generic = assertThrows(SQLException.class, () -> sql.execute(
+                    "SELECT public.epms_rbac_assign_role('" + actor + "','" + target
+                    + "','PROJECT_ASSURANCE_DELIVERY_MANAGER','Unauthorized PAD assignment')"));
+            assertEquals("42501", generic.getSQLState());
+        } finally {
+            sql.execute("RESET ROLE");
+        }
+        assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles x "
+                + "JOIN public.security_roles r USING(role_id) "
+                + "WHERE r.code='PROJECT_ASSURANCE_DELIVERY_MANAGER')"));
+        assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_effective_user_permissions "
+                + "WHERE permission_code LIKE 'PROJECT_PAD_%')"));
     }
 
     private static UUID newUser(Statement statement, UUID org, String prefix) throws SQLException {

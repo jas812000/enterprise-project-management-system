@@ -143,3 +143,15 @@ The following ten constraints were explicitly approved. This approval does **not
 10. **Administrative history:** Capture authenticated actor identity, target, action, timestamp, and outcome; protect history against unauthorized modification. Actor identity must come from the authenticated principal, not a client-supplied identifier.
 
 **Implementation boundary:** These rules require authenticated Java enforcement, least-privileged administrative database access, and negative/concurrency tests. The V12 migration is not modified by this record. Any necessary change to an already-applied migration's seed policy must use a subsequent versioned migration.
+
+## 10. Phase 13 B3.1 approved PAD extension
+
+V50 adds the eighth role and fourteen approved permissions/mappings. The existing V12 grants are preserved. The 35 V12 mappings were subsequently approved subject to documented scope constraints. Catalog counts after V50: 8 roles, 32 permissions, 49 mappings.
+
+| Role | New permission identifiers |
+|---|---|
+| `ORG_ADMIN` | `PROJECT_SECTION_TERMINOLOGY_MANAGE`, `PROJECT_TEAM_CLASSIFICATION_MANAGE`, `PROJECT_MANAGER_APPOINT`, `PAD_MANAGER_APPOINT`, `PROJECT_MANAGEMENT_ALTERNATE_MANAGE`, `PROJECT_GOVERNANCE_DISPUTE_RESOLVE` |
+| `PROJECT_MANAGER` | `PROJECT_DEVELOPMENT_TEAM_ALLOCATE`, `PROJECT_PAD_TEAM_REQUEST` |
+| `PROJECT_ASSURANCE_DELIVERY_MANAGER` | `PROJECT_PAD_TEAM_ALLOCATE`, `PROJECT_PAD_OVERSIGHT_READ`, `PROJECT_PAD_REVIEW_COORDINATE`, `PROJECT_PAD_RETURN_COORDINATE`, `PROJECT_PAD_DELIVERY_COORDINATE`, `PROJECT_PAD_CLOSEOUT_VERIFY` |
+
+PAD assignment is closed at the underlying table, including V13 generic assignment. The effective permission view excludes PAD, as it already excludes TEAM_LEAD. No PAD appointment, notification, visibility, or operational command is activated by V50. Existing PM and ORG_ADMIN grants remain; new grants do not authorize a resource operation without a protected command and scope recheck. B3.4/B5 must replace the closed guard with protected appointment synchronization, enforce RB01–RB16 including incompatibility, dormant alternates, revocation freshness and audit; B3.4 must reconcile V37/V38 visibility and personal notifications. Generic PM assignment behavior is unchanged pending protected PM scope integration; never treat that role alone as Project-specific authority.
