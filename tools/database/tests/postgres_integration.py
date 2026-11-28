@@ -364,6 +364,31 @@ def verify_team_classification_command(operator):
     print('PASS: V52 protected classification command and historical epoch reference')
 
 
+def verify_pad_appointment_predicate(operator):
+    """Verify V53 internal-only predicate ownership and closed writers."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_pad_has_authority(uuid,uuid,text)')
+        """) != 't':
+        raise AssertionError('V53 internal PAD predicate ACL mismatch')
+    if operator.sql("""
+        SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=
+          'public.project_management_assignments'::regclass AND
+          tgname='trg_project_management_closed' AND tgenabled='O')
+          AND NOT public.epms_project_pad_has_authority(NULL,NULL,NULL)
+        """, admin=True) != 't':
+        raise AssertionError('V53 closed management guard or null denial mismatch')
+    print('PASS: V53 internal appointment predicate and closed management boundary')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -387,9 +412,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 53)):
+    if versions != list(range(1, 54)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V52 pending'
+            'Disposable database must start with exactly V1–V53 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -405,11 +430,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V52 pending after staged V41 migration'
+            'Expected V42–V53 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -430,12 +455,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V52 migration incomplete or representative data changed'
+            'V42–V53 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V52 changed protected account/emergency function '
+            'V42–V53 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -443,7 +468,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V52 upgrade preserves representative '
+        'PASS: V41 to V53 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -457,6 +482,7 @@ def exercise_migrations(report, admin_password, container):
     verify_pad_role_foundation(operator)
     verify_section_commands(operator)
     verify_team_classification_command(operator)
+    verify_pad_appointment_predicate(operator)
     verify_failed_elevation_cleanup(operator, report)
 
 

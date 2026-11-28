@@ -81,6 +81,7 @@ class TeamPhysicalSchemaIntegrationTest {
             verifyPadRoleFoundation(sql, actor, leader);
             verifySectionCommands(sql, org, actor);
             verifyClassificationCommands(sql, org, actor, teamB, teamC);
+            verifyPadAppointmentPredicate(sql, org, actor);
 
             UUID membership = id(sql, "INSERT INTO public.team_memberships("
                     + "organization_id,team_id,user_id,membership_period_number) VALUES ('"
@@ -332,6 +333,68 @@ class TeamPhysicalSchemaIntegrationTest {
         assertTrue(value(sql, "SELECT c.ended_at IS NOT NULL AND c.team_function_code='DEVELOPMENT' "
                 + "FROM public.project_team_participations p JOIN public.project_team_classifications c "
                 + "ON c.classification_id=p.classification_id WHERE p.classification_id='" + first + "'"));
+    }
+
+    private static boolean padAuthority(Statement sql, UUID user, UUID section) throws SQLException {
+        return value(sql, "SELECT public.epms_project_pad_has_authority('" + user + "','" + section
+                + "','PROJECT_PAD_OVERSIGHT_READ')");
+    }
+
+    private static void padRoleFixture(Statement sql, UUID user) throws SQLException {
+        sql.execute("INSERT INTO public.security_user_roles(user_id,role_id) SELECT '" + user
+                + "',role_id FROM public.security_roles WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER'");
+    }
+
+    private static void padAppointmentFixture(Statement sql, UUID org, UUID section, UUID user,
+                                              UUID admin, String type, String priority) throws SQLException {
+        sql.execute("INSERT INTO public.project_management_assignments(organization_id,section_id,"
+                + "operational_function_code,user_id,assignment_type,alternate_priority,appointed_by_user_id) "
+                + "VALUES ('" + org + "','" + section + "','PROJECT_ASSURANCE_DELIVERY','" + user + "','"
+                + type + "'," + priority + ",'" + admin + "')");
+    }
+
+    private static void verifyPadAppointmentPredicate(Statement sql, UUID org, UUID admin) throws SQLException {
+        UUID pad = id(sql, "SELECT section_id FROM public.project_organizational_sections "
+                + "WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'");
+        UUID development = id(sql, "SELECT section_id FROM public.project_organizational_sections "
+                + "WHERE operational_function_code='PROJECT_MANAGEMENT'");
+        assertFalse(padAuthority(sql, admin, pad));
+        // Disposable fixture only: rollback restores all rows and both production guards.
+        Connection connection = sql.getConnection();
+        connection.setAutoCommit(false);
+        try {
+            UUID permanent = newUser(sql, org, "pad-permanent");
+            UUID acting = newUser(sql, org, "pad-acting");
+            UUID alternate = newUser(sql, org, "pad-alternate");
+            sql.execute("ALTER TABLE public.security_user_roles DISABLE TRIGGER trg_pad_assignment_closed");
+            sql.execute("ALTER TABLE public.project_management_assignments DISABLE TRIGGER trg_project_management_closed");
+            padRoleFixture(sql, permanent);
+            padRoleFixture(sql, acting);
+            padRoleFixture(sql, alternate);
+            assertFalse(padAuthority(sql, permanent, pad));
+            padAppointmentFixture(sql, org, pad, permanent, admin, "PERMANENT", "NULL");
+            padAppointmentFixture(sql, org, pad, alternate, admin, "ALTERNATE", "1");
+            assertTrue(padAuthority(sql, permanent, pad));
+            assertFalse(padAuthority(sql, permanent, development));
+            assertFalse(padAuthority(sql, alternate, pad));
+            assertFalse(value(sql, "SELECT public.epms_project_pad_has_authority('" + permanent + "','"
+                    + pad + "','PAD_MANAGER_APPOINT')"));
+            padAppointmentFixture(sql, org, pad, acting, admin, "ACTING", "NULL");
+            assertTrue(padAuthority(sql, acting, pad));
+            assertFalse(padAuthority(sql, permanent, pad));
+            sql.execute("UPDATE public.project_management_assignments SET ended_at=clock_timestamp(),"
+                    + "ended_by_user_id='" + admin + "',end_reason='Fixture closed' WHERE user_id='" + acting + "'");
+            assertFalse(padAuthority(sql, acting, pad));
+            assertTrue(padAuthority(sql, permanent, pad));
+            sql.execute("UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id='"
+                    + admin + "' WHERE user_id='" + permanent + "'");
+            assertFalse(padAuthority(sql, permanent, pad));
+        } finally {
+            connection.rollback();
+            connection.setAutoCommit(true);
+        }
+        assertTrue(value(sql, "SELECT NOT has_function_privilege('epms_rbac_runtime',"
+                + "'public.epms_project_pad_has_authority(uuid,uuid,text)','EXECUTE')"));
     }
 
     private static UUID newUser(Statement statement, UUID org, String prefix) throws SQLException {
