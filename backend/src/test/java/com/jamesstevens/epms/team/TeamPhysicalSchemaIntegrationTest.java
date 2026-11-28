@@ -51,6 +51,7 @@ class TeamPhysicalSchemaIntegrationTest {
             UUID org = id(sql, "INSERT INTO public.organizations(name) "
                     + "VALUES ('Team Schema Test') RETURNING organization_id");
             UUID actor = newUser(sql, org, "actor");
+            verifyProjectFoundation(sql, org, actor);
             UUID leader = newUser(sql, org, "leader");
             UUID alternate = newUser(sql, org, "alternate");
             UUID third = newUser(sql, org, "third");
@@ -115,6 +116,28 @@ class TeamPhysicalSchemaIntegrationTest {
             assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles "
                     + "WHERE user_id='" + alternate + "')"));
         }
+    }
+
+    private static void verifyProjectFoundation(Statement sql, UUID org, UUID actor) throws SQLException {
+        assertTrue(value(sql, "SELECT count(*)=8 FROM public.project_lifecycle_statuses"));
+        assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_setup_statuses"));
+        String prefix = "INSERT INTO public.projects(organization_id,created_by_user_id,"
+                + "updated_by_user_id,name) VALUES ('" + org + "','" + actor + "','" + actor + "',";
+        UUID project = id(sql, prefix + "'Foundation Project') RETURNING project_id");
+        String filter = " WHERE project_id='" + project + "'";
+        assertTrue(value(sql, "SELECT setup_status_code='PENDING_SETUP' AND lifecycle_status_code IS NULL "
+                + "AND start_date IS NULL AND end_date IS NULL FROM public.projects" + filter));
+        assertTrue(value(sql, "SELECT uuid_extract_version(project_id)=7 FROM public.projects" + filter));
+        assertThrows(SQLException.class, () -> sql.execute(prefix + "' foundation   project ')"));
+        assertThrows(SQLException.class, () -> sql.execute("UPDATE public.projects SET "
+                + "start_date='2027-02-01',end_date='2027-01-01'" + filter));
+        assertThrows(SQLException.class, () -> sql.execute("UPDATE public.projects SET "
+                + "setup_status_code='FINALIZED',lifecycle_status_code='PLANNED',"
+                + "start_date='2027-01-01',end_date='2027-02-01'" + filter));
+        assertThrows(SQLException.class, () -> sql.execute("DELETE FROM public.projects" + filter));
+        assertThrows(SQLException.class, () -> sql.execute("TRUNCATE public.project_status_history"));
+        assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app',"
+                + "'public.projects','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"));
     }
 
     private static UUID newUser(Statement statement, UUID org, String prefix) throws SQLException {
