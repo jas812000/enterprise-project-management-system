@@ -24,3 +24,28 @@ V47 initializes two default sections for existing organizations, with UUIDv7, sa
 
 ## B2.4 — V48 closed management and participation foundation
 Management appointments use a single scoped relationship table, with Project or PAD section scope, permanent/acting/alternate types, temporal endpoints, same-organization actors and partial unique indexes for current appointments, users and alternate priority. Participation is many-to-many with a current unique Project–Team pair, same-organization classification reference and mandatory end reason/comment; reason seeds are provisional. All relationship writes are blocked until protected operations exist. No RBAC grants or automatic appointments. Historical rows and current projection `projects.project_manager_user_id` must be maintained atomically by future commands. The classification FK intentionally prevents changing a referenced classification; before enabling reclassification, reconcile with historical classification periods. Cross-scope PM/PAD incompatibility, eligibility, overlap prevention for backdated periods, acting/alternate atomic activation, actor authorization, security revocation, history-writing and locking remain B3/B5 requirements. V48 tests verify closed writes, seed counts, empty relationships and runtime denial; positive appointment and participation scenarios must be tested when protected writers are enabled.
+
+## B2.5 — V49 physical and security reconciliation
+
+Review baseline C05 `3399d60`: V1–V48 registry SHA-256 values match the original collection, supplement and generated migrations. V49 fixes mutable setup/lifecycle catalogs, adds explicit Project truncate protection, and closes status-history INSERT until a protected lifecycle writer exists. Existing UPDATE/DELETE/TRUNCATE history protection remains. No new runtime privileges, extensions or owners. Tests verify migration ownership, PUBLIC ACLs, guard execution restrictions and negative mutation scenarios. The local validator additionally verifies the full migration inventory and registered hashes.
+
+### Outstanding requirements and release prerequisites
+
+| Finding | Required resolution before enabling affected operations | Owning batch |
+|---|---|---|
+| Current PM projection can diverge from appointment history | Protected atomic assignment/projection writer; active or acting eligibility and revocation; test stale projections | B5 |
+| Partial unique indexes constrain current rows only | Enforce nonoverlapping periods per scope/type, alternate priority and user; participation periods per Project/Team; concurrency and historical negative tests | B5 |
+| Classification FK pins a single Team/function row | Introduce immutable temporal classification identity before enabling reclassification, preserve old participation references; no auto-classification | B3/B5 |
+| Fresh organizations lack default section initialization | Atomic provisioning and default restore, version compare-and-set, append-only naming history | B3 |
+| Management assignment scope does not enforce cross-scope incompatibility | PM/PAD incompatibility (including alternates), active HUMAN eligibility, actual authority and separation; strict/conditional conflict policy | B3/B5 |
+| Dormant alternate activation conflicts with same-user current unique index | End dormant period and create acting appointment atomically; no planned emergency activation | B5 |
+| Reason catalogs provisional; status history reason code has no catalog FK | Reconcile reason taxonomy and protected event validation before transition commands | B6 |
+| Status/setup flags, dates and version alone do not implement readiness or terminal lifecycle | Protected finalization and transition commands, atomic history, immutable terminal facts, permitted archival, explicit resume | B4/B6/B7 |
+| No effective Project/PAD permissions or API | Explicit protected command grants and scoped reads, no table grants, no implicit admin override | B3 onward |
+| Remaining logical entities not yet physical | Schedule/milestones, review cycles, acceptance/closeout, governance, communication and attachments by owning batches | B4–B10 |
+
+### Locking contract for subsequent protected writers
+
+V12/V13/V15 and V28–V43 use shared security advisory transaction lock `(1832,12)`. V42 explicitly acquires this before per-user credential lock `hashtextextended(user_id::text,82302026)` and then user row locks. Project writers that interact with security, Team eligibility or assignments must acquire shared lock first, required per-user locks in deterministic UUID order, then affected rows in a documented deterministic order. Recheck authorization/eligibility after locking; never acquire shared lock while holding per-user or affected row locks in an incompatible order. This is a proposed integration contract to test in B3/B5, not an implemented concurrency guarantee. V38/V39 notification dispatch uses separate `(1832,38)` lock; avoid calling dispatch inline while holding business/security locks. Write durable events transactionally and dispatch separately, with cross-module deadlock/revocation tests in B5/B8. Existing functions remain unchanged. New protected functions must have dedicated reviewed ownership, fixed safe search_path, PUBLIC EXECUTE revoked, narrowly scoped runtime EXECUTE and tests for indirect grants.
+
+Persistent development database application remains separate from disposable acceptance; inspect migration utility target, current inventory, owner/ACL audit and backup before applying. No production or persistent migration is executed by this batch. B2 closes only the intentionally closed physical foundation; operational requirements remain pending in the table above.

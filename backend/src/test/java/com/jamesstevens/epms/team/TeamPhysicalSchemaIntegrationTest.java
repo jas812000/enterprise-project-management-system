@@ -54,6 +54,7 @@ class TeamPhysicalSchemaIntegrationTest {
             verifyProjectFoundation(sql, org, actor);
             verifyTerminologyFoundation(sql, org);
             verifyRelationshipFoundation(sql);
+            verifyProjectSecurityReconciliation(sql);
             UUID leader = newUser(sql, org, "leader");
             UUID alternate = newUser(sql, org, "alternate");
             UUID third = newUser(sql, org, "third");
@@ -173,6 +174,24 @@ class TeamPhysicalSchemaIntegrationTest {
         assertThrows(SQLException.class, () -> sql.execute("TRUNCATE public.project_status_history"));
         assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app',"
                 + "'public.projects','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"));
+    }
+
+    private static void verifyProjectSecurityReconciliation(Statement sql) throws SQLException {
+        assertThrows(SQLException.class, () -> sql.execute("UPDATE public.project_setup_statuses "
+                + "SET display_name=display_name WHERE code='PENDING_SETUP'"));
+        assertThrows(SQLException.class, () -> sql.execute("UPDATE public.project_lifecycle_statuses "
+                + "SET display_name=display_name WHERE code='PLANNED'"));
+        assertThrows(SQLException.class, () -> sql.execute("DELETE FROM public.project_lifecycle_statuses "
+                + "WHERE code='PLANNED'"));
+        assertThrows(SQLException.class, () -> sql.execute("INSERT INTO public.project_setup_statuses "
+                + "(code,display_name,sort_order) VALUES ('UNAPPROVED','Unapproved',30)"));
+        assertThrows(SQLException.class, () -> sql.execute("TRUNCATE public.projects CASCADE"));
+        assertThrows(SQLException.class, () -> sql.execute("INSERT INTO public.project_status_history "
+                + "(organization_id,project_id,new_status_code) SELECT organization_id,project_id,'PLANNED' "
+                + "FROM public.projects"));
+        assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_setup_statuses"));
+        assertTrue(value(sql, "SELECT count(*)=8 FROM public.project_lifecycle_statuses"));
+        assertTrue(value(sql, "SELECT count(*)=0 FROM public.project_status_history"));
     }
 
     private static UUID newUser(Statement statement, UUID org, String prefix) throws SQLException {

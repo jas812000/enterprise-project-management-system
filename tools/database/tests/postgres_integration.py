@@ -248,6 +248,50 @@ def verify_project_management_relationships(operator):
     print('PASS: V48 closed relationship foundation and runtime isolation')
 
 
+def verify_project_foundation_security(operator):
+    """Check all fourteen foundation tables, trigger functions and PUBLIC ACLs."""
+    if operator.sql("""
+        SELECT count(*)=14 AND bool_and(pg_get_userbyid(c.relowner)='epms_migrator'
+            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,
+                acldefault('r',c.relowner))) a WHERE a.grantee=0))
+        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relkind='r' AND c.relname IN (
+            'project_operational_functions','project_team_functions','projects',
+            'project_setup_statuses','project_lifecycle_statuses','project_status_history',
+            'project_hold_reasons','project_cancellation_reasons','project_organizational_sections',
+            'project_section_naming_history','project_team_classifications',
+            'project_management_assignments','project_team_participations',
+            'project_team_participation_end_reasons')
+        """) != 't':
+        raise AssertionError('Project foundation table owner or PUBLIC ACL mismatch')
+    if operator.sql("""
+        SELECT count(*)=5 AND bool_and(pg_get_userbyid(p.proowner)='epms_migrator'
+            AND NOT p.prosecdef AND NOT EXISTS (SELECT 1 FROM
+                aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0)
+            AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+            AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+            AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE'))
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname IN (
+            'epms_project_foundation_guard','epms_project_history_immutable',
+            'epms_project_section_foundation_guard','epms_project_terminology_closed',
+            'epms_project_relationships_closed')
+        """) != 't':
+        raise AssertionError('Project guard function ownership or ACL mismatch')
+    if operator.sql("""
+        SELECT count(*)=4 AND bool_and(t.tgenabled='O')
+        FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+        JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND NOT t.tgisinternal AND (c.relname,t.tgname) IN (
+            ('project_setup_statuses','trg_project_setup_catalog_fixed'),
+            ('project_lifecycle_statuses','trg_project_lifecycle_catalog_fixed'),
+            ('projects','trg_project_no_truncate'),
+            ('project_status_history','trg_project_history_insert_closed'))
+        """) != 't':
+        raise AssertionError('V49 foundation guards missing or disabled')
+    print('PASS: V49 foundation ownership, PUBLIC ACLs and guard isolation')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -271,9 +315,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 49)):
+    if versions != list(range(1, 50)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V48 pending'
+            'Disposable database must start with exactly V1–V49 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -289,11 +333,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V48 pending after staged V41 migration'
+            'Expected V42–V49 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -312,12 +356,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V48 migration incomplete or representative data changed'
+            'V42–V49 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V48 changed protected account/emergency function '
+            'V42–V49 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -325,7 +369,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V48 upgrade preserves representative '
+        'PASS: V41 to V49 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -335,6 +379,7 @@ def exercise_migrations(report, admin_password, container):
     verify_project_lifecycle_foundation(operator)
     verify_project_organizational_terminology(operator)
     verify_project_management_relationships(operator)
+    verify_project_foundation_security(operator)
     verify_failed_elevation_cleanup(operator, report)
 
 
