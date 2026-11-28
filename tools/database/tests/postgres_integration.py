@@ -130,72 +130,192 @@ def verify_emergency_privileges(operator):
     print('PASS: V44 internal emergency function remains restricted')
 
 
-def exercise_migrations(report, admin_password, container):
-    """Run actual migration and injected failure cleanup scenarios."""
-    operator = MIGRATE.Operator(argparse.Namespace(allow_elevation=True, \
-        admin_user='postgres'), report)
-    operator.admin_password = admin_password
-    operator.identity()
-    # Verify real psql quoting, including apostrophes and SQL punctuation.
-    probe = "literal' ; SELECT 42; --"
-    if operator.sql("SELECT :'probe';", probe=probe) != probe:
-        raise AssertionError('SQL parameter quoting changed the supplied value')
-    operator.audit()
-    info = operator.flyway('info')
-    versions = MIGRATE.pending(info)
-    if versions != list(range(1, 47)):
-        raise RuntimeError('Disposable database must start with exactly V1–V46 pending')
-    owners = MIGRATE.review_inventory(info, operator.config, \
-        MIGRATE.ROOT / 'backend/src/main/resources/db/migration')
-    operator.approved_versions = versions
-    migrate_to_prior_version(operator, owners, MIGRATE.ROOT / 'backend')
-    if MIGRATE.pending(operator.flyway('info')) != [42, 43, 44, 45, 46]:
-        raise RuntimeError('Expected V42–V46 pending after staged V41 migration')
-    operator.audit()
-    operator.owner_audit()
-    seed_prior_state(operator)
-    prior = snapshot(operator)
-    prior_acl = account_lifecycle_acl(operator)
-    verify_backup_restore(container, report, prior)
-    operator.approved_versions = [42, 43, 44, 45, 46]
-    operator.apply([])
-    operator.approved_versions = None
-    operator.flyway('validate')
-    if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
-        raise RuntimeError('V42–V46 migration incomplete or representative data changed')
-    if account_lifecycle_acl(operator) != prior_acl:
-        raise AssertionError(
-            'V42–V46 changed protected account/emergency function security metadata'
-        )
-    operator.audit()
-    operator.owner_audit()
-    print('PASS: V41 to V46 upgrade preserves representative Team and security data')
-    verify_notification_privileges(operator)
-    verify_emergency_privileges(operator)
-    if operator.sql("SELECT count(*)=4 FROM public.project_team_functions") != 't':
+
+def verify_project_function_catalogs(operator):
+    """Verify V45 functional catalogs and runtime privilege isolation."""
+    if operator.sql(
+        "SELECT count(*)=4 FROM public.project_team_functions"
+    ) != 't':
         raise AssertionError('V45 functional catalog missing')
-    for runtime in ('epms_app', 'epms_rbac_runtime', 'epms_bootstrap_runtime'):
-        for table in ('project_operational_functions', 'project_team_functions'):
-            if operator.sql("SELECT has_table_privilege(:'runtime', :'table',"
-                            "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE');",
-                            runtime=runtime, table='public.' + table) != 'f':
-                raise AssertionError('V45 catalog exposed to runtime identity')
+
+    for runtime in (
+        'epms_app',
+        'epms_rbac_runtime',
+        'epms_bootstrap_runtime',
+    ):
+        for table in (
+            'project_operational_functions',
+            'project_team_functions',
+        ):
+            if operator.sql(
+                "SELECT has_table_privilege(:'runtime', :'table',"
+                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE');",
+                runtime=runtime,
+                table='public.' + table,
+            ) != 'f':
+                raise AssertionError(
+                    'V45 catalog exposed to runtime identity'
+                )
+
     print('PASS: V45 catalog and runtime privilege isolation')
-    if operator.sql("SELECT count(*)=8 FROM public.project_lifecycle_statuses") != 't':
+
+
+def verify_project_lifecycle_foundation(operator):
+    """Verify V46 lifecycle catalogs and runtime privilege isolation."""
+    if operator.sql(
+        "SELECT count(*)=8 FROM public.project_lifecycle_statuses"
+    ) != 't':
         raise AssertionError('V46 lifecycle catalog missing')
+
     if operator.sql("""
-        SELECT bool_and(NOT has_table_privilege(role_name, relation_name,
-          'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
-        FROM unnest(ARRAY['epms_app','epms_rbac_runtime','epms_bootstrap_runtime']) roles(role_name)
-        CROSS JOIN unnest(ARRAY['public.projects','public.project_status_history',
-          'public.project_setup_statuses','public.project_lifecycle_statuses',
-          'public.project_hold_reasons','public.project_cancellation_reasons']) relations(relation_name)
+        SELECT bool_and(NOT has_table_privilege(
+            role_name, relation_name,
+            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+        ))
+        FROM unnest(ARRAY[
+            'epms_app',
+            'epms_rbac_runtime',
+            'epms_bootstrap_runtime'
+        ]) roles(role_name)
+        CROSS JOIN unnest(ARRAY[
+            'public.projects',
+            'public.project_status_history',
+            'public.project_setup_statuses',
+            'public.project_lifecycle_statuses',
+            'public.project_hold_reasons',
+            'public.project_cancellation_reasons'
+        ]) relations(relation_name)
         """) != 't':
         raise AssertionError('V46 Project tables exposed to runtime')
+
     print('PASS: V46 lifecycle catalog and runtime privilege isolation')
 
 
+def verify_project_organizational_terminology(operator):
+    """Verify V47 default sections and runtime privilege isolation."""
+    if operator.sql("""
+        SELECT count(*)=2*(SELECT count(*) FROM public.organizations)
+        FROM public.project_organizational_sections
+        """) != 't':
+        raise AssertionError('V47 default section initialization missing')
+
+    if operator.sql(
+        "SELECT count(*)=0 FROM public.project_team_classifications"
+    ) != 't':
+        raise AssertionError('V47 unexpectedly classified existing Teams')
+
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(
+            role_name, relation_name,
+            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+        ))
+        FROM unnest(ARRAY[
+            'epms_app',
+            'epms_rbac_runtime',
+            'epms_bootstrap_runtime'
+        ]) roles(role_name)
+        CROSS JOIN unnest(ARRAY[
+            'public.project_organizational_sections',
+            'public.project_section_naming_history',
+            'public.project_team_classifications'
+        ]) relations(relation_name)
+        """) != 't':
+        raise AssertionError('V47 terminology tables exposed to runtime')
+
+    print(
+        'PASS: V47 default sections, no automatic '
+        'classification and runtime isolation'
+    )
+
+
+def exercise_migrations(report, admin_password, container):
+    """Run actual migration and injected failure cleanup scenarios."""
+    operator = MIGRATE.Operator(
+        argparse.Namespace(
+            allow_elevation=True,
+            admin_user='postgres',
+        ),
+        report,
+    )
+    operator.admin_password = admin_password
+    operator.identity()
+
+    # Verify real psql quoting, including apostrophes and SQL punctuation.
+    probe = "literal' ; SELECT 42; --"
+    if operator.sql("SELECT :'probe';", probe=probe) != probe:
+        raise AssertionError(
+            'SQL parameter quoting changed the supplied value'
+        )
+
+    operator.audit()
+    info = operator.flyway('info')
+    versions = MIGRATE.pending(info)
+
+    if versions != list(range(1, 48)):
+        raise RuntimeError(
+            'Disposable database must start with exactly V1–V47 pending'
+        )
+
+    owners = MIGRATE.review_inventory(
+        info,
+        operator.config,
+        MIGRATE.ROOT / 'backend/src/main/resources/db/migration',
+    )
+
+    operator.approved_versions = versions
+    migrate_to_prior_version(
+        operator,
+        owners,
+        MIGRATE.ROOT / 'backend',
+    )
+
+    upgrade_versions = [42, 43, 44, 45, 46, 47]
+
+    if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
+        raise RuntimeError(
+            'Expected V42–V47 pending after staged V41 migration'
+        )
+
+    operator.audit()
+    operator.owner_audit()
+    seed_prior_state(operator)
+
+    prior = snapshot(operator)
+    prior_acl = account_lifecycle_acl(operator)
+
+    verify_backup_restore(container, report, prior)
+
+    operator.approved_versions = upgrade_versions
+    operator.apply([])
+    operator.approved_versions = None
+    operator.flyway('validate')
+
+    if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
+        raise RuntimeError(
+            'V42–V47 migration incomplete or representative data changed'
+        )
+
+    if account_lifecycle_acl(operator) != prior_acl:
+        raise AssertionError(
+            'V42–V47 changed protected account/emergency function '
+            'security metadata'
+        )
+
+    operator.audit()
+    operator.owner_audit()
+
+    print(
+        'PASS: V41 to V47 upgrade preserves representative '
+        'Team and security data'
+    )
+
+    verify_notification_privileges(operator)
+    verify_emergency_privileges(operator)
+    verify_project_function_catalogs(operator)
+    verify_project_lifecycle_foundation(operator)
+    verify_project_organizational_terminology(operator)
     verify_failed_elevation_cleanup(operator, report)
+
 
 def verify_failed_elevation_cleanup(operator, report):
     """Verify temporary grants are cleaned up on an injected migration failure."""

@@ -52,6 +52,7 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "VALUES ('Team Schema Test') RETURNING organization_id");
             UUID actor = newUser(sql, org, "actor");
             verifyProjectFoundation(sql, org, actor);
+            verifyTerminologyFoundation(sql, org);
             UUID leader = newUser(sql, org, "leader");
             UUID alternate = newUser(sql, org, "alternate");
             UUID third = newUser(sql, org, "third");
@@ -116,6 +117,26 @@ class TeamPhysicalSchemaIntegrationTest {
             assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles "
                     + "WHERE user_id='" + alternate + "')"));
         }
+    }
+
+    private static void verifyTerminologyFoundation(Statement sql, UUID org) throws SQLException {
+        assertTrue(value(sql, "SELECT count(*)=0 FROM public.project_organizational_sections"));
+        sql.execute("INSERT INTO public.project_organizational_sections(organization_id,"
+                + "operational_function_code,display_name,manager_display_title) SELECT '" + org
+                + "',code,default_display_name,default_manager_title FROM public.project_operational_functions");
+        assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_organizational_sections"));
+        assertTrue(value(sql, "SELECT bool_and(uuid_extract_version(section_id)=7 AND version=0) "
+                + "FROM public.project_organizational_sections"));
+        assertThrows(SQLException.class, () -> sql.execute("UPDATE public.project_organizational_sections "
+                + "SET display_name='Changed'"));
+        assertThrows(SQLException.class, () -> sql.execute("DELETE FROM public.project_organizational_sections"));
+        assertThrows(SQLException.class, () -> sql.execute("TRUNCATE public.project_section_naming_history"));
+        assertThrows(SQLException.class, () -> sql.execute("TRUNCATE public.project_team_classifications"));
+        assertThrows(SQLException.class, () -> sql.execute("UPDATE public.project_operational_functions "
+                + "SET default_display_name='Changed'"));
+        assertTrue(value(sql, "SELECT count(*)=0 FROM public.project_team_classifications"));
+        assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app', "
+                + "'public.project_organizational_sections','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"));
     }
 
     private static void verifyProjectFoundation(Statement sql, UUID org, UUID actor) throws SQLException {
