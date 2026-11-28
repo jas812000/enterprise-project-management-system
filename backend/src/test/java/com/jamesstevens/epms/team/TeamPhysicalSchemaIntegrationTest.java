@@ -40,6 +40,14 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "'public.team_leadership_succession_events','INSERT,UPDATE,DELETE')"));
             assertTrue(value(sql, "SELECT (SELECT count(*) FROM public.security_role_permissions)=35"));
             assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles)"));
+            assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_operational_functions"));
+            assertTrue(value(sql, "SELECT count(*)=4 FROM public.project_team_functions"));
+            assertTrue(value(sql, "SELECT count(*)=3 FROM public.project_team_functions "
+                    + "WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'"));
+            assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app', "
+                    + "'public.project_team_functions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"));
+            assertThrows(SQLException.class, () -> sql.execute("UPDATE public.project_team_functions "
+                    + "SET operational_function_code='PROJECT_MANAGEMENT' WHERE code='REVIEW'"));
             UUID org = id(sql, "INSERT INTO public.organizations(name) "
                     + "VALUES ('Team Schema Test') RETURNING organization_id");
             UUID actor = newUser(sql, org, "actor");

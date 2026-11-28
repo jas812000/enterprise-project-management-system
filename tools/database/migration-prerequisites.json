@@ -195,5 +195,9 @@
     "backend/pom.xml": "82f20836b099255d9184fb46e169eda207b49760e6ae62a97a94c6c1c3646ed3",
     "backend/mvnw": "cae96cef89ebea3531221f4ae17c23cf8edf67d00eae8306d4186ae1bbed4d02",
     "backend/.mvn/wrapper/maven-wrapper.properties": "488e1b3f2e641779d4636abf9390845f901e64607261bc3c0b0bfe4fe96e6706"
+  },
+  "45": {
+    "owners": [],
+    "sha256": "39252fd4e918dcd2a044cc5f87190887aca656a6cdbd567473a8074f53dba2b9"
   }
 }
