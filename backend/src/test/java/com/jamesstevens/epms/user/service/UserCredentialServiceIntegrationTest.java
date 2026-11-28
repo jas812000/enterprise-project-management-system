@@ -1,5 +1,6 @@
 package com.jamesstevens.epms.user.service;
 
+import com.jamesstevens.epms.testsupport.OrganizationFixtureCleanup;
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
 import com.jamesstevens.epms.organization.service.OrganizationService;
 import com.jamesstevens.epms.user.dto.CreateUserRequest;
@@ -178,6 +179,7 @@ class UserCredentialServiceIntegrationTest {
             Integer remainingUsers = jdbcTemplate.queryForObject(
                     "SELECT count(*) FROM users", Integer.class);
             if (remainingUsers != null && remainingUsers == 0) {
+                OrganizationFixtureCleanup.removeDefaultSections(entityManager, ids.organizationId());
                 entityManager.createNativeQuery(
                                 "DELETE FROM organizations " +
                                         "WHERE organization_id = :organizationId"

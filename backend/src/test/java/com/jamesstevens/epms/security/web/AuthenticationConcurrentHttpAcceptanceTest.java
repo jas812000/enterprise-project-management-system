@@ -1,5 +1,6 @@
 package com.jamesstevens.epms.security.web;
 
+import com.jamesstevens.epms.testsupport.OrganizationFixtureCleanup;
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
 import com.jamesstevens.epms.organization.service.OrganizationService;
 import com.jamesstevens.epms.security.service.PasswordScreeningDecisionService;
@@ -120,6 +121,7 @@ class AuthenticationConcurrentHttpAcceptanceTest {
             jdbc.update("DELETE FROM account_unlock_grants WHERE user_id = ? OR granted_by = ?", userId, userId);
             jdbc.update("DELETE FROM user_credentials WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM users WHERE user_id = ?", userId);
+            OrganizationFixtureCleanup.removeDefaultSections(jdbc, organizationId);
             jdbc.update("DELETE FROM organizations WHERE organization_id = ?", organizationId);
         });
     }

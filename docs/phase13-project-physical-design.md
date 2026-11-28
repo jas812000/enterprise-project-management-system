@@ -53,3 +53,7 @@ Persistent development database application remains separate from disposable acc
 ## B3.1 — V50 PAD catalog and closed assignment foundation
 
 Adds the approved eighth role and fourteen permission definitions/mappings, preserves V12 grants, blocks all PAD role assignment inserts and excludes PAD from the generic effective permission view. No new runtime table grants or owners. Existing Team visibility and notifications remain unchanged until appointment-scoped integration. See `docs/security/rbac-permission-matrix.md` for the approved catalog extension and remaining activation requirements.
+
+## B3.2 — V51 protected section terminology
+
+Default sections initialize transactionally on organization insertion. A protected RBAC-runtime command requires a current eligible ORG_ADMIN with the terminology permission, checks organization scope and optimistic version under the shared security lock, and appends old/new terminology and actor history atomically. Restoration resets name and title, preserving description. Exact normalized uniqueness remains enforced by V47. The existing restricted RBAC function owner receives narrowly scoped table privileges; temporary migration elevation is recorded in the registry. Runtime identities receive no table grants. Java authenticated actor binding, simultaneous transaction testing, similar-name policy reconciliation and denied-attempt audit integration remain outstanding before operational release.

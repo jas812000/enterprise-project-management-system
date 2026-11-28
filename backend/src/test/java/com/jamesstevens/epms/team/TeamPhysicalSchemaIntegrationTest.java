@@ -79,6 +79,7 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "SET name='Renamed' WHERE team_id='" + teamC + "'"));
 
             verifyPadRoleFoundation(sql, actor, leader);
+            verifySectionCommands(sql, org, actor);
 
             UUID membership = id(sql, "INSERT INTO public.team_memberships("
                     + "organization_id,team_id,user_id,membership_period_number) VALUES ('"
@@ -137,10 +138,6 @@ class TeamPhysicalSchemaIntegrationTest {
     }
 
     private static void verifyTerminologyFoundation(Statement sql, UUID org) throws SQLException {
-        assertTrue(value(sql, "SELECT count(*)=0 FROM public.project_organizational_sections"));
-        sql.execute("INSERT INTO public.project_organizational_sections(organization_id,"
-                + "operational_function_code,display_name,manager_display_title) SELECT '" + org
-                + "',code,default_display_name,default_manager_title FROM public.project_operational_functions");
         assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_organizational_sections"));
         assertTrue(value(sql, "SELECT bool_and(uuid_extract_version(section_id)=7 AND version=0) "
                 + "FROM public.project_organizational_sections"));
@@ -220,6 +217,35 @@ class TeamPhysicalSchemaIntegrationTest {
                 + "WHERE r.code='PROJECT_ASSURANCE_DELIVERY_MANAGER')"));
         assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_effective_user_permissions "
                 + "WHERE permission_code LIKE 'PROJECT_PAD_%')"));
+    }
+
+    private static void verifySectionCommands(Statement sql, UUID org, UUID unauthorized) throws SQLException {
+        UUID admin = newUser(sql, org, "terminology-admin");
+        sql.execute("INSERT INTO public.security_user_roles(user_id,role_id) SELECT '" + admin
+                + "',role_id FROM public.security_roles WHERE code='ORG_ADMIN'");
+        UUID section = id(sql, "SELECT section_id FROM public.project_organizational_sections "
+                + "WHERE operational_function_code='PROJECT_MANAGEMENT'");
+        String command = "SELECT public.epms_project_command_section_terminology('";
+        String edit = "','" + section + "',0,'Engineering Management','Engineering Manager','Description',false)";
+        sql.execute("SET ROLE epms_rbac_runtime");
+        try {
+            assertEquals("42501", assertThrows(SQLException.class,
+                    () -> sql.execute(command + unauthorized + edit)).getSQLState());
+            assertTrue(value(sql, command + admin + edit + "=1"));
+            assertEquals("40001", assertThrows(SQLException.class,
+                    () -> sql.execute(command + admin + edit)).getSQLState());
+            assertTrue(value(sql, command + admin + "','" + section
+                    + "',1,NULL,NULL,NULL,true)=2"));
+        } finally {
+            sql.execute("RESET ROLE");
+        }
+        assertTrue(value(sql, "SELECT count(*)=2 AND bool_and(changed_by_user_id='" + admin
+                + "') FROM public.project_section_naming_history"));
+        assertTrue(value(sql, "SELECT s.version=2 AND s.display_name=f.default_display_name "
+                + "AND s.manager_display_title=f.default_manager_title AND s.description='Description' "
+                + "FROM public.project_organizational_sections s JOIN public.project_operational_functions f "
+                + "ON f.code=s.operational_function_code WHERE s.section_id='" + section + "'"));
+        assertThrows(SQLException.class, () -> sql.execute("DELETE FROM public.project_section_naming_history"));
     }
 
     private static UUID newUser(Statement statement, UUID org, String prefix) throws SQLException {

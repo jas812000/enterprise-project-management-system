@@ -25,3 +25,7 @@ ALTER ROLE epms_bootstrap_runtime PASSWORD 'bootstrap-test-only-local-container-
 
 -- Session-B2B: dedicated least-privilege function owner (test containers only).
 CREATE ROLE epms_auth_function_owner NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+-- Marker for guarded cleanup of disposable organization fixtures only.
+CREATE SCHEMA epms_test_fixture;
+REVOKE ALL ON SCHEMA epms_test_fixture FROM PUBLIC;

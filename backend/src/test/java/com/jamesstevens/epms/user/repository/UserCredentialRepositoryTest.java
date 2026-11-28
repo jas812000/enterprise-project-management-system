@@ -1,5 +1,6 @@
 package com.jamesstevens.epms.user.repository;
 
+import com.jamesstevens.epms.testsupport.OrganizationFixtureCleanup;
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
 import com.jamesstevens.epms.organization.service.OrganizationService;
 import com.jamesstevens.epms.user.dto.CreateUserRequest;
@@ -459,6 +460,7 @@ class UserCredentialRepositoryTest {
                         .setParameter("userId", userId)
                         .executeUpdate();
 
+                OrganizationFixtureCleanup.removeDefaultSections(entityManager, organizationId);
                 entityManager.createNativeQuery(
                                 "DELETE FROM organizations " +
                                         "WHERE organization_id = :organizationId"

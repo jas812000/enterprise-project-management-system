@@ -320,6 +320,25 @@ def verify_pad_role_foundation(operator):
     print('PASS: V50 RBAC catalog and closed PAD assignment boundary')
 
 
+def verify_section_commands(operator):
+    """Verify V51 restricted command ownership and execution privileges."""
+    if operator.sql("""
+        SELECT count(*)=2 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0)
+          AND (has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+            = (p.proname='epms_project_command_section_terminology')))
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname IN
+          ('epms_project_initialize_sections','epms_project_command_section_terminology')
+        """) != 't':
+        raise AssertionError('V51 protected command ownership or privileges mismatch')
+    print('PASS: V51 protected terminology command ownership and privileges')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -343,9 +362,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 51)):
+    if versions != list(range(1, 52)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V50 pending'
+            'Disposable database must start with exactly V1–V51 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -361,11 +380,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V50 pending after staged V41 migration'
+            'Expected V42–V51 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -378,18 +397,20 @@ def exercise_migrations(report, admin_password, container):
     verify_backup_restore(container, report, prior)
 
     operator.approved_versions = upgrade_versions
-    operator.apply([])
+    with patch.object(sys.stdin, 'isatty', return_value=True), \
+            patch('builtins.input', return_value='ELEVATE epms'):
+        operator.apply([MIGRATE.OWNERS[0]])
     operator.approved_versions = None
     operator.flyway('validate')
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V50 migration incomplete or representative data changed'
+            'V42–V51 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V50 changed protected account/emergency function '
+            'V42–V51 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -397,7 +418,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V50 upgrade preserves representative '
+        'PASS: V41 to V51 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -409,6 +430,7 @@ def exercise_migrations(report, admin_password, container):
     verify_project_management_relationships(operator)
     verify_project_foundation_security(operator)
     verify_pad_role_foundation(operator)
+    verify_section_commands(operator)
     verify_failed_elevation_cleanup(operator, report)
 
 

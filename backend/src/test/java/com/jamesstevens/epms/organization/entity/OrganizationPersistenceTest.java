@@ -1,5 +1,6 @@
 package com.jamesstevens.epms.organization.entity;
 
+import com.jamesstevens.epms.testsupport.OrganizationFixtureCleanup;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -179,6 +180,35 @@ class OrganizationPersistenceTest {
     }
 
     @Test
+    @Transactional
+    void fixtureCleanupRestoresSectionGuard() {
+        Organization organization = new Organization("Cleanup fixture", "Test-only cleanup");
+        entityManager.persist(organization);
+        entityManager.flush();
+        OrganizationFixtureCleanup.removeDefaultSections(entityManager, organization.getOrganizationId());
+        Number remaining = (Number) entityManager.createNativeQuery(
+                "SELECT count(*) FROM public.project_organizational_sections "
+                        + "WHERE organization_id = :organizationId")
+                .setParameter("organizationId", organization.getOrganizationId())
+                .getSingleResult();
+        assertEquals(0L, remaining.longValue());
+        assertEquals("O", entityManager.createNativeQuery("""
+                SELECT tgenabled::text FROM pg_trigger
+                WHERE tgrelid = 'public.project_organizational_sections'::regclass
+                    AND tgname = 'trg_project_section_foundation_guard'
+                """).getSingleResult());
+    }
+
+    @Test
+    void fixtureCleanupRejectsInactiveResourceLocalTransaction() {
+        try (EntityManager manager = entityManagerFactory.createEntityManager()) {
+            assertThrows(IllegalStateException.class,
+                    () -> OrganizationFixtureCleanup.removeDefaultSectionsResourceLocal(
+                            manager, UUID.randomUUID()));
+        }
+    }
+
+    @Test
     void rejectsStaleOrganizationUpdate() {
 
         UUID organizationId;
@@ -272,6 +302,7 @@ class OrganizationPersistenceTest {
                         cleanupManager.find(Organization.class, organizationId);
 
                 if (persistedOrganization != null) {
+                    OrganizationFixtureCleanup.removeDefaultSectionsResourceLocal(cleanupManager, organizationId);
                     cleanupManager.remove(persistedOrganization);
                 }
 

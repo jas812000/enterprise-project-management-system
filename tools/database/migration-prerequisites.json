@@ -219,5 +219,11 @@
   "50": {
     "owners": [],
     "sha256": "313eb3b46845bf0eaa711fb976c9c359c7b79a155ebba16e2d2fdefa39dad075"
+  },
+  "51": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "8c69968c198770eafafda8f651d86990b797894c890d9b018505899524ac0ebd"
   }
 }
