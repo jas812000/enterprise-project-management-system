@@ -228,6 +228,26 @@ def verify_project_organizational_terminology(operator):
     )
 
 
+def verify_project_management_relationships(operator):
+    """Verify V48 closed relationship foundation and runtime isolation."""
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(role_name, relation_name,
+            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+        FROM unnest(ARRAY['epms_app','epms_rbac_runtime','epms_bootstrap_runtime']) roles(role_name)
+        CROSS JOIN unnest(ARRAY['public.project_management_assignments',
+            'public.project_team_participations',
+            'public.project_team_participation_end_reasons']) relations(relation_name)
+        """) != 't':
+        raise AssertionError('V48 relationship tables exposed to runtime')
+    if operator.sql("""
+        SELECT NOT EXISTS (SELECT 1 FROM public.project_management_assignments)
+            AND NOT EXISTS (SELECT 1 FROM public.project_team_participations)
+            AND (SELECT count(*)=4 FROM public.project_team_participation_end_reasons)
+        """) != 't':
+        raise AssertionError('V48 relationship initialization incorrect')
+    print('PASS: V48 closed relationship foundation and runtime isolation')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -251,9 +271,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 48)):
+    if versions != list(range(1, 49)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V47 pending'
+            'Disposable database must start with exactly V1–V48 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -269,11 +289,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V47 pending after staged V41 migration'
+            'Expected V42–V48 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -292,12 +312,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V47 migration incomplete or representative data changed'
+            'V42–V48 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V47 changed protected account/emergency function '
+            'V42–V48 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -305,7 +325,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V47 upgrade preserves representative '
+        'PASS: V41 to V48 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -314,6 +334,7 @@ def exercise_migrations(report, admin_password, container):
     verify_project_function_catalogs(operator)
     verify_project_lifecycle_foundation(operator)
     verify_project_organizational_terminology(operator)
+    verify_project_management_relationships(operator)
     verify_failed_elevation_cleanup(operator, report)
 
 

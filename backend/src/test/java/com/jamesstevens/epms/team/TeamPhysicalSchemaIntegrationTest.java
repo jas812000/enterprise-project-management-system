@@ -53,6 +53,7 @@ class TeamPhysicalSchemaIntegrationTest {
             UUID actor = newUser(sql, org, "actor");
             verifyProjectFoundation(sql, org, actor);
             verifyTerminologyFoundation(sql, org);
+            verifyRelationshipFoundation(sql);
             UUID leader = newUser(sql, org, "leader");
             UUID alternate = newUser(sql, org, "alternate");
             UUID third = newUser(sql, org, "third");
@@ -117,6 +118,19 @@ class TeamPhysicalSchemaIntegrationTest {
             assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles "
                     + "WHERE user_id='" + alternate + "')"));
         }
+    }
+
+    private static void verifyRelationshipFoundation(Statement sql) throws SQLException {
+        assertTrue(value(sql, "SELECT count(*)=4 FROM public.project_team_participation_end_reasons"));
+        assertTrue(value(sql, "SELECT count(*)=0 FROM public.project_management_assignments"));
+        assertTrue(value(sql, "SELECT count(*)=0 FROM public.project_team_participations"));
+        assertThrows(SQLException.class, () -> sql.execute("INSERT INTO public.project_management_assignments DEFAULT VALUES"));
+        assertThrows(SQLException.class, () -> sql.execute("INSERT INTO public.project_team_participations DEFAULT VALUES"));
+        assertThrows(SQLException.class, () -> sql.execute("TRUNCATE public.project_management_assignments"));
+        assertThrows(SQLException.class, () -> sql.execute("TRUNCATE public.project_team_participations"));
+        assertThrows(SQLException.class, () -> sql.execute("DELETE FROM public.project_team_participation_end_reasons"));
+        assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app', "
+                + "'public.project_management_assignments','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"));
     }
 
     private static void verifyTerminologyFoundation(Statement sql, UUID org) throws SQLException {
