@@ -339,6 +339,31 @@ def verify_section_commands(operator):
     print('PASS: V51 protected terminology command ownership and privileges')
 
 
+def verify_team_classification_command(operator):
+    """Verify V52 classification epoch and restricted command metadata."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_command_team_classification(uuid,uuid,uuid,text,bigint,text)')
+        """) != 't':
+        raise AssertionError('V52 classification command ownership or ACL mismatch')
+    if operator.sql("""
+        SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname=
+          'fk_project_participation_classification_epoch' AND convalidated)
+          AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=
+          'public.project_team_classifications'::regclass AND
+          tgname='trg_project_classification_guard' AND tgenabled='O')
+        """) != 't':
+        raise AssertionError('V52 epoch reference or guard missing')
+    print('PASS: V52 protected classification command and historical epoch reference')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -362,9 +387,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 52)):
+    if versions != list(range(1, 53)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V51 pending'
+            'Disposable database must start with exactly V1–V52 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -380,11 +405,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V51 pending after staged V41 migration'
+            'Expected V42–V52 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -405,12 +430,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V51 migration incomplete or representative data changed'
+            'V42–V52 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V51 changed protected account/emergency function '
+            'V42–V52 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -418,7 +443,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V51 upgrade preserves representative '
+        'PASS: V41 to V52 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -431,6 +456,7 @@ def exercise_migrations(report, admin_password, container):
     verify_project_foundation_security(operator)
     verify_pad_role_foundation(operator)
     verify_section_commands(operator)
+    verify_team_classification_command(operator)
     verify_failed_elevation_cleanup(operator, report)
 
 

@@ -80,6 +80,7 @@ class TeamPhysicalSchemaIntegrationTest {
 
             verifyPadRoleFoundation(sql, actor, leader);
             verifySectionCommands(sql, org, actor);
+            verifyClassificationCommands(sql, org, actor, teamB, teamC);
 
             UUID membership = id(sql, "INSERT INTO public.team_memberships("
                     + "organization_id,team_id,user_id,membership_period_number) VALUES ('"
@@ -246,6 +247,91 @@ class TeamPhysicalSchemaIntegrationTest {
                 + "FROM public.project_organizational_sections s JOIN public.project_operational_functions f "
                 + "ON f.code=s.operational_function_code WHERE s.section_id='" + section + "'"));
         assertThrows(SQLException.class, () -> sql.execute("DELETE FROM public.project_section_naming_history"));
+    }
+
+    private static String classificationCommand(UUID actor, UUID team, UUID section,
+                                                String function, long version) {
+        return "SELECT public.epms_project_command_team_classification('" + actor + "','" + team
+                + "','" + section + "','" + function + "'," + version + ",'Classification test')";
+    }
+
+    private static void verifyClassificationCommands(Statement sql, UUID org, UUID unauthorized,
+                                                     UUID team, UUID archived) throws SQLException {
+        UUID admin = newUser(sql, org, "classification-admin");
+        sql.execute("INSERT INTO public.security_user_roles(user_id,role_id) SELECT '" + admin
+                + "',role_id FROM public.security_roles WHERE code='ORG_ADMIN'");
+        UUID development = id(sql, "SELECT section_id FROM public.project_organizational_sections "
+                + "WHERE operational_function_code='PROJECT_MANAGEMENT'");
+        UUID pad = id(sql, "SELECT section_id FROM public.project_organizational_sections "
+                + "WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'");
+        UUID first;
+        sql.execute("SET ROLE epms_rbac_runtime");
+        try {
+            assertEquals("42501", assertThrows(SQLException.class, () -> sql.execute(
+                    classificationCommand(unauthorized, team, development, "DEVELOPMENT", -1))).getSQLState());
+            assertEquals("42501", assertThrows(SQLException.class, () -> sql.execute(
+                    classificationCommand(admin, archived, development, "DEVELOPMENT", -1))).getSQLState());
+            assertEquals("22023", assertThrows(SQLException.class, () -> sql.execute(
+                    classificationCommand(admin, team, development, "REVIEW", -1))).getSQLState());
+            first = id(sql, classificationCommand(admin, team, development, "DEVELOPMENT", -1));
+            assertEquals(first, id(sql, classificationCommand(admin, team, development, "DEVELOPMENT", 0)));
+            assertEquals("40001", assertThrows(SQLException.class, () -> sql.execute(
+                    classificationCommand(admin, team, pad, "REVIEW", -1))).getSQLState());
+        } finally {
+            sql.execute("RESET ROLE");
+        }
+        verifyClassificationParticipation(sql, org, admin, team, pad, first);
+        assertThrows(SQLException.class, () -> sql.execute("UPDATE public.project_team_classifications "
+                + "SET classification_reason='Tampered' WHERE classification_id='" + first + "'"));
+        assertThrows(SQLException.class, () -> sql.execute("DELETE FROM public.project_team_classifications"));
+    }
+
+    private static void verifyClassificationParticipation(Statement sql, UUID org, UUID admin,
+                                                          UUID team, UUID pad, UUID first) throws SQLException {
+        UUID project = id(sql, "SELECT project_id FROM public.projects WHERE organization_id='" + org + "'");
+        // Test-only fixtures: V48 participation writers remain closed until B5.
+        Connection connection = sql.getConnection();
+        connection.setAutoCommit(false);
+        try {
+            sql.execute("ALTER TABLE public.project_team_participations DISABLE TRIGGER trg_project_participation_closed");
+            UUID participation = id(sql, "INSERT INTO public.project_team_participations(organization_id,project_id,"
+                    + "team_id,team_function_code,classification_id,assigned_by_user_id) VALUES ('" + org + "','"
+                    + project + "','" + team + "','DEVELOPMENT','" + first + "','" + admin
+                    + "') RETURNING participation_id");
+            sql.execute("ALTER TABLE public.project_team_participations ENABLE TRIGGER trg_project_participation_closed");
+            connection.commit();
+            connection.setAutoCommit(true);
+            sql.execute("SET ROLE epms_rbac_runtime");
+            try {
+                assertEquals("23514", assertThrows(SQLException.class, () -> sql.execute(
+                        classificationCommand(admin, team, pad, "REVIEW", 0))).getSQLState());
+            } finally {
+                sql.execute("RESET ROLE");
+            }
+            connection.setAutoCommit(false);
+            sql.execute("ALTER TABLE public.project_team_participations DISABLE TRIGGER trg_project_participation_closed");
+            sql.execute("UPDATE public.project_team_participations SET ended_at=clock_timestamp(),"
+                    + "ended_by_user_id='" + admin + "',end_reason_code='REASSIGNMENT',end_comment='Fixture ended' "
+                    + "WHERE participation_id='" + participation + "'");
+            sql.execute("ALTER TABLE public.project_team_participations ENABLE TRIGGER trg_project_participation_closed");
+            connection.commit();
+        } finally {
+            if (!connection.getAutoCommit()) {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+        sql.execute("SET ROLE epms_rbac_runtime");
+        try {
+            assertNotEquals(first, id(sql, classificationCommand(admin, team, pad, "REVIEW", 0)));
+        } finally {
+            sql.execute("RESET ROLE");
+        }
+        assertTrue(value(sql, "SELECT count(*)=2 AND count(*) FILTER (WHERE ended_at IS NULL)=1 "
+                + "FROM public.project_team_classifications WHERE team_id='" + team + "'"));
+        assertTrue(value(sql, "SELECT c.ended_at IS NOT NULL AND c.team_function_code='DEVELOPMENT' "
+                + "FROM public.project_team_participations p JOIN public.project_team_classifications c "
+                + "ON c.classification_id=p.classification_id WHERE p.classification_id='" + first + "'"));
     }
 
     private static UUID newUser(Statement statement, UUID org, String prefix) throws SQLException {
