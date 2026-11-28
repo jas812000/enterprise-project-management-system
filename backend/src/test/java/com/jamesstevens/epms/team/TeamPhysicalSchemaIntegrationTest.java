@@ -81,7 +81,7 @@ class TeamPhysicalSchemaIntegrationTest {
             verifyPadRoleFoundation(sql, actor, leader);
             verifySectionCommands(sql, org, actor);
             verifyClassificationCommands(sql, org, actor, teamB, teamC);
-            verifyPadAppointmentPredicate(sql, org, actor);
+            verifyPadAppointmentPredicate(sql, org, actor, teamA, teamB, teamC);
 
             UUID membership = id(sql, "INSERT INTO public.team_memberships("
                     + "organization_id,team_id,user_id,membership_period_number) VALUES ('"
@@ -353,7 +353,8 @@ class TeamPhysicalSchemaIntegrationTest {
                 + type + "'," + priority + ",'" + admin + "')");
     }
 
-    private static void verifyPadAppointmentPredicate(Statement sql, UUID org, UUID admin) throws SQLException {
+    private static void verifyPadAppointmentPredicate(Statement sql, UUID org, UUID admin,
+                                                      UUID unclassified, UUID review, UUID archived) throws SQLException {
         UUID pad = id(sql, "SELECT section_id FROM public.project_organizational_sections "
                 + "WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'");
         UUID development = id(sql, "SELECT section_id FROM public.project_organizational_sections "
@@ -372,6 +373,8 @@ class TeamPhysicalSchemaIntegrationTest {
             padRoleFixture(sql, acting);
             padRoleFixture(sql, alternate);
             assertFalse(padAuthority(sql, permanent, pad));
+            assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_profiles('"
+                    + permanent + "',NULL,10,0)");
             padAppointmentFixture(sql, org, pad, permanent, admin, "PERMANENT", "NULL");
             padAppointmentFixture(sql, org, pad, alternate, admin, "ALTERNATE", "1");
             assertTrue(padAuthority(sql, permanent, pad));
@@ -381,20 +384,120 @@ class TeamPhysicalSchemaIntegrationTest {
                     + pad + "','PAD_MANAGER_APPOINT')"));
             padAppointmentFixture(sql, org, pad, acting, admin, "ACTING", "NULL");
             assertTrue(padAuthority(sql, acting, pad));
+            assertTrue(padProfileVisible(sql, acting, review));
             assertFalse(padAuthority(sql, permanent, pad));
+            assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_profiles('"
+                    + permanent + "',NULL,10,0)");
             sql.execute("UPDATE public.project_management_assignments SET ended_at=clock_timestamp(),"
                     + "ended_by_user_id='" + admin + "',end_reason='Fixture closed' WHERE user_id='" + acting + "'");
             assertFalse(padAuthority(sql, acting, pad));
             assertTrue(padAuthority(sql, permanent, pad));
+            verifyPadReadScope(sql, org, admin, permanent, alternate, unclassified, review, archived);
             sql.execute("UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id='"
-                    + admin + "' WHERE user_id='" + permanent + "'");
+                    + admin + "' WHERE user_id='" + permanent + "' AND role_id=(SELECT role_id"
+                    + " FROM public.security_roles WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER')");
             assertFalse(padAuthority(sql, permanent, pad));
+            assertFalse(padProfileVisible(sql, permanent, review));
+            assertTrue(padProfileVisible(sql, permanent, unclassified));
         } finally {
             connection.rollback();
             connection.setAutoCommit(true);
         }
         assertTrue(value(sql, "SELECT NOT has_function_privilege('epms_rbac_runtime',"
                 + "'public.epms_project_pad_has_authority(uuid,uuid,text)','EXECUTE')"));
+    }
+
+    private static boolean padProfileVisible(Statement sql, UUID user, UUID team) throws SQLException {
+        return value(sql, "SELECT EXISTS (SELECT 1 FROM public.epms_team_command_profiles('"
+                + user + "','" + team + "',1,0))");
+    }
+
+    private static void assertPadReadDenied(Statement sql, String command) throws SQLException {
+        Connection connection = sql.getConnection();
+        java.sql.Savepoint point = connection.setSavepoint();
+        try {
+            assertEquals("42501", assertThrows(SQLException.class, () -> sql.execute(command)).getSQLState());
+        } finally {
+            connection.rollback(point);
+            connection.releaseSavepoint(point);
+        }
+    }
+
+    private static void verifyPadReadScope(Statement sql, UUID org, UUID admin, UUID permanent,
+                                          UUID alternate, UUID unclassified, UUID review, UUID archived)
+            throws SQLException {
+        UUID developmentTeam = padDevelopmentFixture(sql, org);
+        UUID dispatch = id(sql, "INSERT INTO public.team_notification_dispatches(organization_id,team_id,"
+                + "lifecycle_event_id,processor_kind) SELECT '" + org + "','" + archived
+                + "',event_id,'SYSTEM' FROM public.team_lifecycle_events WHERE team_id='" + archived
+                + "' AND to_status='ARCHIVED' RETURNING dispatch_id");
+        UUID own = padNoticeFixture(sql, org, dispatch, permanent);
+        UUID other = padNoticeFixture(sql, org, dispatch, alternate);
+        sql.execute("SET LOCAL ROLE epms_rbac_runtime");
+        try {
+            assertTrue(padProfileVisible(sql, permanent, review));
+            assertFalse(padProfileVisible(sql, permanent, unclassified));
+            assertFalse(padProfileVisible(sql, permanent, developmentTeam));
+            assertFalse(padProfileVisible(sql, permanent, archived));
+            assertTrue(value(sql, "SELECT count(*)=1 AND bool_and(team_id='" + review
+                    + "') FROM public.epms_team_command_profiles('" + permanent + "',NULL,10,0)"));
+            assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_profiles('"
+                    + alternate + "',NULL,10,0)");
+            assertTrue(value(sql, "SELECT count(*)=1 AND bool_and(notification_id='" + own
+                    + "') FROM public.epms_team_command_notification_inbox('" + permanent + "',10,0)"));
+            sql.execute("SELECT public.epms_team_command_notification_receipt('" + permanent + "','"
+                    + own + "','ACKNOWLEDGE')");
+            assertPadReadDenied(sql, "SELECT public.epms_team_command_notification_receipt('" + permanent
+                    + "','" + other + "','READ')");
+            assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_notification_inbox('"
+                    + alternate + "',10,0)");
+            assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_security_alerts('"
+                    + permanent + "',false,10,0)");
+            assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_operation_history('"
+                    + permanent + "','" + review + "',10,0)");
+        } finally {
+            sql.execute("RESET ROLE");
+        }
+        assertTrue(value(sql, "SELECT count(*)=2 FROM public.team_notification_receipts WHERE notification_id='"
+                + own + "' AND recipient_user_id='" + permanent + "'"));
+        verifyPadDualRoleHistory(sql, admin, permanent, unclassified, review);
+    }
+
+    private static UUID padDevelopmentFixture(Statement sql, UUID org) throws SQLException {
+        UUID classifier = newUser(sql, org, "pad-read-classifier");
+        sql.execute("INSERT INTO public.security_user_roles(user_id,role_id) SELECT '" + classifier
+                + "',role_id FROM public.security_roles WHERE code='ORG_ADMIN'");
+        UUID team = id(sql, "INSERT INTO public.teams(organization_id,name) VALUES ('"
+                + org + "','PAD read Development fixture') RETURNING team_id");
+        UUID section = id(sql, "SELECT section_id FROM public.project_organizational_sections"
+                + " WHERE operational_function_code='PROJECT_MANAGEMENT'");
+        id(sql, classificationCommand(classifier, team, section, "DEVELOPMENT", -1));
+        return team;
+    }
+
+    private static UUID padNoticeFixture(Statement sql, UUID org, UUID dispatch, UUID user) throws SQLException {
+        return id(sql, "INSERT INTO public.team_notifications(dispatch_id,organization_id,recipient_user_id,"
+                + "audience,kind,severity) VALUES ('" + dispatch + "','" + org + "','" + user
+                + "','PERSONAL','TEAM_ARCHIVED','INFO') RETURNING notification_id");
+    }
+
+    private static void verifyPadDualRoleHistory(Statement sql, UUID admin, UUID user,
+                                                UUID ownTeam, UUID unrelatedPad) throws SQLException {
+        sql.execute("SET LOCAL ROLE epms_rbac_runtime");
+        try {
+            UUID membership = id(sql, "SELECT public.epms_team_command_join_member('" + admin + "','"
+                    + ownTeam + "','" + user + "','PAD dual role fixture')");
+            id(sql, "SELECT public.epms_team_command_assign_permanent('" + admin + "','" + ownTeam + "','"
+                    + membership + "','PAD dual role fixture')");
+            assertTrue(padProfileVisible(sql, user, ownTeam));
+            assertTrue(padProfileVisible(sql, user, unrelatedPad));
+            assertTrue(value(sql, "SELECT EXISTS (SELECT 1 FROM public.epms_team_command_operation_history('"
+                    + user + "','" + ownTeam + "',10,0))"));
+            assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_operation_history('"
+                    + user + "','" + unrelatedPad + "',10,0)");
+        } finally {
+            sql.execute("RESET ROLE");
+        }
     }
 
     private static UUID newUser(Statement statement, UUID org, String prefix) throws SQLException {
