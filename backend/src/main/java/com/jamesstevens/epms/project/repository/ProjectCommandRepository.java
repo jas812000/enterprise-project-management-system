@@ -1,6 +1,11 @@
 package com.jamesstevens.epms.project.repository;
 
 import java.util.UUID;
+import java.util.List;
+import org.springframework.jdbc.core.DataClassRowMapper;
+import com.jamesstevens.epms.project.dto.SectionView;
+import com.jamesstevens.epms.project.dto.SectionHistoryView;
+import com.jamesstevens.epms.project.dto.ClassificationView;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -28,5 +33,21 @@ public class ProjectCommandRepository {
         return jdbc.queryForObject(
                 "SELECT public.epms_project_command_team_classification(?, ?, ?, ?, ?, ?)",
                 UUID.class, actor, team, section, function, version, reason);
+    }
+    public List<SectionView> sections(UUID actor) {
+        return jdbc.query("SELECT * FROM public.epms_project_read_sections(?)",
+                new DataClassRowMapper<>(SectionView.class), actor);
+    }
+    public List<SectionHistoryView> sectionHistory(UUID actor, UUID resource, int limit, int offset) {
+        return jdbc.query("SELECT * FROM public.epms_project_read_section_history(?, ?, ?, ?)",
+                new DataClassRowMapper<>(SectionHistoryView.class), actor, resource, limit, offset);
+    }
+    public List<ClassificationView> classification(UUID actor, UUID resource) {
+        return jdbc.query("SELECT * FROM public.epms_project_read_classification(?, ?)",
+                new DataClassRowMapper<>(ClassificationView.class), actor, resource);
+    }
+    public List<ClassificationView> classificationHistory(UUID actor, UUID resource, int limit, int offset) {
+        return jdbc.query("SELECT * FROM public.epms_project_read_classification_history(?, ?, ?, ?)",
+                new DataClassRowMapper<>(ClassificationView.class), actor, resource, limit, offset);
     }
 }

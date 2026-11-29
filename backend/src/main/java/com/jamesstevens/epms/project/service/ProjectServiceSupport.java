@@ -1,6 +1,7 @@
 package com.jamesstevens.epms.project.service;
 
 import com.jamesstevens.epms.common.exception.ResourceConflictException;
+import com.jamesstevens.epms.common.exception.ResourceNotFoundException;
 import com.jamesstevens.epms.user.entity.User;
 import com.jamesstevens.epms.user.repository.UserRepository;
 import java.sql.SQLException;
@@ -55,6 +56,8 @@ final class ProjectServiceSupport {
                 translated = switch (sql.getSQLState()) {
                     case "42501" ->
                             new AccessDeniedException("Project operation denied");
+                    case "P0002" ->
+                            new ResourceNotFoundException("Governance resource unavailable");
                     case "22023" ->
                             new IllegalArgumentException("Invalid Project operation");
                     case "23505", "23514", "40001" ->

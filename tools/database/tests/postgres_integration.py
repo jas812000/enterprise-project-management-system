@@ -440,6 +440,27 @@ def verify_management_role_guard(operator):
     print('PASS: V55 protected role compatibility and preserved closed writers')
 
 
+def verify_governance_reads(operator):
+    """Verify protected read ownership and narrowly granted execution."""
+    if operator.sql("""
+        SELECT count(*)=4 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname IN ('epms_project_read_sections',
+          'epms_project_read_section_history','epms_project_read_classification',
+          'epms_project_read_classification_history')
+        """) != 't':
+        raise AssertionError('V56 protected read ACL mismatch')
+    verify_management_role_guard(operator)
+    print('PASS: V56 protected governance read ACL')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -463,9 +484,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 56)):
+    if versions != list(range(1, 57)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V55 pending'
+            'Disposable database must start with exactly V1–V56 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -481,11 +502,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V55 pending after staged V41 migration'
+            'Expected V42–V56 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -506,12 +527,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V55 migration incomplete or representative data changed'
+            'V42–V56 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V55 changed protected account/emergency function '
+            'V42–V56 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -519,7 +540,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V55 upgrade preserves representative '
+        'PASS: V41 to V56 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -535,6 +556,7 @@ def exercise_migrations(report, admin_password, container):
     verify_team_classification_command(operator)
     verify_pad_appointment_predicate(operator)
     verify_pad_read_scope(operator)
+    verify_governance_reads(operator)
     verify_failed_elevation_cleanup(operator, report)
 
 
@@ -573,7 +595,7 @@ def main():
     parser.add_argument('--report', required=True, type=Path)
     args = parser.parse_args()
     args.report.mkdir(parents=True, exist_ok=False)
-    name = 'epms-b55-test-' + secrets.token_hex(8)
+    name = 'epms-b56-test-' + secrets.token_hex(8)
     admin_password = secrets.token_hex(24)
     migrator_password = secrets.token_hex(24)
     env = os.environ.copy()

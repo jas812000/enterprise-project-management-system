@@ -78,6 +78,13 @@ class ProjectCommandIntegrationTest {
             assertThrows(DataAccessException.class,
                     () -> commands.updateTerminology(admin, section, 0, "Stale", "Lead", null, false));
             assertEquals(2L, commands.updateTerminology(admin, section, 1, null, null, null, true));
+            assertEquals(2, commands.sections(admin).size());
+            assertThrows(DataAccessException.class, () -> commands.sections(outsider));
+            assertEquals(2, commands.sectionHistory(admin, section, 50, 0).size());
+            assertEquals(1, commands.sectionHistory(admin, section, 1, 1).size());
+            assertThrows(DataAccessException.class, () -> commands.sectionHistory(outsider, section, 50, 0));
+            assertThrows(DataAccessException.class, () -> commands.sectionHistory(admin, UUID.randomUUID(), 50, 0));
+            assertThrows(DataAccessException.class, () -> commands.sectionHistory(admin, section, 101, 0));
             UUID team = new TeamCommandRepository(runtimeJdbc())
                     .create(teamAdmin, "Assurance Team", null, false, "Create");
             assertThrows(DataAccessException.class,
@@ -89,6 +96,12 @@ class ProjectCommandIntegrationTest {
                     () -> commands.classifyTeam(admin, team, section, "DELIVERY", -1, "Stale"));
             UUID replacement = commands.classifyTeam(admin, team, section, "DELIVERY", 0, "Reclassify");
             assertNotEquals(classification, replacement);
+            assertEquals(replacement, commands.classification(admin, team).getFirst().classificationId());
+            assertEquals(2, commands.classificationHistory(admin, team, 50, 0).size());
+            assertEquals(classification, commands.classificationHistory(admin, team, 1, 1)
+                    .getFirst().classificationId());
+            assertThrows(DataAccessException.class, () -> commands.classification(outsider, team));
+            assertThrows(DataAccessException.class, () -> commands.classificationHistory(outsider, team, 50, 0));
             assertTrue(flag(c, """
                     SELECT EXISTS (SELECT 1 FROM public.project_team_classifications
                     WHERE classification_id=? AND ended_at IS NOT NULL)

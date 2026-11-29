@@ -1,0 +1,43 @@
+package com.jamesstevens.epms.project.web;
+
+import com.jamesstevens.epms.common.exception.ResourceConflictException;
+import com.jamesstevens.epms.common.exception.ResourceNotFoundException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** Fixed public errors; global MVC validation handling remains in place. */
+@Order(Ordered.HIGHEST_PRECEDENCE)
+@RestControllerAdvice(assignableTypes = ProjectGovernanceController.class)
+public class ProjectApiExceptionHandler {
+    @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})
+    public ProblemDetail invalid() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid Project request.");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail denied() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Access to this resource is denied.");
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ProblemDetail missing() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Governance resource unavailable.");
+    }
+
+    @ExceptionHandler(ResourceConflictException.class)
+    public ProblemDetail conflict() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Project operation conflicts with current data.");
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ProblemDetail unavailable() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Project operation unavailable.");
+    }
+}

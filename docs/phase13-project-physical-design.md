@@ -77,3 +77,7 @@ V55 adds a protected role-row trigger without changing existing generic RBAC com
 ### B3.5a — Protected Java governance commands
 
 The Project command repository uses the restricted RBAC JDBC template for V51 and V52. The service resolves the authenticated actor from the current user record and validates request values. Database commands retain atomic authorization and mutation; no primary JPA transaction is assumed to control the restricted datasource. REST exposure and protected reads follow in B3.5b.
+
+### B3.5b — Protected governance reads and REST endpoints
+
+V56 provides explicit current and historical projections through protected RBAC commands. Governance reads initially require the corresponding ORG_ADMIN management permission and current HUMAN account eligibility; no other role gains implicit governance-history access. Missing authorized resources return a sanitized 404; an unclassified Team returns an empty current classification list. History pages have a maximum size of 100 and deterministic ordering. The REST controller uses existing authenticated actor binding, strict JSON DTOs and explicit boxed versions. Real session and CSRF acceptance follows in B3.5c.

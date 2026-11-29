@@ -249,5 +249,11 @@
       "epms_rbac_function_owner"
     ],
     "sha256": "646e4b66da5a02c494c8a6cbd293e082887669ca589c710dae0b22f6e6e09416"
+  },
+  "56": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "9f257be9533615861395d843e8c4c51462996a5030d1072d6632fa4ce9ff5982"
   }
 }

@@ -5,6 +5,10 @@ import com.jamesstevens.epms.project.dto.TeamClassificationChange;
 import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
 import com.jamesstevens.epms.user.repository.UserRepository;
 import java.util.Objects;
+import java.util.List;
+import com.jamesstevens.epms.project.dto.SectionView;
+import com.jamesstevens.epms.project.dto.SectionHistoryView;
+import com.jamesstevens.epms.project.dto.ClassificationView;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -16,6 +20,7 @@ import org.springframework.stereotype.Service;
 public final class ProjectGovernanceService {
     private static final int MAX_TERMINOLOGY_LENGTH = 150;
     private static final int MAX_REASON_LENGTH = 500;
+    private static final int MAX_PAGE_SIZE = 100;
     private static final Set<String> FUNCTIONS = Set.of(
             "DEVELOPMENT", "REVIEW", "RETURN_ASSESSMENT", "DELIVERY");
     private final ProjectCommandRepository commands;
@@ -53,12 +58,49 @@ public final class ProjectGovernanceService {
             if (change.name() != null || change.title() != null || change.description() != null) {
                 throw new IllegalArgumentException("Restore does not accept replacement values");
             }
-        } else if (!validLabel(change.name()) || !validLabel(change.title())) {
+        } else if (invalidLabel(change.name()) || invalidLabel(change.title())) {
             throw new IllegalArgumentException("Invalid Project name or title");
         }
     }
 
-    private static boolean validLabel(String value) {
-        return value != null && !value.isBlank() && value.strip().length() <= MAX_TERMINOLOGY_LENGTH;
+    private static boolean invalidLabel(String value) {
+        return value == null
+                || value.isBlank()
+                || value.strip().length() > MAX_TERMINOLOGY_LENGTH;
+    }
+
+    public List<SectionView> sections() {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> commands.sections(actor));
+    }
+
+    public List<SectionHistoryView> sectionHistory(UUID resource, int limit, int offset) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        if (resource == null) {
+            throw new IllegalArgumentException("Resource identifier required");
+        }
+        if (limit < 1 || limit > MAX_PAGE_SIZE || offset < 0) {
+            throw new IllegalArgumentException("Invalid pagination");
+        }
+        return ProjectServiceSupport.execute(() -> commands.sectionHistory(actor, resource, limit, offset));
+    }
+
+    public List<ClassificationView> classification(UUID resource) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        if (resource == null) {
+            throw new IllegalArgumentException("Resource identifier required");
+        }
+        return ProjectServiceSupport.execute(() -> commands.classification(actor, resource));
+    }
+
+    public List<ClassificationView> classificationHistory(UUID resource, int limit, int offset) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        if (resource == null) {
+            throw new IllegalArgumentException("Resource identifier required");
+        }
+        if (limit < 1 || limit > MAX_PAGE_SIZE || offset < 0) {
+            throw new IllegalArgumentException("Invalid pagination");
+        }
+        return ProjectServiceSupport.execute(() -> commands.classificationHistory(actor, resource, limit, offset));
     }
 }
