@@ -91,3 +91,11 @@ optimistic conflicts, history pagination, missing resources and sanitized author
 The active participation fixture restores the named closed writer guard inside its test transaction;
 no production participation writer is enabled. Appointment-specific PAD and Team Lead role matrix
 coverage remains assigned to B3.6/B5. Persistent runtime activation was separately verified at V56.
+
+### B3.6a — authorization reconciliation
+
+- Verify all 49 V12/V50 role-permission mappings by exact set comparison.
+- Verify the internal V56 governance helper owner, fixed search path and denied execution grants.
+- Exercise TEAM_LEAD via protected Team appointment and PAD via isolated permanent appointment fixture; neither grants administrative governance access.
+- Verify logout invalidates the servlet session. Independent administrative session revocation and database outage acceptance remain open; logout does not prove either.
+- Governance reads remain ORG_ADMIN-only; wider operational reads require approved scoped policies.

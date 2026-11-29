@@ -147,6 +147,9 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyClassification(admin, orgActor, section, team, classification);
         verifyInvalidRequests(admin, section, terminology, classification);
         verifyRoleDenials(system, section, terminology, classification);
+        verifyLeadDenial(system, section, team, terminology, classification);
+        verifyPadDenial(orgActor, section, terminology, classification);
+        verifyLogout();
         verifyMissingResources(admin, section);
         verifyParticipationConflict(admin, orgActor, section, team, classification);
         verifySessionBoundaries(system, systemActor);
@@ -255,6 +258,75 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             createActor(role);
             verifyDenied(login(role), section, terminology, classification);
         }
+    }
+
+    private void verifyLeadDenial(MockHttpSession system, UUID section, UUID team, String terminology,
+            String classification) throws Exception {
+        String address = "lead-governance@example.invalid";
+        UUID actor = createActor("MEMBER", address);
+        String path = TEAMS + "/" + team;
+        mvc.perform(post(path + "/memberships").session(system).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":\"" + actor + "\",\"reason\":\"Join\"}"))
+                .andExpect(status().isOk());
+        UUID membership = fixtures.queryForObject("""
+                SELECT team_membership_id FROM public.team_memberships WHERE team_id=? AND user_id=?
+                """, UUID.class, team, actor);
+        assertNotNull(membership);
+        mvc.perform(post(path + "/leadership").session(system).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"membershipId\":\"" + membership + "\",\"reason\":\"Appoint\"}"))
+                .andExpect(status().isOk());
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM public.security_user_roles ur
+                JOIN public.security_roles r USING(role_id)
+                WHERE ur.user_id=? AND r.code='TEAM_LEAD' AND ur.revoked_at IS NULL)
+                """, Boolean.class, actor)));
+        verifyDenied(loginAddress(address), section, terminology, classification);
+    }
+
+    private void verifyPadDenial(UUID administrator, UUID section, String terminology, String classification)
+            throws Exception {
+        String address = "pad-governance@example.invalid";
+        UUID actor = createActor("MEMBER", address);
+        seedPadAppointment(actor, administrator, section);
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
+                """, Boolean.class, actor, section)));
+        verifyDenied(loginAddress(address), section, terminology, classification);
+    }
+
+    private void seedPadAppointment(UUID actor, UUID administrator, UUID section) {
+        assertEquals(postgres.getJdbcUrl(), fixtures.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+                connection -> connection.getMetaData().getURL()));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            fixtures.execute("ALTER TABLE public.security_user_roles DISABLE TRIGGER trg_pad_assignment_closed");
+            fixtures.update("""
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER'
+                    """, actor);
+            fixtures.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            fixtures.execute("ALTER TABLE public.security_user_roles ENABLE TRIGGER trg_pad_assignment_closed");
+            fixtures.execute("ALTER TABLE public.project_management_assignments "
+                    + "DISABLE TRIGGER trg_project_management_closed");
+            fixtures.update("""
+                    INSERT INTO public.project_management_assignments(organization_id,section_id,
+                    operational_function_code,user_id,assignment_type,appointed_by_user_id)
+                    SELECT organization_id,section_id,operational_function_code,?,'PERMANENT',?
+                    FROM public.project_organizational_sections WHERE section_id=?
+                    """, actor, administrator, section);
+            fixtures.execute("ALTER TABLE public.project_management_assignments "
+                    + "ENABLE TRIGGER trg_project_management_closed");
+        });
+    }
+
+    private void verifyLogout() throws Exception {
+        MockHttpSession session = login("ORG_ADMIN");
+        mvc.perform(get(SECTIONS).session(session)).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/logout").session(session).with(csrf()))
+                .andExpect(status().isNoContent());
+        assertTrue(session.isInvalid());
+        mvc.perform(get(SECTIONS)).andExpect(status().isUnauthorized());
     }
 
     private void verifyDenied(MockHttpSession session, UUID section, String terminology, String classification)

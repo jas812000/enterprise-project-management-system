@@ -440,6 +440,91 @@ def verify_management_role_guard(operator):
     print('PASS: V55 protected role compatibility and preserved closed writers')
 
 
+def verify_exact_role_matrix(operator):
+    """Compare every approved role-permission pair, not just catalog counts."""
+    if operator.sql("""
+        WITH expected(role_code,permission_code) AS (VALUES
+          ('SYSTEM_ADMIN','SECURITY_CONFIG_MANAGE'),
+          ('SYSTEM_ADMIN','PRIVILEGED_ROLE_ASSIGN'),
+          ('SYSTEM_ADMIN','OPERATIONAL_ROLE_ASSIGN'),
+          ('SYSTEM_ADMIN','USER_MANAGE'),
+          ('SYSTEM_ADMIN','ACCOUNT_UNLOCK_GRANT_MANAGE'),
+          ('SYSTEM_ADMIN','SECURITY_AUDIT_READ'),
+          ('ORG_ADMIN','OPERATIONAL_ROLE_ASSIGN'),
+          ('ORG_ADMIN','USER_MANAGE'),
+          ('ORG_ADMIN','DEPARTMENT_MANAGE'),
+          ('ORG_ADMIN','PROJECT_READ'),
+          ('PROJECT_MANAGER','PROJECT_READ'),
+          ('PROJECT_MANAGER','PROJECT_CREATE'),
+          ('PROJECT_MANAGER','PROJECT_UPDATE'),
+          ('PROJECT_MANAGER','TASK_ASSIGN'),
+          ('PROJECT_MANAGER','TASK_UPDATE_ASSIGNED'),
+          ('PROJECT_MANAGER','TIMESHEET_SUBMIT_OWN'),
+          ('PROJECT_MANAGER','TIMESHEET_EDIT_OWN_DRAFT'),
+          ('PROJECT_MANAGER','TIMESHEET_READ_TEAM'),
+          ('PROJECT_MANAGER','TIMESHEET_APPROVAL_HISTORY_READ'),
+          ('TEAM_LEAD','PROJECT_READ'),
+          ('TEAM_LEAD','TASK_ASSIGN'),
+          ('TEAM_LEAD','TASK_UPDATE_ASSIGNED'),
+          ('TEAM_LEAD','TIMESHEET_SUBMIT_OWN'),
+          ('TEAM_LEAD','TIMESHEET_EDIT_OWN_DRAFT'),
+          ('TEAM_LEAD','TIMESHEET_READ_TEAM'),
+          ('TEAM_LEAD','TIMESHEET_APPROVE_TEAM'),
+          ('TEAM_LEAD','TIMESHEET_REJECT_TEAM'),
+          ('TEAM_LEAD','TIMESHEET_APPROVAL_HISTORY_READ'),
+          ('MEMBER','PROJECT_READ'),
+          ('MEMBER','TASK_UPDATE_ASSIGNED'),
+          ('MEMBER','TIMESHEET_SUBMIT_OWN'),
+          ('MEMBER','TIMESHEET_EDIT_OWN_DRAFT'),
+          ('MEMBER','TIMESHEET_APPROVAL_HISTORY_READ'),
+          ('VIEWER','PROJECT_READ'),
+          ('AUDITOR','SECURITY_AUDIT_READ'),
+          ('ORG_ADMIN','PROJECT_SECTION_TERMINOLOGY_MANAGE'),
+          ('ORG_ADMIN','PROJECT_TEAM_CLASSIFICATION_MANAGE'),
+          ('ORG_ADMIN','PROJECT_MANAGER_APPOINT'),
+          ('ORG_ADMIN','PAD_MANAGER_APPOINT'),
+          ('ORG_ADMIN','PROJECT_MANAGEMENT_ALTERNATE_MANAGE'),
+          ('ORG_ADMIN','PROJECT_GOVERNANCE_DISPUTE_RESOLVE'),
+          ('PROJECT_MANAGER','PROJECT_DEVELOPMENT_TEAM_ALLOCATE'),
+          ('PROJECT_MANAGER','PROJECT_PAD_TEAM_REQUEST'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_TEAM_ALLOCATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_OVERSIGHT_READ'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_REVIEW_COORDINATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_RETURN_COORDINATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_DELIVERY_COORDINATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_CLOSEOUT_VERIFY')
+        ), actual AS (
+          SELECT r.code::text,p.code::text FROM public.security_role_permissions rp
+          JOIN public.security_roles r USING(role_id)
+          JOIN public.security_permissions p USING(permission_id)
+        ), differences AS (
+          (SELECT * FROM expected EXCEPT SELECT * FROM actual)
+          UNION ALL (SELECT * FROM actual EXCEPT SELECT * FROM expected)
+        ) SELECT NOT EXISTS (SELECT 1 FROM differences)
+        """) != 't':
+        raise AssertionError('Exact V12 and V50 role permission matrix mismatch')
+    print('PASS: All 49 approved role permission mappings')
+
+
+def verify_governance_internal_acl(operator):
+    """Check the V56 internal helper is not callable by runtime or migrator roles."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND p.proconfig=ARRAY['search_path=pg_catalog']
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_governance_read_org(uuid,text)')
+        """) != 't':
+        raise AssertionError('V56 internal governance helper ACL mismatch')
+    print('PASS: V56 internal governance helper restricted execution')
+
+
 def verify_governance_reads(operator):
     """Verify protected read ownership and narrowly granted execution."""
     if operator.sql("""
@@ -458,6 +543,8 @@ def verify_governance_reads(operator):
         """) != 't':
         raise AssertionError('V56 protected read ACL mismatch')
     verify_management_role_guard(operator)
+    verify_exact_role_matrix(operator)
+    verify_governance_internal_acl(operator)
     print('PASS: V56 protected governance read ACL')
 
 
