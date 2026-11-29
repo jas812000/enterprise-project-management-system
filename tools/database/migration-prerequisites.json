@@ -255,5 +255,12 @@
       "epms_rbac_function_owner"
     ],
     "sha256": "9f257be9533615861395d843e8c4c51462996a5030d1072d6632fa4ce9ff5982"
+  },
+  "57": {
+    "owners": [
+      "epms_rbac_function_owner",
+      "epms_auth_function_owner"
+    ],
+    "sha256": "c2a1e5b0b22b366b0da2aed91d5745245aad9492086490a9799d7e0348d39006"
   }
 }

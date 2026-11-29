@@ -296,8 +296,8 @@ def verify_pad_role_foundation(operator):
     """Verify catalog expansion and closed PAD assignment boundary."""
     if operator.sql("""
         SELECT (SELECT count(*) FROM public.security_roles)=8
-           AND (SELECT count(*) FROM public.security_permissions)=32
-           AND (SELECT count(*) FROM public.security_role_permissions)=49
+           AND (SELECT count(*) FROM public.security_permissions)=33
+           AND (SELECT count(*) FROM public.security_role_permissions)=50
            AND EXISTS (SELECT 1 FROM public.security_roles
              WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER' AND is_system_defined AND is_active)
         """) != 't':
@@ -450,6 +450,7 @@ def verify_exact_role_matrix(operator):
           ('SYSTEM_ADMIN','USER_MANAGE'),
           ('SYSTEM_ADMIN','ACCOUNT_UNLOCK_GRANT_MANAGE'),
           ('SYSTEM_ADMIN','SECURITY_AUDIT_READ'),
+          ('SYSTEM_ADMIN','SESSION_REVOKE_ADMIN'),
           ('ORG_ADMIN','OPERATIONAL_ROLE_ASSIGN'),
           ('ORG_ADMIN','USER_MANAGE'),
           ('ORG_ADMIN','DEPARTMENT_MANAGE'),
@@ -502,8 +503,8 @@ def verify_exact_role_matrix(operator):
           UNION ALL (SELECT * FROM actual EXCEPT SELECT * FROM expected)
         ) SELECT NOT EXISTS (SELECT 1 FROM differences)
         """) != 't':
-        raise AssertionError('Exact V12 and V50 role permission matrix mismatch')
-    print('PASS: All 49 approved role permission mappings')
+        raise AssertionError('Exact V12/V50/V57 role permission matrix mismatch')
+    print('PASS: All 50 approved role permission mappings')
 
 
 def verify_governance_internal_acl(operator):
@@ -548,6 +549,111 @@ def verify_governance_reads(operator):
     print('PASS: V56 protected governance read ACL')
 
 
+def verify_admin_session_boundary(operator):
+    """Verify the new command and confidential history privilege boundaries."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND p.proconfig=ARRAY['search_path=pg_catalog']
+          AND has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_auth_admin_revoke(uuid,uuid,uuid,text)')
+        """) != 't':
+        raise AssertionError('V57 administrative command ACL mismatch')
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(role_name,
+          'public.authentication_admin_revocation_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+        FROM (VALUES ('epms_app'),('epms_rbac_runtime'),('epms_bootstrap_runtime')) r(role_name)
+        """) != 't':
+        raise AssertionError('V57 confidential history exposed')
+    print('PASS: V57 administrative session command and history ACLs')
+
+
+def verify_admin_session_commands(operator):
+    """Exercise the restricted command using synthetic sessions and rollback."""
+    operator.sql("""
+        BEGIN;
+        DO $$
+        DECLARE a uuid; u uuid; s1 uuid; s2 uuid; s3 uuid;
+        BEGIN
+          SELECT user_id INTO STRICT a FROM public.users WHERE email='admin@example.invalid';
+          SELECT user_id INTO STRICT u FROM public.users WHERE email='leader@example.invalid';
+          INSERT INTO public.user_auth_sessions
+           (user_id,idle_expires_at,absolute_expires_at,credential_version)
+          VALUES(u,now()+interval '30 minutes',now()+interval '1 day',now())
+          RETURNING session_id INTO s1;
+          INSERT INTO public.user_auth_sessions
+           (user_id,idle_expires_at,absolute_expires_at,credential_version)
+          VALUES(u,now()+interval '30 minutes',now()+interval '1 day',now())
+          RETURNING session_id INTO s2;
+          INSERT INTO public.user_auth_sessions
+           (user_id,idle_expires_at,absolute_expires_at,credential_version)
+          VALUES(a,now()+interval '30 minutes',now()+interval '1 day',now())
+          RETURNING session_id INTO s3;
+          INSERT INTO public.user_access_tokens(session_id,token_type,token_hash,expires_at)
+          VALUES(s1,'ACCESS',decode(repeat('ab',32),'hex'),now()+interval '15 minutes');
+          BEGIN
+            INSERT INTO public.user_auth_sessions
+              (user_id,idle_expires_at,absolute_expires_at,credential_version,session_kind)
+            VALUES(u,now()+interval '30 minutes',now()+interval '1 day',now(),'SERVLET');
+            RAISE EXCEPTION 'Servlet issuance unexpectedly open';
+          EXCEPTION WHEN check_violation THEN NULL;
+          END;
+          BEGIN
+            PERFORM public.epms_auth_admin_revoke(u,a,s3,'Unauthorized');
+            RAISE EXCEPTION 'Non-administrator accepted';
+          EXCEPTION WHEN insufficient_privilege THEN NULL;
+          END;
+          BEGIN
+            PERFORM public.epms_auth_admin_revoke(a,u,s1,' ');
+            RAISE EXCEPTION 'Blank reason accepted';
+          EXCEPTION WHEN invalid_parameter_value THEN NULL;
+          END;
+          IF public.epms_auth_admin_revoke(a,u,s3,'Wrong target')<>0
+          OR public.epms_auth_admin_revoke(a,u,s1,'Synthetic revocation')<>1 THEN
+            RAISE EXCEPTION 'Individual revocation mismatch';
+          END IF;
+          IF NOT EXISTS (SELECT 1 FROM public.user_access_tokens WHERE session_id=s1 AND revoked_at IS NOT NULL)
+          OR NOT EXISTS (SELECT 1 FROM public.user_auth_sessions WHERE session_id=s2 AND revoked_at IS NULL) THEN
+            RAISE EXCEPTION 'Token or unaffected session mismatch';
+          END IF;
+          IF public.epms_auth_admin_revoke(a,u,s1,'Repeated request')<>0
+          OR public.epms_auth_admin_revoke(a,u,NULL,'Synthetic all-session revocation')<>1 THEN
+            RAISE EXCEPTION 'All-session revocation or idempotency mismatch';
+          END IF;
+          IF EXISTS (SELECT 1 FROM public.user_auth_sessions WHERE user_id=u AND revoked_at IS NULL)
+          OR NOT EXISTS (SELECT 1 FROM public.user_auth_sessions WHERE session_id=s3 AND revoked_at IS NULL)
+          OR (SELECT count(*) FROM public.authentication_admin_revocation_history
+              WHERE actor_user_id=a AND target_user_id=u AND session_id IN (s1,s2))<>2 THEN
+            RAISE EXCEPTION 'Session scope or audit mismatch';
+          END IF;
+          BEGIN
+            UPDATE public.authentication_admin_revocation_history SET reason='Tampered' WHERE session_id=s1;
+            RAISE EXCEPTION 'Mutation unexpectedly accepted' USING ERRCODE='XX000';
+          EXCEPTION WHEN raise_exception THEN NULL;
+          END;
+          BEGIN
+            TRUNCATE public.authentication_admin_revocation_history;
+            RAISE EXCEPTION 'Truncate unexpectedly accepted' USING ERRCODE='XX000';
+          EXCEPTION WHEN raise_exception THEN NULL;
+          END;
+          IF (SELECT count(*) FROM public.authentication_admin_revocation_history WHERE session_id IN (s1,s2))<>2 THEN
+            RAISE EXCEPTION 'Audit integrity mismatch';
+          END IF;
+        END $$;
+        ROLLBACK;
+        """, admin=True)
+    print(
+        'PASS: V57 individual/all-session revocation, '
+        'denial, history and closed servlet issuance'
+    )
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
     operator = MIGRATE.Operator(
@@ -571,9 +677,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 57)):
+    if versions != list(range(1, 58)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V56 pending'
+            'Disposable database must start with exactly V1–V57 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -589,11 +695,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V56 pending after staged V41 migration'
+            'Expected V42–V57 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -608,18 +714,18 @@ def exercise_migrations(report, admin_password, container):
     operator.approved_versions = upgrade_versions
     with patch.object(sys.stdin, 'isatty', return_value=True), \
             patch('builtins.input', return_value='ELEVATE epms'):
-        operator.apply([MIGRATE.OWNERS[0]])
+        operator.apply([MIGRATE.OWNERS[0], MIGRATE.OWNERS[2]])
     operator.approved_versions = None
     operator.flyway('validate')
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V56 migration incomplete or representative data changed'
+            'V42–V57 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V56 changed protected account/emergency function '
+            'V42–V57 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -627,10 +733,16 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V56 upgrade preserves representative '
+        'PASS: V41 to V57 upgrade preserves representative '
         'Team and security data'
     )
 
+    verify_upgrade_features(operator)
+    verify_failed_elevation_cleanup(operator, report)
+
+
+def verify_upgrade_features(operator):
+    """Reconcile all security and project boundaries after the staged upgrade."""
     verify_notification_privileges(operator)
     verify_emergency_privileges(operator)
     verify_project_function_catalogs(operator)
@@ -644,7 +756,8 @@ def exercise_migrations(report, admin_password, container):
     verify_pad_appointment_predicate(operator)
     verify_pad_read_scope(operator)
     verify_governance_reads(operator)
-    verify_failed_elevation_cleanup(operator, report)
+    verify_admin_session_boundary(operator)
+    verify_admin_session_commands(operator)
 
 
 def verify_failed_elevation_cleanup(operator, report):
@@ -682,7 +795,7 @@ def main():
     parser.add_argument('--report', required=True, type=Path)
     args = parser.parse_args()
     args.report.mkdir(parents=True, exist_ok=False)
-    name = 'epms-b56-test-' + secrets.token_hex(8)
+    name = 'epms-b57-test-' + secrets.token_hex(8)
     admin_password = secrets.token_hex(24)
     migrator_password = secrets.token_hex(24)
     env = os.environ.copy()

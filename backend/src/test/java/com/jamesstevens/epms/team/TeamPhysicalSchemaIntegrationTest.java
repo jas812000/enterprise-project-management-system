@@ -38,7 +38,7 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "'public.team_leadership_assignments','INSERT,UPDATE,DELETE')"));
             assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app', "
                     + "'public.team_leadership_succession_events','INSERT,UPDATE,DELETE')"));
-            assertTrue(value(sql, "SELECT (SELECT count(*) FROM public.security_role_permissions)=49"));
+            assertTrue(value(sql, "SELECT (SELECT count(*) FROM public.security_role_permissions)=50"));
             assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles)"));
             assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_operational_functions"));
             assertTrue(value(sql, "SELECT count(*)=4 FROM public.project_team_functions"));
@@ -197,7 +197,7 @@ class TeamPhysicalSchemaIntegrationTest {
 
     private static void verifyPadRoleFoundation(Statement sql, UUID actor, UUID target) throws SQLException {
         assertTrue(value(sql, "SELECT count(*)=8 FROM public.security_roles"));
-        assertTrue(value(sql, "SELECT count(*)=32 FROM public.security_permissions"));
+        assertTrue(value(sql, "SELECT count(*)=33 FROM public.security_permissions"));
         assertTrue(value(sql, "SELECT count(*)=6 FROM public.security_role_permissions rp "
                 + "JOIN public.security_roles r USING(role_id) "
                 + "WHERE r.code='PROJECT_ASSURANCE_DELIVERY_MANAGER'"));
