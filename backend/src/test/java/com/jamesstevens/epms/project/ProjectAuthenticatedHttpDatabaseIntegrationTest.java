@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
+import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
+import com.jamesstevens.epms.security.service.AuthenticatedSessionValidationService;
 import com.jamesstevens.epms.organization.service.OrganizationService;
 import com.jamesstevens.epms.security.service.PasswordScreeningDecisionService;
 import com.jamesstevens.epms.security.service.ProvisionalCredentialIssuer;
@@ -32,6 +36,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -88,6 +95,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     @Autowired PlatformTransactionManager transactions;
     @MockitoBean PasswordScreeningDecisionService screening;
     @MockitoBean ProvisionalCredentialIssuer provisional;
+    @MockitoSpyBean AuthenticatedSessionValidationService sessionValidation;
+    @MockitoSpyBean ProjectCommandRepository governanceCommands;
 
     private UUID createActor(String role) {
         return createActor(role, email(role));
@@ -150,6 +159,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyLeadDenial(system, section, team, terminology, classification);
         verifyPadDenial(orgActor, section, terminology, classification);
         verifyLogout();
+        verifyAvailabilityFailures(orgActor);
         verifyMissingResources(admin, section);
         verifyParticipationConflict(admin, orgActor, section, team, classification);
         verifySessionBoundaries(system, systemActor);
@@ -318,6 +328,38 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             fixtures.execute("ALTER TABLE public.project_management_assignments "
                     + "ENABLE TRIGGER trg_project_management_closed");
         });
+    }
+
+    private void verifyAvailabilityFailures(UUID administrator) throws Exception {
+        MockHttpSession session = login("ORG_ADMIN");
+        mvc.perform(get(SECTIONS).session(session)).andExpect(status().isOk());
+        try {
+            doThrow(new DataAccessResourceFailureException("private database diagnostic"))
+                    .when(sessionValidation).isEligible(email("ORG_ADMIN"));
+            verifyAuthenticationUnavailable(session);
+            doThrow(new CannotCreateTransactionException("private transaction diagnostic"))
+                    .when(sessionValidation).isEligible(email("ORG_ADMIN"));
+            verifyAuthenticationUnavailable(session);
+        } finally {
+            reset(sessionValidation);
+        }
+        // A transient outage does not revoke an otherwise eligible session.
+        assertFalse(session.isInvalid());
+        mvc.perform(get(SECTIONS).session(session)).andExpect(status().isOk());
+        try {
+            doThrow(new DataAccessResourceFailureException("private database diagnostic"))
+                    .when(governanceCommands).sections(administrator);
+            mvc.perform(get(SECTIONS).session(session)).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.detail").value("Project operation unavailable."));
+        } finally {
+            reset(governanceCommands);
+        }
+        mvc.perform(get(SECTIONS).session(session)).andExpect(status().isOk());
+    }
+
+    private void verifyAuthenticationUnavailable(MockHttpSession session) throws Exception {
+        mvc.perform(get(SECTIONS).session(session)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("Authentication is temporarily unavailable."));
     }
 
     private void verifyLogout() throws Exception {

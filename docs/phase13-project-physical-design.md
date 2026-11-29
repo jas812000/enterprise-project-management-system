@@ -99,3 +99,10 @@ coverage remains assigned to B3.6/B5. Persistent runtime activation was separate
 - Exercise TEAM_LEAD via protected Team appointment and PAD via isolated permanent appointment fixture; neither grants administrative governance access.
 - Verify logout invalidates the servlet session. Independent administrative session revocation and database outage acceptance remain open; logout does not prove either.
 - Governance reads remain ORG_ADMIN-only; wider operational reads require approved scoped policies.
+
+### B3.6a continuation — database failure response acceptance
+
+- Authenticated servlet session validation fails closed with a fixed HTTP 503 response when data access or transaction creation fails. The catch does not wrap downstream application execution. A transient failure denies the current request without deliberately revoking the existing session.
+- Authenticated HTTP tests inject failures into the real session-validation and governance repository beans after actual login, assert sanitized 503 responses, and verify recovery. These are controlled fault-injection tests, not a physical database outage or connection-pool recovery test.
+- Administrative terminology/classification reads remain ORG_ADMIN-only. Existing scoped PAD Team visibility is unchanged. Project-specific PM/PAD operational reads remain subject to B4/B5 resource and appointment authorization; do not grant administrative history access as a substitute.
+- Independent administrative servlet session revocation remains open pending an approved durable revocation mechanism consistent with the existing session architecture. Logout and account/credential invalidation are not evidence of independent revocation.
