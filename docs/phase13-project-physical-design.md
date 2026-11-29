@@ -124,3 +124,18 @@ This checkpoint deliberately leaves servlet issuance closed. Existing token func
 The shared session model now has database-generated servlet identifiers, exact credential-version checks, current account and organization eligibility, provisional credential expiry checks, 15-minute authentication validity, idle and absolute deadlines, and idempotent user-bound logout. The servlet API is trusted-backend-only; no HTTP activation occurs here. The existing Java provisional-route restrictions remain mandatory. The legacy token revocation function accepts TOKEN sessions only; protected administrative and Team account lifecycle operations use an internal session-before-token revocation primitive, preserving their existing ACLs. The actual existing Team SECURITY DEFINER command owner is resolved from PostgreSQL metadata, and that owner and the RBAC function owner receive narrow internal revocation execution after ownership transfer; neither runtime login receives that internal grant. Session kind is immutable and tokens cannot attach to servlet sessions. Existing migrations are unchanged. Servlet registration/validation and revocation serialize with the established security and credential locks.
 
 Java registration must run after credential-authentication transactions release their locks, or take the shared security lock before the credential lock, to avoid lock inversion. Java authenticated actor binding, persistent session registration after successful login, session validation on every authenticated request, logout integration, administrative REST operations, confidential audit retrieval, denied-attempt durability and concurrent acceptance remain outstanding. Physical shutdown/crash recovery is not established by the earlier pause/resume acceptance. Do not activate these functions against the persistent environment until the application cutover is accepted.
+
+### C21 — Persistent servlet authentication integration
+
+Spring Security captures the user UUID and exact credential timestamp with the password hash in
+`EpmsAuthenticatedPrincipal`. Successful login auditing rechecks that credential version before
+resetting lockout state. The application JDBC identity calls the protected V58 registration function;
+no client-provided session identifier is accepted. Registration must succeed before HTTP 200.
+Subsequent authenticated requests require a database-valid servlet session as well as existing
+eligibility, local deadline and provisional-password checks. Existing pre-cutover servlet sessions
+without a persistent identifier are invalidated and must authenticate again. Logout calls protected
+V58 termination before local invalidation; a database failure still invalidates the local session
+but returns sanitized HTTP 503 rather than claiming persistent revocation succeeded. Reauthentication
+revokes the previous server-bound session before registering a replacement. Administrative HTTP
+operations and confidential audit retrieval follow in C22. Concurrent issuance/revocation,
+exact persistent deadline boundaries and full session security acceptance follow in C23.

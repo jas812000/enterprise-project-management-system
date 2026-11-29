@@ -3,6 +3,7 @@ package com.jamesstevens.epms.security.rbac;
 import com.jamesstevens.epms.security.service.PasswordScreeningDecisionService;
 import com.jamesstevens.epms.security.service.ProvisionalCredentialIssuer;
 import com.jamesstevens.epms.security.service.AuthenticatedSessionValidationService;
+import com.jamesstevens.epms.security.service.ServletSessionDatabaseAdapter;
 import com.jamesstevens.epms.user.entity.User;
 import com.jamesstevens.epms.user.entity.UserCredential;
 import com.jamesstevens.epms.user.repository.UserRepository;
@@ -56,6 +57,7 @@ class B8LiveRbacHttpIntegrationTest {
     @MockitoBean PasswordScreeningDecisionService screening;
     @MockitoBean ProvisionalCredentialIssuer provisional;
     @MockitoBean AuthenticatedSessionValidationService sessionValidation;
+    @MockitoBean ServletSessionDatabaseAdapter persistentSessions;
     @MockitoBean UserRepository userRepository;
     @MockitoBean UserCredentialRepository credentialRepository;
     private static final String ACTOR_EMAIL = "admin@example.test";
@@ -67,6 +69,8 @@ class B8LiveRbacHttpIntegrationTest {
         UserCredential credential = mock(UserCredential.class);
         UUID actorId = UUID.fromString("a78c6b6a-169b-4e21-9691-f9973e3ec4d1");
         when(sessionValidation.isEligible(ACTOR_EMAIL)).thenReturn(true);
+        when(persistentSessions.validate(org.mockito.ArgumentMatchers.any(UUID.class),
+                org.mockito.ArgumentMatchers.any(UUID.class))).thenReturn(true);
         when(userRepository.findByEmailIgnoreCase(ACTOR_EMAIL)).thenReturn(Optional.of(actor));
         when(actor.getUserId()).thenReturn(actorId);
         when(credentialRepository.findByUserId(actorId)).thenReturn(Optional.of(credential));
@@ -77,6 +81,7 @@ class B8LiveRbacHttpIntegrationTest {
 
     private static MockHttpSession authenticatedSession() {
         MockHttpSession session = new MockHttpSession();
+        session.setAttribute(ServletSessionDatabaseAdapter.SESSION_ID_ATTRIBUTE, UUID.randomUUID());
         session.setAttribute("EPMS_PASSWORD_CHANGED_AT", PASSWORD_CHANGED.toInstant().toEpochMilli());
         long now = java.time.Instant.now().toEpochMilli();
         session.setAttribute("EPMS_SESSION_STARTED_AT", now);

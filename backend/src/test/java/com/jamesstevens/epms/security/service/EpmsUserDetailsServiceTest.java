@@ -78,6 +78,8 @@ class EpmsUserDetailsServiceTest {
         assertEquals("stored-argon2id-hash", details.getPassword());
         assertTrue(details.isEnabled());
         assertTrue(details.getAuthorities().isEmpty());
+        assertInstanceOf(EpmsAuthenticatedPrincipal.class, details);
+        assertEquals(userId, ((EpmsAuthenticatedPrincipal) details).userId());
     }
 
     @Test

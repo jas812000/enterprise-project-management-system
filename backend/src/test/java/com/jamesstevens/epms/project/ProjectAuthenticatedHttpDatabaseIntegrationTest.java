@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
 import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
 import com.jamesstevens.epms.security.service.AuthenticatedSessionValidationService;
+import com.jamesstevens.epms.security.service.ServletSessionDatabaseAdapter;
 import com.jamesstevens.epms.organization.service.OrganizationService;
 import com.jamesstevens.epms.security.service.PasswordScreeningDecisionService;
 import com.jamesstevens.epms.security.service.ProvisionalCredentialIssuer;
@@ -142,6 +143,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         var session = (MockHttpSession) result.getRequest().getSession(false);
         assertNotNull(session);
         assertNotNull(session.getAttribute("EPMS_PASSWORD_CHANGED_AT"));
+        assertNotNull(session.getAttribute(ServletSessionDatabaseAdapter.SESSION_ID_ATTRIBUTE));
         return session;
     }
 
@@ -170,6 +172,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyLeadDenial(system, section, team, terminology, classification);
         verifyPadDenial(orgActor, section, terminology, classification);
         verifyLogout();
+        verifyPersistentRevocation(systemActor);
         verifyAvailabilityFailures(orgActor);
         verifyPhysicalDatabaseInterruption();
         verifyMissingResources(admin, section);
@@ -421,10 +424,45 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private void verifyLogout() throws Exception {
         MockHttpSession session = login("ORG_ADMIN");
         mvc.perform(get(SECTIONS).session(session)).andExpect(status().isOk());
+        UUID persistentId = persistentId(session);
         mvc.perform(post("/api/auth/logout").session(session).with(csrf()))
                 .andExpect(status().isNoContent());
+        assertEquals("LOGOUT", fixtures.queryForObject(
+                "SELECT revocation_reason FROM public.user_auth_sessions WHERE session_id=?",
+                String.class, persistentId));
         assertTrue(session.isInvalid());
         mvc.perform(get(SECTIONS)).andExpect(status().isUnauthorized());
+    }
+
+    private static UUID persistentId(MockHttpSession session) {
+        return (UUID) session.getAttribute(ServletSessionDatabaseAdapter.SESSION_ID_ATTRIBUTE);
+    }
+
+    private void verifyPersistentRevocation(UUID systemActor) throws Exception {
+        String address = "session-revocation@example.invalid";
+        UUID actor = createActor("ORG_ADMIN", address);
+        MockHttpSession first = loginAddress(address);
+        MockHttpSession second = loginAddress(address);
+        UUID firstId = persistentId(first);
+        UUID secondId = persistentId(second);
+        assertFalse(firstId.equals(secondId));
+        assertEquals("SERVLET", fixtures.queryForObject(
+                "SELECT session_kind FROM public.user_auth_sessions WHERE session_id=?", String.class, firstId));
+        assertEquals(1, restricted.queryForObject(
+                "SELECT public.epms_auth_admin_revoke(?,?,?,?)", Integer.class,
+                systemActor, actor, firstId, "Independent session revocation"));
+        mvc.perform(get(SECTIONS).session(first)).andExpect(status().isUnauthorized());
+        assertTrue(first.isInvalid());
+        mvc.perform(get(SECTIONS).session(second)).andExpect(status().isOk());
+        assertEquals(1, restricted.queryForObject(
+                "SELECT public.epms_auth_admin_revoke(?,?,CAST(NULL AS uuid),?)", Integer.class,
+                systemActor, actor, "All remaining sessions"));
+        mvc.perform(get(SECTIONS).session(second)).andExpect(status().isUnauthorized());
+        assertTrue(second.isInvalid());
+        MockHttpSession missing = loginAddress(address);
+        missing.removeAttribute(ServletSessionDatabaseAdapter.SESSION_ID_ATTRIBUTE);
+        mvc.perform(get(SECTIONS).session(missing)).andExpect(status().isUnauthorized());
+        assertTrue(missing.isInvalid());
     }
 
     private void verifyDenied(MockHttpSession session, UUID section, String terminology, String classification)

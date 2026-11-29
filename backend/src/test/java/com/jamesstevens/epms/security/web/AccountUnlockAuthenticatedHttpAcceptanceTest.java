@@ -106,6 +106,8 @@ class AccountUnlockAuthenticatedHttpAcceptanceTest {
             jdbc.update("DELETE FROM account_unlock_grants WHERE user_id IN (?, ?) OR granted_by IN (?, ?)",
                     actorId, targetId, actorId, targetId);
             jdbc.update("DELETE FROM user_credentials WHERE user_id IN (?, ?)", actorId, targetId);
+            jdbc.update("DELETE FROM user_auth_sessions WHERE user_id IN (?, ?) AND session_kind='SERVLET'",
+                    actorId, targetId);
             jdbc.update("DELETE FROM users WHERE user_id IN (?, ?)", actorId, targetId);
             OrganizationFixtureCleanup.removeDefaultSections(jdbc, organizationId);
             jdbc.update("DELETE FROM organizations WHERE organization_id = ?", organizationId);

@@ -22,6 +22,7 @@ import java.util.UUID;
 /** Security event writes and credential state changes share one PostgreSQL transaction. */
 @Service
 public class AuthenticationSecurityAuditService {
+    private static final String LOGIN_FAILED = "LOGIN_FAILED";
     private static final String OUTCOME_REJECTED = "REJECTED";
     private static final int MIN_AUDIT_HMAC_KEY_LENGTH = 32;
     private static final int MAX_USER_AGENT_LENGTH = 300;
@@ -104,12 +105,12 @@ public class AuthenticationSecurityAuditService {
         Optional<User> maybeUser = email.isBlank() ? Optional.<User>empty()
                 : users.findByEmailIgnoreCase(email);
         if (maybeUser.isEmpty()) {
-            event("LOGIN_FAILED", null, null, hmac, request, 0, 0, null, OUTCOME_REJECTED);
+            event(LOGIN_FAILED, null, null, hmac, request, 0, 0, null, OUTCOME_REJECTED);
         } else {
             UUID userId = maybeUser.get().getUserId();
             Optional<UserCredential> maybeCredential = credentials.findByUserIdForUpdate(userId);
             if (maybeCredential.isEmpty()) {
-                event("LOGIN_FAILED", userId, null, hmac, request, 0, 0, null, OUTCOME_REJECTED);
+                event(LOGIN_FAILED, userId, null, hmac, request, 0, 0, null, OUTCOME_REJECTED);
             } else {
                 UserCredential credential = maybeCredential.get();
                 Instant now = Instant.now();
@@ -121,7 +122,7 @@ public class AuthenticationSecurityAuditService {
                 }
                 ProgressiveLoginLockoutPolicy.State state = credential.getLoginLockoutState();
                 String type = blocked ? "LOGIN_REJECTED_LOCKED"
-                        : ProgressiveLoginLockoutPolicy.isBlocked(state, now) ? "LOGIN_LOCKED" : "LOGIN_FAILED";
+                        : ProgressiveLoginLockoutPolicy.isBlocked(state, now) ? "LOGIN_LOCKED" : LOGIN_FAILED;
                 event(type, userId, null, hmac, request,
                         state.stage(), state.failuresInStage(), null, OUTCOME_REJECTED);
             }
@@ -131,17 +132,34 @@ public class AuthenticationSecurityAuditService {
     /** Successful authentication clears escalation; audit and state update are atomic. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean recordSuccessfulLogin(UUID userId, HttpServletRequest request) {
+        return recordSuccessfulLoginInternal(userId, null, request);
+    }
+
+    /** HTTP authentication binds the successful audit to the credential actually checked. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean recordVersionedSuccessfulLogin(UUID userId, java.time.OffsetDateTime version,
+            HttpServletRequest request) {
+        return recordSuccessfulLoginInternal(userId, java.util.Objects.requireNonNull(version), request);
+    }
+
+    private boolean recordSuccessfulLoginInternal(UUID userId, java.time.OffsetDateTime version,
+            HttpServletRequest request) {
         UserCredential credential = credentials.findByUserIdForUpdate(userId).orElseThrow();
-        Instant now = Instant.now();
-        boolean accepted = !ProgressiveLoginLockoutPolicy.isBlocked(credential.getLoginLockoutState(), now);
-        if (accepted) {
-            credential.resetLoginLockoutAfterSuccess(now);
-            credentials.saveAndFlush(credential);
-            event("LOGIN_SUCCEEDED", userId, null, null, request, 0, 0, null, "ACCEPTED");
+        boolean accepted = false;
+        if (version != null && !version.toInstant().equals(credential.getPasswordChangedAt().toInstant())) {
+            event(LOGIN_FAILED, userId, null, null, request, 0, 0, null, OUTCOME_REJECTED);
         } else {
-            ProgressiveLoginLockoutPolicy.State state = credential.getLoginLockoutState();
-            event("LOGIN_REJECTED_LOCKED", userId, null, null, request,
-                    state.stage(), state.failuresInStage(), null, OUTCOME_REJECTED);
+            Instant now = Instant.now();
+            accepted = !ProgressiveLoginLockoutPolicy.isBlocked(credential.getLoginLockoutState(), now);
+            if (accepted) {
+                credential.resetLoginLockoutAfterSuccess(now);
+                credentials.saveAndFlush(credential);
+                event("LOGIN_SUCCEEDED", userId, null, null, request, 0, 0, null, "ACCEPTED");
+            } else {
+                ProgressiveLoginLockoutPolicy.State state = credential.getLoginLockoutState();
+                event("LOGIN_REJECTED_LOCKED", userId, null, null, request,
+                        state.stage(), state.failuresInStage(), null, OUTCOME_REJECTED);
+            }
         }
         return accepted;
     }

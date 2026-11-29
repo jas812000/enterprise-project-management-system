@@ -1,6 +1,7 @@
 package com.jamesstevens.epms.security.web;
 
 import com.jamesstevens.epms.security.service.AuthenticatedSessionValidationService;
+import com.jamesstevens.epms.security.service.ServletSessionDatabaseAdapter;
 import com.jamesstevens.epms.user.entity.User;
 import com.jamesstevens.epms.user.entity.UserCredential;
 import com.jamesstevens.epms.user.repository.UserRepository;
@@ -32,6 +33,7 @@ class ProvisionalSessionFilterIntegrationTest {
     private Fixture fixture(UserCredential credential) {
         var validation = mock(AuthenticatedSessionValidationService.class);
         var users = mock(UserRepository.class);
+        var persistentSessions = mock(ServletSessionDatabaseAdapter.class);
         var credentials = mock(UserCredentialRepository.class);
         var user = mock(User.class);
         var userId = credential.getUserId();
@@ -43,6 +45,9 @@ class ProvisionalSessionFilterIntegrationTest {
             new UsernamePasswordAuthenticationToken("test@example.com", "N/A", java.util.List.of()));
         var request = new MockHttpServletRequest("GET", "/api/auth/me");
         var session = request.getSession(true);
+        UUID persistentId = UUID.randomUUID();
+        session.setAttribute(ServletSessionDatabaseAdapter.SESSION_ID_ATTRIBUTE, persistentId);
+        when(persistentSessions.validate(userId, persistentId)).thenReturn(true);
         // JPA initializes passwordChangedAt in @PrePersist; this fixture has no persistence lifecycle.
         org.springframework.test.util.ReflectionTestUtils.setField(
             credential, "passwordChangedAt", OffsetDateTime.now(ZoneOffset.UTC));
@@ -51,7 +56,7 @@ class ProvisionalSessionFilterIntegrationTest {
         session.setAttribute("EPMS_SESSION_STARTED_AT", now);
         session.setAttribute("EPMS_AUTHENTICATED_AT", now);
         session.setAttribute("EPMS_LAST_ACTIVITY_AT", now);
-        return new Fixture(new AuthenticatedSessionValidationFilter(validation, users, credentials),
+        return new Fixture(new AuthenticatedSessionValidationFilter(validation, users, credentials, persistentSessions),
             credential, request, new MockHttpServletResponse(), new MockFilterChain(), session);
     }
 

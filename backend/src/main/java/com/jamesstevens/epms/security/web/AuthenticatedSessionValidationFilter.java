@@ -1,6 +1,8 @@
 package com.jamesstevens.epms.security.web;
 
 import java.util.Optional;
+import java.util.UUID;
+import com.jamesstevens.epms.security.service.ServletSessionDatabaseAdapter;
 import com.jamesstevens.epms.user.entity.User;
 import com.jamesstevens.epms.user.entity.UserCredential;
 import com.jamesstevens.epms.security.service.AuthenticatedSessionValidationService;
@@ -31,15 +33,18 @@ public class AuthenticatedSessionValidationFilter
     private final AuthenticatedSessionValidationService validationService;
     private final UserRepository userRepository;
     private final UserCredentialRepository credentialRepository;
+    private final ServletSessionDatabaseAdapter persistentSessions;
 
     public AuthenticatedSessionValidationFilter(
             AuthenticatedSessionValidationService validationService,
             UserRepository userRepository,
-            UserCredentialRepository credentialRepository) {
+            UserCredentialRepository credentialRepository,
+            ServletSessionDatabaseAdapter persistentSessions) {
         super();
         this.validationService = Objects.requireNonNull(validationService);
         this.userRepository = Objects.requireNonNull(userRepository);
         this.credentialRepository = Objects.requireNonNull(credentialRepository);
+        this.persistentSessions = Objects.requireNonNull(persistentSessions);
     }
 
     private static boolean isProvisionalAccessDenied(UserCredential credential) {
@@ -118,6 +123,10 @@ public class AuthenticatedSessionValidationFilter
                 SecurityContextHolder.clearContext();
                 session.invalidate();
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            } else if (!isPersistentSessionValid(session, user.orElseThrow().getUserId())) {
+                SecurityContextHolder.clearContext();
+                session.invalidate();
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             } else if (credential.get().isMustChangePassword()) {
                 String path = request.getServletPath();
                 boolean allowed = ("/api/auth/me".equals(path) && "GET".equals(request.getMethod()))
@@ -136,5 +145,10 @@ public class AuthenticatedSessionValidationFilter
             }
         }
         return continueChain;
+    }
+
+    private boolean isPersistentSessionValid(jakarta.servlet.http.HttpSession session, UUID userId) {
+        return session.getAttribute(ServletSessionDatabaseAdapter.SESSION_ID_ATTRIBUTE) instanceof UUID sessionId
+                && persistentSessions.validate(userId, sessionId);
     }
 }
