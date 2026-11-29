@@ -25,6 +25,7 @@ import com.jamesstevens.epms.user.dto.CreateUserRequest;
 import com.jamesstevens.epms.user.entity.UserCredential;
 import com.jamesstevens.epms.user.repository.UserCredentialRepository;
 import com.jamesstevens.epms.user.service.UserService;
+import com.zaxxer.hikari.HikariDataSource;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.List;
@@ -48,6 +49,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -58,6 +60,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private static final int EXPIRED_MINUTES = 31;
+    private static final String OUTAGE_SOCKET_TIMEOUT_SECONDS = "5";
+    private static final String OUTAGE_CONNECTION_TIMEOUT_MILLIS = "10000";
+    private static final String OUTAGE_VALIDATION_TIMEOUT_MILLIS = "2000";
+    private static final int RECOVERY_ATTEMPTS = 3;
     private static final UUID HUMAN = UUID.fromString("0199a000-0000-7000-8000-000000000001");
     private static final String PASSWORD = "Test-Only-Project-Password-123!";
     private static final String ROOT = "/api/project-governance";
@@ -77,6 +83,11 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("spring.flyway.enabled", () -> "true");
+        // Test-only bounds: a paused database must not leave the HTTP request waiting indefinitely.
+        registry.add("spring.datasource.hikari.data-source-properties[socketTimeout]",
+                () -> OUTAGE_SOCKET_TIMEOUT_SECONDS);
+        registry.add("spring.datasource.hikari.connection-timeout", () -> OUTAGE_CONNECTION_TIMEOUT_MILLIS);
+        registry.add("spring.datasource.hikari.validation-timeout", () -> OUTAGE_VALIDATION_TIMEOUT_MILLIS);
         registry.add("epms.rbac.enabled", () -> "true");
         registry.add("epms.rbac.jdbc-url", postgres::getJdbcUrl);
         registry.add("epms.rbac.username", () -> "epms_rbac_runtime");
@@ -160,6 +171,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyPadDenial(orgActor, section, terminology, classification);
         verifyLogout();
         verifyAvailabilityFailures(orgActor);
+        verifyPhysicalDatabaseInterruption();
         verifyMissingResources(admin, section);
         verifyParticipationConflict(admin, orgActor, section, team, classification);
         verifySessionBoundaries(system, systemActor);
@@ -355,6 +367,50 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             reset(governanceCommands);
         }
         mvc.perform(get(SECTIONS).session(session)).andExpect(status().isOk());
+    }
+
+    /** Stop the disposable database process from responding, without changing its data or port mapping. */
+    private void verifyPhysicalDatabaseInterruption() throws Exception {
+        assertEquals(postgres.getJdbcUrl(), fixtures.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+                connection -> connection.getMetaData().getURL()));
+        assertTrue(fixtures.getDataSource() instanceof HikariDataSource);
+        HikariDataSource pool = (HikariDataSource) fixtures.getDataSource();
+        assertEquals(OUTAGE_SOCKET_TIMEOUT_SECONDS, pool.getDataSourceProperties().getProperty("socketTimeout"));
+        assertEquals(Long.parseLong(OUTAGE_CONNECTION_TIMEOUT_MILLIS), pool.getConnectionTimeout());
+        assertEquals(Long.parseLong(OUTAGE_VALIDATION_TIMEOUT_MILLIS), pool.getValidationTimeout());
+        MockHttpSession session = login("ORG_ADMIN");
+        mvc.perform(get(SECTIONS).session(session)).andExpect(status().isOk());
+        var docker = DockerClientFactory.instance().client();
+        String containerId = postgres.getContainerId();
+        assertFalse(Boolean.TRUE.equals(docker.inspectContainerCmd(containerId).exec().getState().getPaused()));
+        try {
+            docker.pauseContainerCmd(containerId).exec();
+            assertTrue(Boolean.TRUE.equals(docker.inspectContainerCmd(containerId).exec().getState().getPaused()));
+            verifyAuthenticationUnavailable(session);
+            assertFalse(session.isInvalid());
+        } finally {
+            if (Boolean.TRUE.equals(docker.inspectContainerCmd(containerId).exec().getState().getPaused())) {
+                docker.unpauseContainerCmd(containerId).exec();
+            }
+        }
+        assertFalse(Boolean.TRUE.equals(docker.inspectContainerCmd(containerId).exec().getState().getPaused()));
+        verifyDatabaseRecovery(session);
+        assertEquals("epms_rbac_runtime", restricted.queryForObject("SELECT current_user", String.class));
+    }
+
+    private void verifyDatabaseRecovery(MockHttpSession session) throws Exception {
+        // Allow the primary pool to reconnect; only a temporary 503 is retryable.
+        for (int attempt = 1; attempt <= RECOVERY_ATTEMPTS; attempt++) {
+            var result = mvc.perform(get(SECTIONS).session(session)).andReturn();
+            int responseStatus = result.getResponse().getStatus();
+            if (responseStatus == org.springframework.http.HttpStatus.OK.value()) {
+                jsonPath("$.length()").value(2).match(result);
+                return;
+            }
+            assertEquals(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE.value(), responseStatus);
+            jsonPath("$.detail").value("Authentication is temporarily unavailable.").match(result);
+        }
+        org.junit.jupiter.api.Assertions.fail("Database did not recover within bounded connection attempts");
     }
 
     private void verifyAuthenticationUnavailable(MockHttpSession session) throws Exception {
