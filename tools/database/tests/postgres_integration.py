@@ -600,8 +600,8 @@ def verify_admin_session_commands(operator):
           BEGIN
             INSERT INTO public.user_auth_sessions
               (user_id,idle_expires_at,absolute_expires_at,credential_version,session_kind)
-            VALUES(u,now()+interval '30 minutes',now()+interval '1 day',now(),'SERVLET');
-            RAISE EXCEPTION 'Servlet issuance unexpectedly open';
+            VALUES(u,now()+interval '30 minutes',now()+interval '1 day',now(),'INVALID');
+            RAISE EXCEPTION 'Unknown session kind unexpectedly accepted';
           EXCEPTION WHEN check_violation THEN NULL;
           END;
           BEGIN
@@ -650,8 +650,165 @@ def verify_admin_session_commands(operator):
         """, admin=True)
     print(
         'PASS: V57 individual/all-session revocation, '
-        'denial, history and closed servlet issuance'
+        'denial, history and session kind constraint'
     )
+
+
+def verify_servlet_session_boundary(operator):
+    """Check exact runtime execution and internal helper isolation."""
+    if operator.sql("""
+        SELECT count(*)=3 AND bool_and(p.prosecdef AND
+          pg_get_userbyid(p.proowner)='epms_auth_function_owner' AND
+          p.proconfig=ARRAY['search_path=pg_catalog'] AND
+          has_function_privilege('epms_app',p.oid,'EXECUTE') AND
+          NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE') AND
+          NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE') AND
+          NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE') AND
+          NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid IN (
+          to_regprocedure('public.epms_auth_servlet_register(uuid,timestamptz)'),
+          to_regprocedure('public.epms_auth_servlet_validate(uuid,uuid)'),
+          to_regprocedure('public.epms_auth_servlet_logout(uuid,uuid)'))
+        """) != 't':
+        raise AssertionError('V58 servlet command ACL mismatch')
+    if operator.sql("""
+        SELECT bool_and(NOT has_function_privilege(role_name,signature,'EXECUTE'))
+        FROM unnest(ARRAY['epms_app','epms_rbac_runtime','epms_bootstrap_runtime']) r(role_name)
+        CROSS JOIN unnest(ARRAY['public.epms_auth_revoke_internal(uuid,text)',
+          'public.epms_auth_servlet_eligible(uuid,timestamptz,timestamptz)']) f(signature)
+        """) != 't':
+        raise AssertionError('V58 internal helper exposed')
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(role_name,table_name,
+          'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+        FROM unnest(ARRAY['epms_app','epms_rbac_runtime','epms_bootstrap_runtime']) r(role_name)
+        CROSS JOIN unnest(ARRAY['public.user_auth_sessions',
+          'public.user_access_tokens']) t(table_name)
+        """) != 't':
+        raise AssertionError('V58 direct session access exposed')
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_migrator'
+          AND has_function_privilege(p.proowner,
+            'public.epms_auth_revoke_internal(uuid,text)','EXECUTE')
+          AND NOT has_function_privilege(p.proowner,
+            'public.epms_auth_servlet_eligible(uuid,timestamptz,timestamptz)','EXECUTE'))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_team_command_disable_account(uuid,uuid,text,text)')
+        """) != 't':
+        raise AssertionError('V58 protected lifecycle owner bridge mismatch')
+    if operator.sql("""
+        SELECT has_function_privilege('epms_rbac_function_owner',
+          'public.epms_auth_revoke_internal(uuid,text)','EXECUTE') AND NOT EXISTS (
+          SELECT 1 FROM pg_proc p CROSS JOIN LATERAL
+          aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE p.oid=to_regprocedure('public.epms_auth_revoke_internal(uuid,text)')
+          AND a.grantee=0 AND a.privilege_type='EXECUTE')
+        """) != 't':
+        raise AssertionError('V58 internal revocation owner or PUBLIC ACL mismatch')
+    print('PASS: V58 protected servlet command ACLs')
+
+
+def verify_servlet_session_commands(operator):
+    """Verify lifecycle and type separation using rollback-only synthetic credentials."""
+    operator.sql("""
+        BEGIN;
+        DO $$
+        DECLARE a uuid; u uuid; v timestamptz; s1 uuid; s2 uuid; s3 uuid; tok uuid;
+        BEGIN
+          SELECT user_id INTO STRICT a FROM public.users WHERE email='admin@example.invalid';
+          SELECT user_id INTO STRICT u FROM public.users WHERE email='leader@example.invalid';
+          INSERT INTO public.user_credentials(user_id,password_hash,password_algorithm_code)
+          VALUES(u,'synthetic-unusable-fixture','ARGON2ID') RETURNING password_changed_at INTO v;
+          IF public.epms_auth_servlet_register(u,v-interval '1 second') IS NOT NULL THEN
+            RAISE EXCEPTION 'Stale credential registration accepted';
+          END IF;
+          s1:=public.epms_auth_servlet_register(u,v);
+          s2:=public.epms_auth_servlet_register(u,v);
+          IF s1 IS NULL OR s2 IS NULL OR s1=s2 OR NOT public.epms_auth_servlet_validate(u,s1)
+          OR public.epms_auth_servlet_validate(a,s1) OR public.epms_auth_servlet_logout(a,s1)
+          OR public.epms_auth_revoke(s1,'LOGOUT') THEN
+            RAISE EXCEPTION 'Servlet registration or identity boundary mismatch';
+          END IF;
+          BEGIN
+            INSERT INTO public.user_access_tokens(session_id,token_type,token_hash,expires_at)
+            VALUES(s1,'ACCESS',decode(repeat('cd',32),'hex'),now()+interval '15 minutes');
+            RAISE EXCEPTION 'Servlet token attachment accepted';
+          EXCEPTION WHEN check_violation THEN NULL;
+          END;
+          BEGIN
+            UPDATE public.user_auth_sessions SET session_kind='TOKEN' WHERE session_id=s1;
+            RAISE EXCEPTION 'Session kind conversion accepted';
+          EXCEPTION WHEN check_violation THEN NULL;
+          END;
+          tok:=public.epms_auth_issue(u,decode(repeat('ef',32),'hex'),
+            decode(repeat('fa',32),'hex'));
+          IF tok IS NULL OR public.epms_auth_servlet_validate(u,tok)
+          OR public.epms_auth_servlet_logout(u,tok)
+          OR public.epms_auth_validate_access(decode(repeat('ef',32),'hex')) IS DISTINCT FROM u THEN
+            RAISE EXCEPTION 'Token compatibility mismatch';
+          END IF;
+          IF public.epms_auth_admin_revoke(a,u,s1,'Servlet fixture')<>1 THEN
+            RAISE EXCEPTION 'Individual revocation failed';
+          END IF;
+          IF public.epms_auth_servlet_validate(u,s1)
+          OR NOT public.epms_auth_servlet_validate(u,s2) THEN
+            RAISE EXCEPTION 'Individual servlet administrative revocation mismatch';
+          END IF;
+          IF NOT public.epms_auth_servlet_logout(u,s2) THEN
+            RAISE EXCEPTION 'Servlet logout failed';
+          END IF;
+          IF public.epms_auth_servlet_logout(u,s2) OR public.epms_auth_servlet_validate(u,s2) THEN
+            RAISE EXCEPTION 'Servlet logout mismatch';
+          END IF;
+          s3:=public.epms_auth_servlet_register(u,v);
+          IF s3 IS NULL OR public.epms_auth_admin_revoke(a,u,NULL,'All sessions fixture')<>2 THEN
+            RAISE EXCEPTION 'All-session revocation failed';
+          END IF;
+          IF public.epms_auth_servlet_validate(u,s3)
+          OR public.epms_auth_validate_access(decode(repeat('ef',32),'hex')) IS NOT NULL THEN
+            RAISE EXCEPTION 'Mixed all-session revocation mismatch';
+          END IF;
+          s3:=public.epms_auth_servlet_register(u,v);
+          UPDATE public.user_auth_sessions SET created_at=clock_timestamp()-interval '16 minutes',
+            last_activity_at=clock_timestamp()-interval '16 minutes',
+            idle_expires_at=clock_timestamp()+interval '14 minutes',
+            absolute_expires_at=clock_timestamp()+interval '6 days' WHERE session_id=s3;
+          IF s3 IS NULL OR public.epms_auth_servlet_validate(u,s3) THEN
+            RAISE EXCEPTION 'Authentication deadline not enforced';
+          END IF;
+          s3:=public.epms_auth_servlet_register(u,v);
+          UPDATE public.user_credentials SET password_changed_at=v+interval '1 second'
+            WHERE user_id=u;
+          IF s3 IS NULL OR public.epms_auth_servlet_validate(u,s3) THEN
+            RAISE EXCEPTION 'Credential freshness not enforced';
+          END IF;
+          UPDATE public.user_credentials SET screening_status='CHANGE_REQUIRED',
+            must_change_password=true WHERE user_id=u;
+          s3:=public.epms_auth_servlet_register(u,v+interval '1 second');
+          IF s3 IS NULL OR NOT public.epms_auth_servlet_validate(u,s3) THEN
+            RAISE EXCEPTION 'Restricted password-change session rejected';
+          END IF;
+          UPDATE public.user_credentials SET screening_status='PENDING_VERIFICATION',
+            provisional_issued_at=now()-interval '13 hours',
+            provisional_expires_at=now()-interval '1 hour' WHERE user_id=u;
+          IF public.epms_auth_servlet_validate(u,s3)
+          OR public.epms_auth_servlet_register(u,v+interval '1 second') IS NOT NULL THEN
+            RAISE EXCEPTION 'Expired provisional credential accepted';
+          END IF;
+          SET LOCAL ROLE epms_rbac_runtime;
+          PERFORM public.epms_team_command_disable_account(a,u,'ACCOUNT_SECURITY',
+            'Session lifecycle fixture');
+          RESET ROLE;
+          IF EXISTS (SELECT 1 FROM public.user_auth_sessions WHERE user_id=u AND revoked_at IS NULL)
+          OR public.epms_auth_servlet_validate(u,s3) THEN
+            RAISE EXCEPTION 'Account lifecycle did not revoke servlet sessions';
+          END IF;
+        END $$;
+        ROLLBACK;
+        """, admin=True)
+    print('PASS: V58 servlet registration, validation, revocation and lifecycle')
 
 
 def exercise_migrations(report, admin_password, container):
@@ -677,9 +834,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 58)):
+    if versions != list(range(1, 59)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V57 pending'
+            'Disposable database must start with exactly V1–V58 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -695,11 +852,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V57 pending after staged V41 migration'
+            'Expected V42–V58 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -720,12 +877,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V57 migration incomplete or representative data changed'
+            'V42–V58 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V57 changed protected account/emergency function '
+            'V42–V58 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -733,7 +890,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V57 upgrade preserves representative '
+        'PASS: V41 to V58 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -758,6 +915,8 @@ def verify_upgrade_features(operator):
     verify_governance_reads(operator)
     verify_admin_session_boundary(operator)
     verify_admin_session_commands(operator)
+    verify_servlet_session_boundary(operator)
+    verify_servlet_session_commands(operator)
 
 
 def verify_failed_elevation_cleanup(operator, report):
@@ -795,7 +954,7 @@ def main():
     parser.add_argument('--report', required=True, type=Path)
     args = parser.parse_args()
     args.report.mkdir(parents=True, exist_ok=False)
-    name = 'epms-b57-test-' + secrets.token_hex(8)
+    name = 'epms-b58-test-' + secrets.token_hex(8)
     admin_password = secrets.token_hex(24)
     migrator_password = secrets.token_hex(24)
     env = os.environ.copy()
@@ -830,7 +989,9 @@ def main():
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError,
-            AssertionError) as failure:
+    except AssertionError as failure:
+        print('FAIL: disposable migration assertion:', str(failure), file=sys.stderr)
+        sys.exit(1)
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as failure:
         print('FAIL: disposable migration test:', type(failure).__name__, file=sys.stderr)
         sys.exit(1)
