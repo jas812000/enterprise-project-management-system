@@ -411,6 +411,33 @@ def verify_pad_read_scope(operator):
         """, admin=True) != 't':
         raise AssertionError('V54 null denial or V53 direct ACL mismatch')
     print('PASS: V54 restricted read bridge and preserved V53 direct ACL')
+    verify_management_role_guard(operator)
+
+
+def verify_management_role_guard(operator):
+    """Verify V55 trigger ownership and unchanged closed appointment boundaries."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_guard_management_roles()')
+        """) != 't':
+        raise AssertionError('V55 management role guard ACL mismatch')
+    if operator.sql("""
+        SELECT count(*)=3 FROM pg_trigger WHERE tgenabled='O' AND
+         ((tgrelid='public.security_user_roles'::regclass AND tgname IN
+          ('trg_pad_assignment_closed','trg_project_management_role_compatibility')) OR
+          (tgrelid='public.project_management_assignments'::regclass AND
+           tgname='trg_project_management_closed'))
+        """) != 't':
+        raise AssertionError('V55 closed management boundaries mismatch')
+    print('PASS: V55 protected role compatibility and preserved closed writers')
 
 
 def exercise_migrations(report, admin_password, container):
@@ -436,9 +463,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 55)):
+    if versions != list(range(1, 56)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V54 pending'
+            'Disposable database must start with exactly V1–V55 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -454,11 +481,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V54 pending after staged V41 migration'
+            'Expected V42–V55 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -479,12 +506,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V54 migration incomplete or representative data changed'
+            'V42–V55 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V54 changed protected account/emergency function '
+            'V42–V55 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -492,7 +519,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V54 upgrade preserves representative '
+        'PASS: V41 to V55 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -546,7 +573,7 @@ def main():
     parser.add_argument('--report', required=True, type=Path)
     args = parser.parse_args()
     args.report.mkdir(parents=True, exist_ok=False)
-    name = 'epms-b54-test-' + secrets.token_hex(8)
+    name = 'epms-b55-test-' + secrets.token_hex(8)
     admin_password = secrets.token_hex(24)
     migrator_password = secrets.token_hex(24)
     env = os.environ.copy()

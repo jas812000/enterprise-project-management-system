@@ -385,6 +385,14 @@ class TeamPhysicalSchemaIntegrationTest {
             padAppointmentFixture(sql, org, pad, acting, admin, "ACTING", "NULL");
             assertTrue(padAuthority(sql, acting, pad));
             assertTrue(padProfileVisible(sql, acting, review));
+            verifyPadAccountLifecycle(sql, admin, acting, pad);
+            java.sql.Savepoint compatibility = connection.setSavepoint();
+            try {
+                verifyManagementRoleCompatibility(sql, org, admin, permanent, acting, alternate);
+            } finally {
+                connection.rollback(compatibility);
+                connection.releaseSavepoint(compatibility);
+            }
             assertFalse(padAuthority(sql, permanent, pad));
             assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_profiles('"
                     + permanent + "',NULL,10,0)");
@@ -405,6 +413,59 @@ class TeamPhysicalSchemaIntegrationTest {
         }
         assertTrue(value(sql, "SELECT NOT has_function_privilege('epms_rbac_runtime',"
                 + "'public.epms_project_pad_has_authority(uuid,uuid,text)','EXECUTE')"));
+    }
+
+    private static void verifyManagementRoleCompatibility(Statement sql, UUID org, UUID admin,
+                                                          UUID permanent, UUID acting, UUID alternate)
+            throws SQLException {
+        UUID unrelated = newUser(sql, org, "management-unrelated");
+        UUID memberRole = id(sql, "INSERT INTO public.security_user_roles(user_id,role_id) SELECT '"
+                + unrelated + "',role_id FROM public.security_roles WHERE code='MEMBER' RETURNING assignment_id");
+        assertPadReadDenied(sql, "UPDATE public.security_user_roles SET role_id=(SELECT role_id"
+                + " FROM public.security_roles WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER')"
+                + " WHERE assignment_id='" + memberRole + "'");
+        sql.execute("SET LOCAL ROLE epms_rbac_runtime");
+        try {
+            for (UUID target : new UUID[]{permanent, acting, alternate}) {
+                assertPadReadDenied(sql, "SELECT public.epms_rbac_assign_role('" + admin + "','"
+                        + target + "','PROJECT_MANAGER','Incompatible management fixture')");
+            }
+            id(sql, "SELECT public.epms_rbac_assign_role('" + admin + "','" + unrelated
+                    + "','PROJECT_MANAGER','Compatible management fixture')");
+        } finally {
+            sql.execute("RESET ROLE");
+        }
+        // An open alternate designation remains incompatible even without its PAD role.
+        sql.execute("UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id='"
+                + admin + "' WHERE user_id='" + alternate + "'");
+        assertPadReadDenied(sql, "INSERT INTO public.security_user_roles(user_id,role_id) SELECT '"
+                + alternate + "',role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'");
+        assertPadReadDenied(sql, "UPDATE public.security_user_roles SET revoked_at=NULL,revoked_by_user_id=NULL"
+                + " WHERE user_id='" + alternate + "'");
+    }
+
+    private static void verifyPadAccountLifecycle(Statement sql, UUID admin, UUID acting, UUID pad)
+            throws SQLException {
+        Connection connection = sql.getConnection();
+        for (String operation : new String[]{"PLANNED_DEACTIVATION", "PLANNED_ARCHIVAL"}) {
+            java.sql.Savepoint point = connection.setSavepoint();
+            try {
+                id(sql, "SELECT public.epms_team_disable_account('" + admin + "','" + acting + "','"
+                        + operation + "','PAD lifecycle fixture')");
+                assertFalse(padAuthority(sql, acting, pad));
+                assertTrue(value(sql, "SELECT NOT is_active FROM public.users WHERE user_id='" + acting + "'"));
+                assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles"
+                        + " WHERE user_id='" + acting + "' AND revoked_at IS NULL)"));
+                assertTrue(value(sql, "SELECT EXISTS (SELECT 1 FROM public.security_role_assignment_history"
+                        + " WHERE target_user_id='" + acting + "' AND action='REVOKE')"));
+                assertPadReadDenied(sql, "SELECT * FROM public.epms_team_command_profiles('"
+                        + acting + "',NULL,10,0)");
+            } finally {
+                connection.rollback(point);
+                connection.releaseSavepoint(point);
+            }
+            assertTrue(padAuthority(sql, acting, pad));
+        }
     }
 
     private static boolean padProfileVisible(Statement sql, UUID user, UUID team) throws SQLException {
