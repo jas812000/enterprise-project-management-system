@@ -81,3 +81,13 @@ The Project command repository uses the restricted RBAC JDBC template for V51 an
 ### B3.5b — Protected governance reads and REST endpoints
 
 V56 provides explicit current and historical projections through protected RBAC commands. Governance reads initially require the corresponding ORG_ADMIN management permission and current HUMAN account eligibility; no other role gains implicit governance-history access. Missing authorized resources return a sanitized 404; an unclassified Team returns an empty current classification list. History pages have a maximum size of 100 and deterministic ordering. The REST controller uses existing authenticated actor binding, strict JSON DTOs and explicit boxed versions. Real session and CSRF acceptance follows in B3.5c.
+
+### B3.5c authenticated HTTP acceptance
+
+The Project governance acceptance suite uses real form login, session security filters, MVC routing,
+restricted JDBC and disposable PostgreSQL through Testcontainers. It exercises the six governance
+endpoints, current role and account eligibility, CSRF enforcement, strict payload handling,
+optimistic conflicts, history pagination, missing resources and sanitized authorization errors.
+The active participation fixture restores the named closed writer guard inside its test transaction;
+no production participation writer is enabled. Appointment-specific PAD and Team Lead role matrix
+coverage remains assigned to B3.6/B5. Persistent runtime activation was separately verified at V56.
