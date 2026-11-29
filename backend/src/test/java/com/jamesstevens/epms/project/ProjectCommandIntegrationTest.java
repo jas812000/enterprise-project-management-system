@@ -1,0 +1,146 @@
+package com.jamesstevens.epms.project;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
+import com.jamesstevens.epms.team.repository.TeamCommandRepository;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@Testcontainers
+class ProjectCommandIntegrationTest {
+    @Container
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18")
+            .withInitScript("rbac-test-db-init.sql");
+
+    private static String runtimePassword;
+
+    @BeforeAll
+    static void migrate() throws SQLException {
+        Flyway flyway = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration").load();
+        flyway.migrate();
+        flyway.validate();
+        runtimePassword = UUID.randomUUID().toString();
+        try (Connection c = connect()) {
+            execute(c, "ALTER ROLE epms_rbac_runtime PASSWORD '" + runtimePassword + "'");
+        }
+    }
+
+    private static JdbcTemplate runtimeJdbc() {
+        return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),
+                "epms_rbac_runtime", runtimePassword));
+    }
+
+    @Test
+    void restrictedCommandsEnforceCurrentAuthorityAndVersions() throws SQLException {
+        try (Connection c = connect()) {
+            UUID org = id(c, """
+                    INSERT INTO public.organizations(name) VALUES ('Governance test') RETURNING organization_id
+                    """);
+            UUID admin = user(c, org, "admin");
+            UUID outsider = user(c, org, "outsider");
+            UUID teamAdmin = user(c, org, "teamAdmin");
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'
+                    """, teamAdmin);
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
+                    """, admin);
+            UUID section = id(c, """
+                    SELECT section_id FROM public.project_organizational_sections
+                    WHERE organization_id=? AND operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                    """, org);
+            ProjectCommandRepository commands = new ProjectCommandRepository(runtimeJdbc());
+            assertThrows(DataAccessException.class,
+                    () -> commands.updateTerminology(outsider, section, 0, "Assurance", "Lead", null, false));
+            assertEquals(1L, commands.updateTerminology(admin, section, 0, "Assurance", "Lead", null, false));
+            assertThrows(DataAccessException.class,
+                    () -> commands.updateTerminology(admin, section, 0, "Stale", "Lead", null, false));
+            assertEquals(2L, commands.updateTerminology(admin, section, 1, null, null, null, true));
+            UUID team = new TeamCommandRepository(runtimeJdbc())
+                    .create(teamAdmin, "Assurance Team", null, false, "Create");
+            assertThrows(DataAccessException.class,
+                    () -> commands.classifyTeam(outsider, team, section, "REVIEW", -1, "Denied"));
+            UUID classification = commands.classifyTeam(admin, team, section, "REVIEW", -1, "Initial");
+            assertNotNull(classification);
+            assertEquals(classification, commands.classifyTeam(admin, team, section, "REVIEW", 0, "Unchanged"));
+            assertThrows(DataAccessException.class,
+                    () -> commands.classifyTeam(admin, team, section, "DELIVERY", -1, "Stale"));
+            UUID replacement = commands.classifyTeam(admin, team, section, "DELIVERY", 0, "Reclassify");
+            assertNotEquals(classification, replacement);
+            assertTrue(flag(c, """
+                    SELECT EXISTS (SELECT 1 FROM public.project_team_classifications
+                    WHERE classification_id=? AND ended_at IS NOT NULL)
+                    """, classification));
+        }
+    }
+
+    private static Connection connect() throws SQLException {
+        return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    }
+
+    private static UUID user(Connection c, UUID org, String name) throws SQLException {
+        return id(c, """
+                INSERT INTO public.users(organization_id,account_type_id,first_name,last_name,email)
+                SELECT ?,account_type_id,?,'Test',? FROM public.account_types WHERE code='HUMAN'
+                RETURNING user_id
+                """, org, name, name + UUID.randomUUID() + "@example.invalid");
+    }
+
+    private static PreparedStatement bind(Connection c, String sql, Object... args) throws SQLException {
+        PreparedStatement statement = c.prepareStatement(sql);
+        try {
+            for (int i = 0; i < args.length; i++) {
+                statement.setObject(i + 1, args[i]);
+            }
+            return statement;
+        } catch (SQLException exception) {
+            statement.close();
+            throw exception;
+        }
+    }
+
+    private static Object scalar(Connection c, String sql, Object... args) throws SQLException {
+        try (PreparedStatement p = bind(c, sql, args); ResultSet rs = p.executeQuery()) {
+            assertTrue(rs.next());
+            return rs.getObject(1);
+        }
+    }
+
+    private static UUID id(Connection c, String sql, Object... args) throws SQLException {
+        UUID result = (UUID) scalar(c, sql, args);
+        assertNotNull(result);
+        return result;
+    }
+
+    private static boolean flag(Connection c, String sql, Object... args) throws SQLException {
+        return Boolean.TRUE.equals(scalar(c, sql, args));
+    }
+
+    private static void execute(Connection c, String sql, Object... args) throws SQLException {
+        try (PreparedStatement p = bind(c, sql, args)) {
+            p.execute();
+        }
+    }
+}
