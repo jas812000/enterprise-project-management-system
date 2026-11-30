@@ -14,6 +14,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -48,12 +55,12 @@ class ProjectCommandIntegrationTest {
     }
 
     private static JdbcTemplate runtimeJdbc() {
-        return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),
+        return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl() + "&socketTimeout=20",
                 "epms_rbac_runtime", runtimePassword));
     }
 
     @Test
-    void restrictedCommandsEnforceCurrentAuthorityAndVersions() throws SQLException {
+    void restrictedCommandsEnforceCurrentAuthorityAndVersions() throws Exception {
         try (Connection c = connect()) {
             UUID org = id(c, """
                     INSERT INTO public.organizations(name) VALUES ('Governance test') RETURNING organization_id
@@ -110,6 +117,92 @@ class ProjectCommandIntegrationTest {
                     SELECT EXISTS (SELECT 1 FROM public.project_team_classifications
                     WHERE classification_id=? AND ended_at IS NOT NULL)
                     """, classification));
+            verifyConcurrentGovernance(c, commands, admin, section, team, teamAdmin);
+        }
+    }
+
+    private static void verifyConcurrentGovernance(Connection c, ProjectCommandRepository commands,
+            UUID admin, UUID section, UUID team, UUID securityAdmin) throws Exception {
+        List<String> terminology = race(
+                () -> commands.updateTerminology(admin, section, 4, "Assurance Alpha", "Lead Alpha",
+                        null, false, false, null),
+                () -> commands.updateTerminology(admin, section, 4, "Assurance Beta", "Lead Beta",
+                        null, false, false, null));
+        assertEquals(List.of("40001", "OK"), terminology);
+        assertEquals(5, commands.sectionHistory(admin, section, 50, 0).size());
+        UUID other = id(c, """
+                SELECT section_id FROM public.project_organizational_sections WHERE section_id<>?
+                """, section);
+        List<String> duplicate = race(
+                () -> commands.updateTerminology(admin, section, 5, "Unified Operations", "Lead Alpha",
+                        null, false, false, null),
+                () -> commands.updateTerminology(admin, other, 0, "Unified Operations", "Operations Director",
+                        null, false, false, null));
+        assertEquals(List.of("23505", "OK"), duplicate);
+        long sectionVersion = ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue();
+        long otherVersion = ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", other)).longValue();
+        List<String> similar = race(
+                () -> commands.updateTerminology(admin, section, sectionVersion, "Operations Center", "Lead Alpha",
+                        null, false, false, null),
+                () -> commands.updateTerminology(admin, other, otherVersion, "Operations Centr", "Operations Director",
+                        null, false, false, null));
+        assertEquals(List.of("23514", "OK"), similar);
+        List<String> classification = race(
+                () -> commands.classifyTeam(admin, team, section, "REVIEW", 1, "Concurrent review"),
+                () -> commands.classifyTeam(admin, team, section, "RETURN_ASSESSMENT", 1, "Concurrent returned"));
+        assertEquals(List.of("40001", "OK"), classification);
+        assertEquals(3, commands.classificationHistory(admin, team, 50, 0).size());
+        assertEquals(1, commands.classification(admin, team).size());
+        UUID assignment = id(c, """
+                SELECT a.assignment_id FROM public.security_user_roles a
+                JOIN public.security_roles r ON r.role_id=a.role_id
+                WHERE a.user_id=? AND r.code='ORG_ADMIN' AND a.revoked_at IS NULL
+                """, admin);
+        long version = ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue();
+        List<String> revocation = race(
+                () -> runtimeJdbc().queryForObject("SELECT public.epms_rbac_revoke_role(?, ?, ?)",
+                        UUID.class, securityAdmin, assignment, "Concurrent authority revocation"),
+                () -> commands.updateTerminology(admin, section, version, "Independent Assurance", "Lead Alpha",
+                        null, false, false, null));
+        assertTrue(revocation.equals(List.of("OK", "OK")) || revocation.equals(List.of("42501", "OK")));
+        long after = ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue();
+        assertEquals(version + (revocation.contains("42501") ? 0 : 1), after);
+        int denials = commands.denials(securityAdmin, 50, 0).size();
+        assertThrows(DataAccessException.class, () -> commands.updateTerminology(admin, section, after,
+                "Forbidden Change", "Forbidden Title", null, false, false, null));
+        assertEquals(denials + 1, commands.denials(securityAdmin, 50, 0).size());
+        assertEquals(after, ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue());
+    }
+
+    private static List<String> race(Callable<?> first, Callable<?> second) throws Exception {
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<String> one = executor.submit(() -> outcome(barrier, first));
+            Future<String> two = executor.submit(() -> outcome(barrier, second));
+            return java.util.stream.Stream.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS))
+                    .sorted().toList();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static String outcome(CyclicBarrier barrier, Callable<?> operation) throws Exception {
+        barrier.await(10, TimeUnit.SECONDS);
+        try {
+            operation.call();
+            return "OK";
+        } catch (DataAccessException exception) {
+            Throwable cause = exception.getMostSpecificCause();
+            if (cause instanceof SQLException sql) {
+                return sql.getSQLState();
+            }
+            throw exception;
         }
     }
 
