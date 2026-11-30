@@ -22,10 +22,13 @@ public class ProjectCommandRepository {
     }
 
     public Long updateTerminology(UUID actor, UUID section, long version, String name,
-                                  String title, String description, boolean restore) {
+                                  String title, String description, boolean restore,
+                                  boolean similarityOverride, String overrideReason) {
         return jdbc.queryForObject(
-                "SELECT public.epms_project_command_section_terminology(?, ?, ?, ?, ?, ?, ?)",
-                Long.class, actor, section, version, name, title, description, restore);
+                "SELECT public.epms_project_command_section_terminology(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                Long.class,
+                actor, section, version, name, title, description,
+                restore, similarityOverride, overrideReason);
     }
 
     public UUID classifyTeam(UUID actor, UUID team, UUID section, String function,
@@ -39,7 +42,7 @@ public class ProjectCommandRepository {
                 new DataClassRowMapper<>(SectionView.class), actor);
     }
     public List<SectionHistoryView> sectionHistory(UUID actor, UUID resource, int limit, int offset) {
-        return jdbc.query("SELECT * FROM public.epms_project_read_section_history(?, ?, ?, ?)",
+        return jdbc.query("SELECT * FROM public.epms_project_read_section_history_v62(?, ?, ?, ?)",
                 new DataClassRowMapper<>(SectionHistoryView.class), actor, resource, limit, offset);
     }
     public List<ClassificationView> classification(UUID actor, UUID resource) {

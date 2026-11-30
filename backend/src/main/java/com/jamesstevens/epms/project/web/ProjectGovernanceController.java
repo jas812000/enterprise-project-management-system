@@ -38,7 +38,9 @@ public class ProjectGovernanceController {
             @Size(max = 150) String name,
             @Size(max = 150) String title,
             String description,
-            boolean restore) implements ProjectStrictRequest { }
+            boolean restore,
+            boolean similarityOverride,
+            @Size(max = 500) String overrideReason) implements ProjectStrictRequest { }
 
     public record ClassificationRequest(
             @NotNull UUID sectionId,
@@ -72,7 +74,9 @@ public class ProjectGovernanceController {
                         request.name(),
                         request.title(),
                         request.description(),
-                        request.restore())));
+                        request.restore(),
+                        request.similarityOverride(),
+                        request.overrideReason())));
     }
 
     @GetMapping("/teams/{id}/classification")

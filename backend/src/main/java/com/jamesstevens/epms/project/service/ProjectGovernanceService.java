@@ -35,7 +35,8 @@ public final class ProjectGovernanceService {
         UUID actor = ProjectServiceSupport.actorId(users);
         validateTerminology(section, change);
         return ProjectServiceSupport.execute(() -> commands.updateTerminology(actor, section,
-                change.version(), change.name(), change.title(), change.description(), change.restore()));
+                change.version(), change.name(), change.title(), change.description(), change.restore(),
+                change.similarityOverride(), change.overrideReason()));
     }
 
     public UUID classifyTeam(UUID team, TeamClassificationChange change) {
@@ -53,6 +54,11 @@ public final class ProjectGovernanceService {
     private static void validateTerminology(UUID section, SectionTerminologyChange change) {
         if (section == null || change == null || change.version() < 0) {
             throw new IllegalArgumentException("Invalid Project terminology request");
+        }
+        if ((change.similarityOverride() && (change.overrideReason() == null || change.overrideReason().isBlank()
+                || change.overrideReason().length() > MAX_REASON_LENGTH))
+                || (!change.similarityOverride() && change.overrideReason() != null)) {
+            throw new IllegalArgumentException("Invalid terminology override reason");
         }
         if (change.restore()) {
             if (change.name() != null || change.title() != null || change.description() != null) {

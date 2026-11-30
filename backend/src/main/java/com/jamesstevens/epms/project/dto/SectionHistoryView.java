@@ -12,5 +12,8 @@ public record SectionHistoryView(UUID namingHistoryId,
         String oldManagerTitle,
         String newManagerTitle,
         String oldDescription,
-        String newDescription) {
+        String newDescription,
+        boolean similarityOverride,
+        String overrideReason,
+        String similarityConflicts) {
 }

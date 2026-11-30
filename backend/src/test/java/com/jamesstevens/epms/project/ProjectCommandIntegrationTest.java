@@ -37,6 +37,8 @@ class ProjectCommandIntegrationTest {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration").load();
+        Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration").target("61").load().migrate();
         flyway.migrate();
         flyway.validate();
         runtimePassword = UUID.randomUUID().toString();
@@ -73,11 +75,11 @@ class ProjectCommandIntegrationTest {
                     """, org);
             ProjectCommandRepository commands = new ProjectCommandRepository(runtimeJdbc());
             assertThrows(DataAccessException.class,
-                    () -> commands.updateTerminology(outsider, section, 0, "Assurance", "Lead", null, false));
-            assertEquals(1L, commands.updateTerminology(admin, section, 0, "Assurance", "Lead", null, false));
+                    () -> commands.updateTerminology(outsider, section, 0, "Assurance", "Lead", null, false, false, null));
+            assertEquals(1L, commands.updateTerminology(admin, section, 0, "Assurance", "Lead", null, false, false, null));
             assertThrows(DataAccessException.class,
-                    () -> commands.updateTerminology(admin, section, 0, "Stale", "Lead", null, false));
-            assertEquals(2L, commands.updateTerminology(admin, section, 1, null, null, null, true));
+                    () -> commands.updateTerminology(admin, section, 0, "Stale", "Lead", null, false, false, null));
+            assertEquals(2L, commands.updateTerminology(admin, section, 1, null, null, null, true, false, null));
             assertEquals(2, commands.sections(admin).size());
             assertThrows(DataAccessException.class, () -> commands.sections(outsider));
             assertEquals(2, commands.sectionHistory(admin, section, 50, 0).size());
@@ -85,6 +87,7 @@ class ProjectCommandIntegrationTest {
             assertThrows(DataAccessException.class, () -> commands.sectionHistory(outsider, section, 50, 0));
             assertThrows(DataAccessException.class, () -> commands.sectionHistory(admin, UUID.randomUUID(), 50, 0));
             assertThrows(DataAccessException.class, () -> commands.sectionHistory(admin, section, 101, 0));
+            verifyNamingOverrides(c, commands, admin, outsider, section);
             UUID team = new TeamCommandRepository(runtimeJdbc())
                     .create(teamAdmin, "Assurance Team", null, false, "Create");
             assertThrows(DataAccessException.class,
@@ -107,6 +110,31 @@ class ProjectCommandIntegrationTest {
                     WHERE classification_id=? AND ended_at IS NOT NULL)
                     """, classification));
         }
+    }
+
+    private static void verifyNamingOverrides(Connection c, ProjectCommandRepository commands,
+            UUID admin, UUID outsider, UUID section) throws SQLException {
+        assertThrows(DataAccessException.class, () -> commands.updateTerminology(admin, section,
+                2, "Independent Assurance", "Project Manager", null, false, true, "Not permitted"));
+        assertThrows(DataAccessException.class, () -> commands.updateTerminology(admin, section,
+                2, "Independent Assurance", "Project Managr", null, false, false, null));
+        assertThrows(DataAccessException.class, () -> commands.updateTerminology(outsider, section,
+                2, "Independent Assurance", "Project Managr", null, false, true, "Denied"));
+        assertEquals(3L, commands.updateTerminology(admin, section,
+                2, "Independent Assurance", "Project Managr", null, false, true, "Independent title"));
+        var history = commands.sectionHistory(admin, section, 1, 0).getFirst();
+        assertTrue(history.similarityOverride());
+        assertEquals("Independent title", history.overrideReason());
+        assertTrue(history.similarityConflicts().contains("Project Manager"));
+        assertThrows(DataAccessException.class, () -> commands.updateTerminology(admin, section,
+                2, "Independent Assurance", "New Title", null, false, false, null));
+        assertEquals(4L, commands.updateTerminology(admin, section, 3, null, null, null, true, false, null));
+        assertTrue(flag(c, """
+                SELECT NOT has_function_privilege('epms_app',
+                'public.epms_project_command_section_terminology(uuid,uuid,bigint,text,text,text,boolean,boolean,text)',
+                'EXECUTE') AND NOT has_table_privilege('epms_rbac_runtime',
+                'public.project_section_naming_history','INSERT,UPDATE,DELETE,TRUNCATE')
+                """));
     }
 
     private static Connection connect() throws SQLException {

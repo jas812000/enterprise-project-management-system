@@ -193,3 +193,7 @@ permission-specific race requirements are tracked separately until independently
 - Initial passwords require a change; the existing password-change path must be used before ordinary operations.
 - No extra bootstrap, privileged role creation or arbitrary role selection is introduced.
 - Persistent V61 application and runtime acceptance remain separate from disposable tests.
+
+### V62 — Protected terminology naming
+
+Section names and management titles are compared separately within the organization. Exact case/whitespace-normalized duplicates are rejected; other similarity warnings reuse the existing Team heuristic (including limited Unicode visual matching). The existing terminology command retains its ORG_ADMIN permission, scope, global advisory lock and optimistic version. The original seven-argument signature delegates to the same checks without override authority. The REST request may supply `similarityOverride: true` and `overrideReason` (1–500 characters); overrides are only valid for an actual similarity conflict and change. The immutable naming history records the reason and conflicting section snapshot. Restore uses the same checks. No change to Team naming, immutable functional identifiers or PAD independence. Existing historical records remain valid. Denied-attempt audit durability and cross-module concurrency remain separate outstanding B3 acceptance requirements.

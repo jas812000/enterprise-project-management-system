@@ -65,11 +65,11 @@ class ProjectGovernanceServiceTest {
     void forwardsTrustedActorAndOperationValues() {
         authenticate(true, false);
         UUID classification = UUID.randomUUID();
-        when(commands.updateTerminology(actor, section, 0, "Delivery", "Manager", null, false)).thenReturn(1L);
+        when(commands.updateTerminology(actor, section, 0, "Delivery", "Manager", null, false, false, null)).thenReturn(1L);
         when(commands.classifyTeam(actor, team, section, "REVIEW", -1, "Initial")).thenReturn(classification);
         assertEquals(1L, service.updateTerminology(section, rename));
         assertEquals(classification, service.classifyTeam(team, classify));
-        when(commands.updateTerminology(actor, section, 1, null, null, null, true)).thenReturn(2L);
+        when(commands.updateTerminology(actor, section, 1, null, null, null, true, false, null)).thenReturn(2L);
         assertEquals(2L, service.updateTerminology(section, new SectionTerminologyChange(1, null, null, null, true)));
     }
 

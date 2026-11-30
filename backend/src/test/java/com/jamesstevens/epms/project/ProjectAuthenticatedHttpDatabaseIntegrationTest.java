@@ -196,6 +196,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         String classification = ROOT + "/teams/" + team + CLASSIFICATION;
         verifyAnonymous(terminology, classification);
         verifyTerminology(admin, section, terminology);
+        verifyTerminologySimilarity(admin, system, section, orgActor);
         verifyClassification(admin, orgActor, section, team, classification);
         verifyInvalidRequests(admin, section, terminology, classification);
         verifyRoleDenials(system, section, terminology, classification);
@@ -260,6 +261,33 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(history).session(admin).param("limit", "1").param("offset", "1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].newDisplayName").value("Assurance HTTP"));
+    }
+
+    private void verifyTerminologySimilarity(MockHttpSession admin, MockHttpSession system,
+            UUID section, UUID actor) throws Exception {
+        String path = SECTIONS + "/" + section + "/terminology";
+        String duplicate = "{\"version\":2,\"name\":\"project management\",\"title\":\"Independent Lead\"}";
+        String similar = duplicate.replace("project management", "Project Managment");
+        String authorized = similar.replace("}", ",\"similarityOverride\":true,\"overrideReason\":\"Acceptance reason\"}");
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(duplicate)).andExpect(status().isConflict());
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(similar)).andExpect(status().isConflict());
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(similar.replace("}", ",\"similarityOverride\":true}"))).andExpect(status().isBadRequest());
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(authorized)).andExpect(status().isForbidden());
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> restricted.queryForObject(
+                "SELECT public.epms_project_command_section_terminology(?,?,?,?,?,?,?)", Long.class,
+                actor, section, 2L, "Project Managment", "Independent Lead", null, false));
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(authorized)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        mvc.perform(get(SECTIONS + "/" + section + HISTORY).session(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].similarityOverride").value(true))
+                .andExpect(jsonPath("$[0].overrideReason").value("Acceptance reason"));
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":3,\"restore\":true}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(4));
     }
 
     private static String classificationBody(UUID section, String function, int version) {
@@ -582,7 +610,13 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                     .andExpect(jsonPath("$.detail").value("Governance resource unavailable."));
         }
         mvc.perform(get(SECTIONS + "/" + section + HISTORY).session(admin))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].similarityOverride").value(false))
+                .andExpect(jsonPath("$[1].similarityOverride").value(true))
+                .andExpect(jsonPath("$[1].overrideReason").value("Acceptance reason"))
+                .andExpect(jsonPath("$[1].newDisplayName").value("Project Managment"))
+                .andExpect(jsonPath("$[2].similarityOverride").value(false))
+                .andExpect(jsonPath("$[3].newDisplayName").value("Assurance HTTP"));
     }
 
     private void verifyParticipationConflict(MockHttpSession admin, UUID actor, UUID section, UUID team,
