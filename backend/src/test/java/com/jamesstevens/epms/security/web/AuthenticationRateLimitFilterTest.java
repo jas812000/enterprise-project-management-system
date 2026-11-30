@@ -5,6 +5,9 @@ import com.jamesstevens.epms.security.service.AuthenticationRateLimitService;
 import com.jamesstevens.epms.security.service.AuthenticationSecurityAuditService;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import java.time.Instant;
@@ -12,6 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AuthenticationRateLimitFilterTest {
     private final AuthenticationRateLimitService service = mock(AuthenticationRateLimitService.class);
     private final AuthenticationSecurityAuditService audit = mock(AuthenticationSecurityAuditService.class);
@@ -55,13 +59,15 @@ class AuthenticationRateLimitFilterTest {
         verifyNoInteractions(service);
     }
 
-    @Test void databaseFailureFailsClosed() throws Exception {
+    @Test void databaseFailureFailsClosed(CapturedOutput captured) throws Exception {
         var request = request("POST", "/api/auth/login");
         when(service.consume(request, "LOGIN")).thenThrow(new IllegalStateException("database down"));
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, (req, res) -> fail("Must not reach authentication"));
         assertEquals(503, response.getStatus());
         assertFalse(response.getContentAsString().contains("database down"));
+        org.junit.jupiter.api.Assertions.assertTrue(captured.getAll().contains("Authentication rate-limit or rate-limit audit operation unavailable"));
+        org.junit.jupiter.api.Assertions.assertFalse(captured.getAll().contains("database down"));
     }
 
     @Test void auditFailureFailsClosedAndDoesNotSend429() throws Exception {

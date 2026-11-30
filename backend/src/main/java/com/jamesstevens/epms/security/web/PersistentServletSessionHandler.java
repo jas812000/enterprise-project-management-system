@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,6 +21,7 @@ import org.springframework.transaction.TransactionException;
 /** Registers persistent sessions before login success and revokes them before local logout. */
 @Component
 public class PersistentServletSessionHandler {
+    private static final Logger LOGGER = LoggerFactory.getLogger(PersistentServletSessionHandler.class);
     private static final int SESSION_IDLE_SECONDS = 1800;
     private static final String LOGOUT_UNAVAILABLE = "epms.persistentLogoutUnavailable";
     private final ServletSessionDatabaseAdapter sessions;
@@ -39,6 +42,7 @@ public class PersistentServletSessionHandler {
             try {
                 sessionId = register(request, principal);
             } catch (RuntimeException failure) { // NOPMD - mandatory audit/registration must fail closed.
+                LOGGER.warn("Successful-login security audit or persistent session registration unavailable");
                 unavailable = true;
             }
             if (sessionId == null) {
@@ -89,6 +93,7 @@ public class PersistentServletSessionHandler {
         try {
             revokeBoundSession(request.getSession(false));
         } catch (DataAccessException | TransactionException failure) {
+            LOGGER.warn("Persistent session logout unavailable");
             // Local logout still runs; do not report successful persistent revocation on database failure.
             request.setAttribute(LOGOUT_UNAVAILABLE, Boolean.TRUE);
         }

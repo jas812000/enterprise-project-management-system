@@ -43,6 +43,17 @@ class LiveDatasourceIdentityOptInTest {
                 assertNotSame(app.getDataSource(), restricted.getDataSource());
                 verifyIdentity(app, "epms_app");
                 verifyIdentity(restricted, "epms_rbac_runtime");
+                verifyExecute(app, restricted, "epms_user_provisioning_authority(uuid)", false, true);
+                verifyExecute(app, restricted, "epms_user_provision_member(uuid,text,text,text,text,text)",
+                        false, true);
+                verifyExecute(app, restricted, "epms_auth_admin_revoke_audited(uuid,uuid,uuid,text)",
+                        false, true);
+                verifyExecute(app, restricted, "epms_auth_admin_revoke(uuid,uuid,uuid,text)", false, false);
+                verifyExecute(app, restricted, "epms_auth_admin_read_denials(uuid,uuid,integer,integer)",
+                        false, true);
+                verifyExecute(app, restricted, "epms_auth_servlet_register(uuid,timestamptz)", true, false);
+                verifyExecute(app, restricted, "epms_auth_servlet_validate(uuid,uuid)", true, false);
+                verifyExecute(app, restricted, "epms_auth_servlet_logout(uuid,uuid)", true, false);
                 assertEquals(false, app.queryForObject(
                         "SELECT has_function_privilege(current_user, " +
                                 "'public.epms_rbac_assign_role(uuid,uuid,text,text)', 'EXECUTE')", Boolean.class));
@@ -53,6 +64,13 @@ class LiveDatasourceIdentityOptInTest {
                         "SELECT has_table_privilege(current_user, " +
                                 "'public.security_user_roles', 'INSERT,UPDATE,DELETE')", Boolean.class));
             });
+    }
+    private static void verifyExecute(JdbcTemplate app, JdbcTemplate restricted,
+            String signature, boolean appAllowed, boolean restrictedAllowed) {
+        String sql = "SELECT has_function_privilege(current_user, ?, 'EXECUTE')";
+        assertEquals(appAllowed, app.queryForObject(sql, Boolean.class, "public." + signature), signature);
+        assertEquals(restrictedAllowed, restricted.queryForObject(sql, Boolean.class, "public." + signature),
+                signature);
     }
     private static void verifyIdentity(JdbcTemplate jdbc, String expected) {
         Map<String,Object> result = jdbc.queryForMap("""

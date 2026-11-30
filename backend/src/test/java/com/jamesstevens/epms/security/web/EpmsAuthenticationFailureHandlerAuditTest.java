@@ -8,13 +8,17 @@ import com.jamesstevens.epms.user.service.UserCredentialService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.authentication.BadCredentialsException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(OutputCaptureExtension.class)
 class EpmsAuthenticationFailureHandlerAuditTest {
-    @Test void auditOutageReturnsGeneric503() throws Exception {
+    @Test void auditOutageReturnsGeneric503(CapturedOutput captured) throws Exception {
         var audit = mock(AuthenticationSecurityAuditService.class);
         var request = mock(HttpServletRequest.class);
         var response = mock(HttpServletResponse.class);
@@ -29,5 +33,7 @@ class EpmsAuthenticationFailureHandlerAuditTest {
         verify(response).setStatus(503);
         org.junit.jupiter.api.Assertions.assertTrue(output.toString().contains("temporarily unavailable"));
         org.junit.jupiter.api.Assertions.assertFalse(output.toString().contains("sensitive internal diagnostic"));
+        org.junit.jupiter.api.Assertions.assertTrue(captured.getAll().contains("Rejected-login security audit unavailable"));
+        org.junit.jupiter.api.Assertions.assertFalse(captured.getAll().contains("sensitive internal diagnostic"));
     }
 }
