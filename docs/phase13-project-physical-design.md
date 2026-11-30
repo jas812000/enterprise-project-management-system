@@ -182,3 +182,14 @@ permission-specific race requirements are tracked separately until independently
 - Malformed requests, anonymous or CSRF
   rejection before the controller, and infrastructure failures are not denial audit events.
 - Persistent V60 installation and application startup require separate local verification.
+
+## C25a — Protected HUMAN MEMBER provisioning (V61)
+
+- The administrative endpoint accepts only firstName, lastName, email, password and reason.
+- SYSTEM_ADMIN and ORG_ADMIN require current USER_MANAGE and OPERATIONAL_ROLE_ASSIGN.
+- Screening must be VERIFIED before encoding; no provisional provisioning path is opened.
+- The restricted RBAC command rechecks authority and creates the user, credential and MEMBER assignment atomically.
+- Creator attribution and the existing immutable role grant history provide the provisioning audit.
+- Initial passwords require a change; the existing password-change path must be used before ordinary operations.
+- No extra bootstrap, privileged role creation or arbitrary role selection is introduced.
+- Persistent V61 application and runtime acceptance remain separate from disposable tests.

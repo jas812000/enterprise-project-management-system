@@ -96,6 +96,11 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private static final String CONFLICT = "Project operation conflicts with current data.";
     private static final String TEAMS = "/api/teams";
     private static final String PROFILE = "{\"name\":\"Platform\",\"reason\":\"Create\"}";
+    private static final String PROVISION_MEMBER = "/api/security/users/provision-member";
+    private static final String PROVISION_EMAIL = "c25-member@example.invalid";
+    private static final String PROVISION_BODY = "{\"firstName\":\"Test\",\"lastName\":\"Member\",\"email\":\""
+            + PROVISION_EMAIL + "\",\"password\":\"" + PASSWORD + "\",\"reason\":\"C25a acceptance\"}";
+
     @Container @ServiceConnection
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18")
             .withInitScript("rbac-test-db-init.sql");
@@ -199,6 +204,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyLogout();
         verifyPersistentRevocation(systemActor);
         verifyAdministrativeSessionHttp(system, admin, systemActor);
+        verifyMemberProvisioning(system, admin, systemActor, orgActor);
         verifySessionAdminRoleMatrix(system);
         verifyConcurrentSessionCommands(systemActor);
         verifyConcurrentAdministratorRevocation(systemActor);
@@ -993,5 +999,167 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 WHERE s.user_id=? AND s.session_kind='SERVLET' AND s.revoked_at IS NULL
                   AND s.credential_version=c.password_changed_at
                 """, Integer.class, actor));
+    }
+    private void verifyMemberProvisioning(MockHttpSession system, MockHttpSession admin,
+            UUID systemActor, UUID orgActor) throws Exception {
+        mvc.perform(post(PROVISION_MEMBER).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(PROVISION_BODY)).andExpect(status().isUnauthorized());
+        mvc.perform(post(PROVISION_MEMBER).session(system).contentType(MediaType.APPLICATION_JSON)
+                .content(PROVISION_BODY)).andExpect(status().isForbidden());
+        mvc.perform(post(PROVISION_MEMBER).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(PROVISION_BODY)).andExpect(status().isCreated()).andExpect(jsonPath("$.userId").exists());
+        verifyProvisionedMember(PROVISION_EMAIL, systemActor);
+        mvc.perform(post(PROVISION_MEMBER).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(PROVISION_BODY)).andExpect(status().isConflict());
+        String orgEmail = "c25-org-member@example.invalid";
+        mvc.perform(post(PROVISION_MEMBER).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(PROVISION_BODY.replace(PROVISION_EMAIL, orgEmail))).andExpect(status().isCreated());
+        verifyProvisionedMember(orgEmail, orgActor);
+        verifyProvisioningRejections(system);
+        verifyProvisioningRollback(systemActor);
+        verifyProvisioningPrivilegeBoundary();
+        verifyConcurrentMemberProvisioning(systemActor);
+        verifyConcurrentProvisioningAuthorityLoss(systemActor);
+    }
+
+    private void verifyProvisionedMember(String address, UUID actor) {
+        assertEquals(1, fixtures.queryForObject("""
+                SELECT count(*) FROM public.users u JOIN public.user_credentials c USING(user_id)
+                JOIN public.security_user_roles a USING(user_id) JOIN public.security_roles r USING(role_id)
+                JOIN public.security_role_assignment_history h USING(assignment_id)
+                WHERE u.email=? AND u.created_by_user_id=? AND h.actor_user_id=u.created_by_user_id
+                AND c.password_algorithm_code='ARGON2ID' AND c.screening_status='VERIFIED'
+                AND c.must_change_password AND r.code='MEMBER' AND h.action='GRANT'
+                """, Integer.class, address, actor));
+    }
+
+    private void verifyProvisioningRejections(MockHttpSession system) throws Exception {
+        String rejected = PROVISION_BODY.replace(PROVISION_EMAIL, "c25-rejected@example.invalid");
+        // Reuse the actual leadership and PAD appointment fixtures established earlier in this test.
+        for (String address : List.of(email("PROJECT_MANAGER"), email("MEMBER"), email("VIEWER"),
+                email("AUDITOR"), "lead-governance@example.invalid", "pad-governance@example.invalid")) {
+            mvc.perform(post(PROVISION_MEMBER).session(loginAddress(address)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(rejected)).andExpect(status().isForbidden());
+        }
+        for (String field : List.of("roleCode", "actorUserId", "organizationId")) {
+            mvc.perform(post(PROVISION_MEMBER).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(rejected.replace("{", "{\"" + field + "\":\"SYSTEM_ADMIN\",")))
+                    .andExpect(status().isBadRequest());
+        }
+        when(screening.decide(anyString())).thenReturn(PasswordScreeningDecisionService.Decision.REJECT_COMPROMISED);
+        try {
+            mvc.perform(post(PROVISION_MEMBER).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(rejected)).andExpect(status().isBadRequest());
+            when(screening.decide(anyString())).thenReturn(
+                    PasswordScreeningDecisionService.Decision.PROVISIONAL_REQUIRED);
+            mvc.perform(post(PROVISION_MEMBER).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(rejected)).andExpect(status().isServiceUnavailable());
+        } finally {
+            when(screening.decide(anyString())).thenReturn(PasswordScreeningDecisionService.Decision.VERIFIED);
+        }
+        assertEquals(0, fixtures.queryForObject("SELECT count(*) FROM public.users WHERE email=?",
+                Integer.class, "c25-rejected@example.invalid"));
+    }
+
+    private void verifyProvisioningRollback(UUID actor) {
+        String address = "c25-rollback@example.invalid";
+        fixtures.execute("""
+                CREATE FUNCTION public.c25_reject_member_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'C25 injected role failure'; END $$
+                """);
+        fixtures.execute("""
+                CREATE TRIGGER c25_reject_member_fixture BEFORE INSERT ON public.security_user_roles
+                FOR EACH ROW EXECUTE FUNCTION public.c25_reject_member_fixture()
+                """);
+        try {
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> restricted.queryForObject(
+                    "SELECT public.epms_user_provision_member(?,?,?,?,?,?)", UUID.class, actor,
+                    "Rollback", "Fixture", address, encoder.encode(PASSWORD), "C25 rollback"));
+            assertEquals(0, fixtures.queryForObject("SELECT count(*) FROM public.users WHERE email=?",
+                    Integer.class, address));
+        } finally {
+            fixtures.execute("DROP TRIGGER c25_reject_member_fixture ON public.security_user_roles");
+            fixtures.execute("DROP FUNCTION public.c25_reject_member_fixture()");
+        }
+    }
+
+    private void verifyProvisioningPrivilegeBoundary() {
+        assertEquals(2, fixtures.queryForObject("""
+                SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                JOIN pg_roles r ON r.oid=p.proowner
+                WHERE n.nspname='public' AND p.proname IN
+                  ('epms_user_provisioning_authority','epms_user_provision_member')
+                  AND r.rolname='epms_rbac_function_owner' AND p.prosecdef
+                  AND 'search_path=pg_catalog'=ANY(p.proconfig)
+                  AND has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+                  AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+                  AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+                  AND NOT EXISTS (SELECT 1 FROM pg_roles m WHERE m.rolname='epms_migrator'
+                    AND has_function_privilege(m.oid,p.oid,'EXECUTE'))
+                  AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+                    acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+                """, Integer.class));
+        assertFalse(Boolean.TRUE.equals(restricted.queryForObject("""
+                SELECT has_any_column_privilege(current_user,'public.users','INSERT')
+                  OR has_any_column_privilege(current_user,'public.user_credentials','INSERT')
+                """, Boolean.class)));
+    }
+
+    private String provisionResult(UUID actor, String address, String hash) {
+        String outcome = "CREATED";
+        try {
+            assertNotNull(restricted.queryForObject("SELECT public.epms_user_provision_member(?,?,?,?,?,?)",
+                    UUID.class, actor, "Concurrent", "Fixture", address, hash, "C25 concurrency"));
+        } catch (org.springframework.dao.DataAccessException failure) {
+            if (failure.getMostSpecificCause() instanceof java.sql.SQLException sql) {
+                outcome = sql.getSQLState();
+            } else {
+                throw failure;
+            }
+        }
+        return outcome;
+    }
+
+    private void verifyConcurrentMemberProvisioning(UUID actor) throws Exception {
+        String address = "c25-concurrent@example.invalid";
+        String hash = encoder.encode(PASSWORD);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            List<Future<String>> attempts = new TransactionTemplate(transactions).execute(status -> {
+                fixtures.execute(GLOBAL_LOCK);
+                Future<String> first = workers.submit(() -> provisionResult(actor, address, hash));
+                Future<String> second = workers.submit(() -> provisionResult(actor, address, hash));
+                awaitAdvisoryWait(2);
+                return List.of(first, second);
+            });
+            assertNotNull(attempts);
+            assertEquals(java.util.Set.of("CREATED", "23505"),
+                    new java.util.HashSet<>(List.of(awaitResult(attempts.get(0)), awaitResult(attempts.get(1)))));
+        }
+        verifyProvisionedMember(address, actor);
+    }
+
+    private void verifyConcurrentProvisioningAuthorityLoss(UUID administrator) throws Exception {
+        String address = "c25-stale-authority@example.invalid";
+        UUID actor = createActor("ORG_ADMIN", "c25-revoked-admin@example.invalid");
+        MockHttpSession session = loginAddress("c25-revoked-admin@example.invalid");
+        String hash = encoder.encode(PASSWORD);
+        try (var workers = Executors.newSingleThreadExecutor()) {
+            Future<String> pending = new TransactionTemplate(transactions).execute(status -> {
+                fixtures.execute(GLOBAL_LOCK);
+                Future<String> attempt = workers.submit(() -> provisionResult(actor, address, hash));
+                awaitAdvisoryWait();
+                assertEquals(1, fixtures.update("""
+                        UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id=?
+                        WHERE user_id=? AND revoked_at IS NULL
+                        """, administrator, actor));
+                return attempt;
+            });
+            assertEquals("42501", awaitResult(pending));
+        }
+        assertEquals(0, fixtures.queryForObject("SELECT count(*) FROM public.users WHERE email=?",
+                Integer.class, address));
+        mvc.perform(post(PROVISION_MEMBER).session(session)
+                .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(PROVISION_BODY.replace(PROVISION_EMAIL, address))).andExpect(status().isForbidden());
     }
 }

@@ -282,5 +282,11 @@
       "epms_auth_function_owner"
     ],
     "sha256": "f29b03c8cbf1db60f3a8587e7c630dcf5daff560e0d15ad9961f5b685be22e8c"
+  },
+  "61": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "03f04cfc9da1aae17cb32bfeadd6545b97dca1a6c8935545494e6c4284a0691b"
   }
 }
