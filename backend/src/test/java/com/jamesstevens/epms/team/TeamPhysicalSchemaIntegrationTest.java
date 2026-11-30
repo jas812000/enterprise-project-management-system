@@ -227,17 +227,16 @@ class TeamPhysicalSchemaIntegrationTest {
                 + "',role_id FROM public.security_roles WHERE code='ORG_ADMIN'");
         UUID section = id(sql, "SELECT section_id FROM public.project_organizational_sections "
                 + "WHERE operational_function_code='PROJECT_MANAGEMENT'");
-        String command = "SELECT public.epms_project_command_section_terminology('";
-        String edit = "','" + section + "',0,'Engineering Management','Engineering Manager','Description',false)";
+        String command = "SELECT public.epms_project_command_section_terminology_audited('";
+        String edit = "','" + section + "',0,'Engineering Management','Engineering Manager','Description',false,false,NULL)";
         sql.execute("SET ROLE epms_rbac_runtime");
         try {
-            assertEquals("42501", assertThrows(SQLException.class,
-                    () -> sql.execute(command + unauthorized + edit)).getSQLState());
+            assertTrue(value(sql, command + unauthorized + edit + " IS NULL"));
             assertTrue(value(sql, command + admin + edit + "=1"));
             assertEquals("40001", assertThrows(SQLException.class,
                     () -> sql.execute(command + admin + edit)).getSQLState());
             assertTrue(value(sql, command + admin + "','" + section
-                    + "',1,NULL,NULL,NULL,true)=2"));
+                    + "',1,NULL,NULL,NULL,true,false,NULL)=2"));
         } finally {
             sql.execute("RESET ROLE");
         }
@@ -252,7 +251,7 @@ class TeamPhysicalSchemaIntegrationTest {
 
     private static String classificationCommand(UUID actor, UUID team, UUID section,
                                                 String function, long version) {
-        return "SELECT public.epms_project_command_team_classification('" + actor + "','" + team
+        return "SELECT public.epms_project_command_team_classification_audited('" + actor + "','" + team
                 + "','" + section + "','" + function + "'," + version + ",'Classification test')";
     }
 
@@ -268,10 +267,10 @@ class TeamPhysicalSchemaIntegrationTest {
         UUID first;
         sql.execute("SET ROLE epms_rbac_runtime");
         try {
-            assertEquals("42501", assertThrows(SQLException.class, () -> sql.execute(
-                    classificationCommand(unauthorized, team, development, "DEVELOPMENT", -1))).getSQLState());
-            assertEquals("42501", assertThrows(SQLException.class, () -> sql.execute(
-                    classificationCommand(admin, archived, development, "DEVELOPMENT", -1))).getSQLState());
+            assertTrue(value(sql, classificationCommand(unauthorized, team, development, "DEVELOPMENT", -1)
+                    + " IS NULL"));
+            assertTrue(value(sql, classificationCommand(admin, archived, development, "DEVELOPMENT", -1)
+                    + " IS NULL"));
             assertEquals("22023", assertThrows(SQLException.class, () -> sql.execute(
                     classificationCommand(admin, team, development, "REVIEW", -1))).getSQLState());
             first = id(sql, classificationCommand(admin, team, development, "DEVELOPMENT", -1));

@@ -75,46 +75,46 @@ env -u EPMS_FLYWAY_URL -u EPMS_FLYWAY_USERNAME -u EPMS_FLYWAY_PASSWORD \
     EPMS_RBAC_ENABLED=true ./mvnw spring-boot:run
 ```
 
-For other installations, use the equivalent backend directory and private
-operator-provisioned environment file. Stop the backend with Control+C.
-The development endpoint is `http://127.0.0.1:8080`.
+Stop Spring Boot with Control+C. The local endpoint is `http://127.0.0.1:8080`.
+Other installations must use their equivalent backend directory and private
+runtime configuration.
 
-Required exported runtime settings include `EPMS_DB_USERNAME` (`epms_app`),
-`EPMS_DB_PASSWORD`, `EPMS_RBAC_USERNAME` (`epms_rbac_runtime`),
-`EPMS_RBAC_PASSWORD`, and the two independent authentication HMAC secrets:
-`EPMS_RATE_LIMIT_HMAC_KEY` (at least 32 UTF-8 bytes) and
-`EPMS_AUTH_AUDIT_HMAC_KEY` (at least 32 characters). Preserve the existing
-restricted RBAC JDBC URL configuration. Generate independent random secrets
-using a secure generator, retain them across restarts, and never put them in
-source control, logs, or command-line arguments. The private environment file
-should be owner-readable/writable only. On the shared macOS installation,
-`~/.config/epms/env` points to `/Volumes/DevDatabase/config/epms/env`.
-Bootstrap credentials are not needed for ordinary startup; do not export the
-bootstrap database password. Flyway remains disabled in the web runtime.
+Required runtime configuration:
+
+- Application database: `EPMS_DB_USERNAME` (`epms_app`) and `EPMS_DB_PASSWORD`.
+- Restricted RBAC database: existing RBAC JDBC URL, `EPMS_RBAC_USERNAME`
+  (`epms_rbac_runtime`) and `EPMS_RBAC_PASSWORD`.
+- Independent random authentication secrets: `EPMS_RATE_LIMIT_HMAC_KEY`
+  (at least 32 UTF-8 bytes) and `EPMS_AUTH_AUDIT_HMAC_KEY` (at least 32 characters).
+
+Retain secrets across restarts in an owner-readable/writable private environment
+file; never expose them in source control, logs or command-line arguments.
+On the shared macOS installation, `~/.config/epms/env` points to
+`/Volumes/DevDatabase/config/epms/env`. Do not export bootstrap database passwords.
+Flyway remains disabled in the web runtime.
 
 ### Local account setup and troubleshooting
 
 Use the [initial administrator bootstrap operator contract](docs/security/initial-system-admin-bootstrap-operator.md)
-only for a new, uninitialized installation and with explicit authorization.
-Never repeat bootstrap against an initialized database. Ordinary MEMBER users
-are created through the protected `POST /api/security/users/provision-member`
-endpoint by an authorized administrator with CSRF protection and an authenticated
-session. Provide first name, last name, unique email, initial password and reason.
-Use the existing password-change flow and a different replacement password before
-ordinary application access. Never insert users or credentials manually or bypass
+only for a new, uninitialized database and with explicit authorization. Never
+repeat bootstrap on an initialized database.
+
+An authorized administrator provisions accounts through the protected
+`POST /api/security/users/provision-member` endpoint with authentication and CSRF
+protection. Supply first name, last name, unique email, initial password and reason.
+Every newly provisioned account starts as MEMBER, even if intended for another role.
+Complete the mandatory password change with a different password before ordinary
+access. Assign additional authorized roles separately through the protected
+`POST /api/security/role-assignments` endpoint; use fresh authentication to verify
+assigned authority. Never insert users or credentials manually or bypass
 compromised-password screening. Local test accounts may use `example.com`.
 
-HTTP 401 indicates rejected authentication; verify the correct account and
-password before investigating lockout state. HTTP 503 indicates a required
-security operation is unavailable. Verify runtime configuration and database
-connectivity and inspect sanitized server diagnostics. Missing, insufficient or
-identical HMAC keys prevent application context startup. Do not print secrets or
-weaken database privileges to troubleshoot. See the migration operations guide
-for independent database boundary verification.
-
-The Phase 13 development checkpoint has applied V61 to the persistent database;
-initial administrator and MEMBER provisioning and persistent HTTP session security
-acceptance have passed locally. This is not a Phase 13 release or merge approval.
+HTTP 401: check credentials and account lockout state. HTTP 409 during provisioning:
+the account may already exist; do not repeat creation blindly. HTTP 503: check
+runtime configuration, database connectivity and sanitized security diagnostics.
+Missing, insufficient or identical HMAC keys prevent startup. Never disclose
+secrets or weaken privileges to troubleshoot. See the migration operations guide
+for database boundary verification.
 
 ### Ending the Workday
 

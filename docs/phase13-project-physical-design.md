@@ -197,3 +197,13 @@ permission-specific race requirements are tracked separately until independently
 ### V62 — Protected terminology naming
 
 Section names and management titles are compared separately within the organization. Exact case/whitespace-normalized duplicates are rejected; other similarity warnings reuse the existing Team heuristic (including limited Unicode visual matching). The existing terminology command retains its ORG_ADMIN permission, scope, global advisory lock and optimistic version. The original seven-argument signature delegates to the same checks without override authority. The REST request may supply `similarityOverride: true` and `overrideReason` (1–500 characters); overrides are only valid for an actual similarity conflict and change. The immutable naming history records the reason and conflicting section snapshot. Restore uses the same checks. No change to Team naming, immutable functional identifiers or PAD independence. Existing historical records remain valid. Denied-attempt audit durability and cross-module concurrency remain separate outstanding B3 acceptance requirements.
+
+### B3 governance denial metadata (V63)
+
+Authenticated governance SQL authorization denials are recorded in an immutable organization-scoped history.
+The restricted runtime can execute audited wrappers but cannot execute unaudited originals or write audit rows directly.
+The JDBC autocommit boundary commits the denial before converting the null outcome to a sanitized HTTP 403.
+Security administrators with current session-administration authority can read bounded metadata at
+`GET /api/project-governance/denials`; no rejected payload, reason, target identifier or credential is exposed.
+An unknown actor cannot produce an attributable record. Anonymous, CSRF and pre-service denials are outside this
+database audit scope; infrastructure failures are not misclassified as business denials.

@@ -200,6 +200,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyClassification(admin, orgActor, section, team, classification);
         verifyInvalidRequests(admin, section, terminology, classification);
         verifyRoleDenials(system, section, terminology, classification);
+        verifyGovernanceDenialHistory(system, admin, systemActor);
         verifyLeadDenial(system, section, team, terminology, classification);
         verifyPadDenial(orgActor, section, terminology, classification);
         verifyLogout();
@@ -342,6 +343,19 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             mvc.perform(get(path).session(admin).param("limit", "101")).andExpect(status().isBadRequest());
             mvc.perform(get(path).session(admin).param("offset", "-1")).andExpect(status().isBadRequest());
         }
+    }
+
+    private void verifyGovernanceDenialHistory(MockHttpSession system, MockHttpSession admin,
+            UUID systemActor) throws Exception {
+        mvc.perform(get(ROOT + DENIALS).session(admin)).andExpect(status().isForbidden());
+        mvc.perform(get(ROOT + DENIALS).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].operation").value("DENIAL_HISTORY"));
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT count(DISTINCT operation)=6 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation<>'DENIAL_HISTORY'
+                """, Boolean.class, systemActor)));
+        mvc.perform(get(ROOT + DENIALS).session(system).param("limit", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
     }
 
     private void verifyRoleDenials(MockHttpSession system, UUID section, String terminology,

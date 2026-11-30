@@ -105,11 +105,34 @@ class ProjectCommandIntegrationTest {
                     .getFirst().classificationId());
             assertThrows(DataAccessException.class, () -> commands.classification(outsider, team));
             assertThrows(DataAccessException.class, () -> commands.classificationHistory(outsider, team, 50, 0));
+            verifyDenialHistory(c, commands, outsider, teamAdmin, admin);
             assertTrue(flag(c, """
                     SELECT EXISTS (SELECT 1 FROM public.project_team_classifications
                     WHERE classification_id=? AND ended_at IS NOT NULL)
                     """, classification));
         }
+    }
+
+    private static void verifyDenialHistory(Connection c, ProjectCommandRepository commands,
+            UUID outsider, UUID securityAdmin, UUID orgAdmin) throws SQLException {
+        assertEquals(7, commands.denials(securityAdmin, 50, 0).size());
+        assertEquals(6, commands.denials(securityAdmin, 6, 0).stream()
+                .map(event -> event.operation()).distinct().count());
+        assertThrows(DataAccessException.class, () -> commands.denials(orgAdmin, 50, 0));
+        assertThrows(DataAccessException.class, () -> commands.denials(outsider, 50, 0));
+        assertEquals(9, commands.denials(securityAdmin, 50, 0).size());
+        assertTrue(flag(c, """
+                SELECT NOT has_table_privilege('epms_rbac_runtime',
+                    'public.project_governance_denial_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                AND NOT has_function_privilege('epms_rbac_runtime',
+                    'public.epms_project_record_denial(uuid,text)','EXECUTE')
+                AND NOT has_function_privilege('epms_rbac_runtime',
+                    'public.epms_project_command_team_classification(uuid,uuid,uuid,text,bigint,text)','EXECUTE')
+                """));
+        assertThrows(SQLException.class, () -> execute(c, "DELETE FROM public.project_governance_denial_history"));
+        assertThrows(SQLException.class, () -> execute(c, "TRUNCATE public.project_governance_denial_history"));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_governance_denial_history SET operation='SECTIONS'"));
     }
 
     private static void verifyNamingOverrides(Connection c, ProjectCommandRepository commands,

@@ -7,6 +7,7 @@ import com.jamesstevens.epms.user.repository.UserRepository;
 import java.util.Objects;
 import java.util.List;
 import com.jamesstevens.epms.project.dto.SectionView;
+import com.jamesstevens.epms.project.dto.GovernanceDenialView;
 import com.jamesstevens.epms.project.dto.SectionHistoryView;
 import com.jamesstevens.epms.project.dto.ClassificationView;
 import java.util.Set;
@@ -108,5 +109,12 @@ public final class ProjectGovernanceService {
             throw new IllegalArgumentException("Invalid pagination");
         }
         return ProjectServiceSupport.execute(() -> commands.classificationHistory(actor, resource, limit, offset));
+    }
+    public List<GovernanceDenialView> denials(int limit, int offset) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        if (limit < 1 || limit > MAX_PAGE_SIZE || offset < 0) {
+            throw new IllegalArgumentException("Invalid pagination");
+        }
+        return ProjectServiceSupport.execute(() -> commands.denials(actor, limit, offset));
     }
 }

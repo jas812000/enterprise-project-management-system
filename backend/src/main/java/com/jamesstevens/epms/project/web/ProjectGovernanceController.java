@@ -1,6 +1,7 @@
 package com.jamesstevens.epms.project.web;
 
 import com.jamesstevens.epms.project.dto.ClassificationView;
+import com.jamesstevens.epms.project.dto.GovernanceDenialView;
 import com.jamesstevens.epms.project.dto.SectionHistoryView;
 import com.jamesstevens.epms.project.dto.SectionTerminologyChange;
 import com.jamesstevens.epms.project.dto.SectionView;
@@ -103,5 +104,11 @@ public class ProjectGovernanceController {
                         request.function(),
                         request.version(),
                         request.reason())));
+    }
+    @GetMapping("/denials")
+    public List<GovernanceDenialView> denials(
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(defaultValue = "0") int offset) {
+        return governance.denials(limit, offset);
     }
 }
