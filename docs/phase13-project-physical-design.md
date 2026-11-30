@@ -139,3 +139,15 @@ but returns sanitized HTTP 503 rather than claiming persistent revocation succee
 revokes the previous server-bound session before registering a replacement. Administrative HTTP
 operations and confidential audit retrieval follow in C22. Concurrent issuance/revocation,
 exact persistent deadline boundaries and full session security acceptance follow in C23.
+
+### C22 — Protected administrative session REST operations
+
+V59 exposes bounded, deterministic session and revocation history projections to current
+SYSTEM_ADMIN accounts with SESSION_REVOKE_ADMIN. Target scope is checked before returning
+metadata. No authentication token hashes, password versions or servlet cookie identifiers are
+returned. The restricted RBAC runtime executes only protected functions, and the Java service
+binds the actor from the authenticated EPMS principal. GET sessions/history and POST individual
+revoke/revoke-all are under `/api/security/users/{userId}/sessions`; mutations require CSRF and
+mandatory justification. V59 also rejects whitespace-only reasons at the database boundary.
+V58 revocation semantics, including self-revocation denial, remain intact.
+C23 retains comprehensive concurrent revocation, deadline and persistent runtime acceptance.

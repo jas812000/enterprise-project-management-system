@@ -173,6 +173,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyPadDenial(orgActor, section, terminology, classification);
         verifyLogout();
         verifyPersistentRevocation(systemActor);
+        verifyAdministrativeSessionHttp(system, admin, systemActor);
         verifyAvailabilityFailures(orgActor);
         verifyPhysicalDatabaseInterruption();
         verifyMissingResources(admin, section);
@@ -432,6 +433,61 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 String.class, persistentId));
         assertTrue(session.isInvalid());
         mvc.perform(get(SECTIONS)).andExpect(status().isUnauthorized());
+    }
+
+    private void verifyAdministrativeSessionHttp(MockHttpSession system, MockHttpSession admin,
+            UUID systemActor) throws Exception {
+        String address = "session-admin-http@example.invalid";
+        UUID actor = createActor("ORG_ADMIN", address);
+        MockHttpSession first = loginAddress(address);
+        MockHttpSession second = loginAddress(address);
+        String path = "/api/security/users/" + actor + "/sessions";
+        String revoke = path + "/" + persistentId(first) + "/revoke";
+        String request = "{\"reason\":\"Administrative HTTP acceptance\"}";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(admin)).andExpect(status().isForbidden());
+        mvc.perform(get(path + HISTORY).session(admin)).andExpect(status().isForbidden());
+        String missing = "/api/security/users/" + UUID.randomUUID() + "/sessions";
+        mvc.perform(get(missing).session(admin)).andExpect(status().isForbidden());
+        mvc.perform(get(missing).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(missing + HISTORY).session(system)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/revoke-all").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isForbidden());
+        mvc.perform(post(revoke).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(request)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].sessionKind").value("SERVLET"))
+                .andExpect(jsonPath("$[0].credentialVersion").doesNotExist())
+                .andExpect(jsonPath("$[0].tokenHash").doesNotExist());
+        mvc.perform(get(path + "?limit=1&offset=1").session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(path + "?limit=0").session(system)).andExpect(status().isBadRequest());
+        mvc.perform(post(revoke).session(system).contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(revoke).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\" \"}")).andExpect(status().isBadRequest());
+        mvc.perform(post(revoke).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"test\",\"actorUserId\":\"" + actor + "\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(revoke).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":123}")).andExpect(status().isBadRequest());
+        mvc.perform(post(revoke).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(request)).andExpect(status().isOk()).andExpect(jsonPath("$.revokedCount").value(1));
+        mvc.perform(get(SECTIONS).session(first)).andExpect(status().isUnauthorized());
+        mvc.perform(get(SECTIONS).session(second)).andExpect(status().isOk());
+        mvc.perform(post(revoke).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(request)).andExpect(status().isOk()).andExpect(jsonPath("$.revokedCount").value(0));
+        mvc.perform(post(path + "/revoke-all").session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(request)).andExpect(status().isOk()).andExpect(jsonPath("$.revokedCount").value(1));
+        mvc.perform(get(SECTIONS).session(second)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path + HISTORY).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].targetUserId").value(actor.toString()))
+                .andExpect(jsonPath("$[0].actorUserId").value(systemActor.toString()))
+                .andExpect(jsonPath("$[0].scope").value("ALL"))
+                .andExpect(jsonPath("$[1].scope").value("INDIVIDUAL"))
+                .andExpect(jsonPath("$[0].reason").value("Administrative HTTP acceptance"));
     }
 
     private static UUID persistentId(MockHttpSession session) {
