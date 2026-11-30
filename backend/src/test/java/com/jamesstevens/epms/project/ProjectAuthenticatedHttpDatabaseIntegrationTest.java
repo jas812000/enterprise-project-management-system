@@ -1067,6 +1067,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyProvisioningRollback(systemActor);
         verifyProvisioningPrivilegeBoundary();
         verifyConcurrentMemberProvisioning(systemActor);
+        verifyIndependentHttpProvisioning(systemActor, orgActor);
         verifyConcurrentProvisioningAuthorityLoss(systemActor);
     }
 
@@ -1184,6 +1185,49 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                     new java.util.HashSet<>(List.of(awaitResult(attempts.get(0)), awaitResult(attempts.get(1)))));
         }
         verifyProvisionedMember(address, actor);
+    }
+
+    private void verifyIndependentHttpProvisioning(UUID systemActor, UUID orgActor) throws Exception {
+        MockHttpSession first = login("SYSTEM_ADMIN");
+        MockHttpSession second = login("ORG_ADMIN");
+        assertFalse(first.getId().equals(second.getId()));
+        assertFalse(persistentId(first).equals(persistentId(second)));
+        String left = "http-concurrent-left@example.invalid";
+        String right = "http-concurrent-right@example.invalid";
+        assertEquals(List.of(201, 201), raceProvisioning(first, left, second, right));
+        verifyProvisionedMember(left, systemActor);
+        verifyProvisionedMember(right, orgActor);
+        String duplicate = "http-concurrent-duplicate@example.invalid";
+        assertEquals(List.of(201, 409), raceProvisioning(first, duplicate, second, duplicate));
+        UUID creator = fixtures.queryForObject("SELECT created_by_user_id FROM public.users WHERE email=?",
+                UUID.class, duplicate);
+        assertTrue(systemActor.equals(creator) || orgActor.equals(creator));
+        verifyProvisionedMember(duplicate, creator);
+        assertEquals(1, fixtures.queryForObject("SELECT count(*) FROM public.users WHERE email=?",
+                Integer.class, duplicate));
+        mvc.perform(get(SECTIONS).session(second)).andExpect(status().isOk());
+        mvc.perform(get(ROOT + DENIALS).session(first)).andExpect(status().isOk());
+    }
+
+    private List<Integer> raceProvisioning(MockHttpSession first, String left,
+            MockHttpSession second, String right) throws Exception {
+        java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> one = workers.submit(() -> provisionHttp(start, first, left));
+            Future<Integer> two = workers.submit(() -> provisionHttp(start, second, right));
+            return java.util.stream.Stream.of(awaitResult(one), awaitResult(two)).sorted().toList();
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    private int provisionHttp(java.util.concurrent.CyclicBarrier start, MockHttpSession session, String address)
+            throws Exception {
+        start.await(CONCURRENT_WAIT_SECONDS, TimeUnit.SECONDS);
+        return mvc.perform(post(PROVISION_MEMBER).session(session).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(PROVISION_BODY.replace(PROVISION_EMAIL, address)))
+                .andReturn().getResponse().getStatus();
     }
 
     private void verifyConcurrentProvisioningAuthorityLoss(UUID administrator) throws Exception {

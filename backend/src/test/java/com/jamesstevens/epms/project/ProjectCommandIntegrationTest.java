@@ -155,6 +155,18 @@ class ProjectCommandIntegrationTest {
         assertEquals(List.of("40001", "OK"), classification);
         assertEquals(3, commands.classificationHistory(admin, team, 50, 0).size());
         assertEquals(1, commands.classification(admin, team).size());
+        long crossVersion = ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue();
+        String nextFunction = "DELIVERY";
+        assertEquals(List.of("OK", "OK"), race(
+                () -> commands.updateTerminology(admin, section, crossVersion, "Assurance Cross", "Lead Alpha",
+                        null, false, false, null),
+                () -> commands.classifyTeam(admin, team, section, nextFunction, 2, "Cross-operation acceptance")));
+        assertEquals(crossVersion + 1, ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue());
+        assertEquals(4, commands.classificationHistory(admin, team, 50, 0).size());
+        UUID org = id(c, "SELECT organization_id FROM public.users WHERE user_id=?", admin);
+        verifyConcurrentDeactivation(c, commands, org, section, securityAdmin);
         UUID assignment = id(c, """
                 SELECT a.assignment_id FROM public.security_user_roles a
                 JOIN public.security_roles r ON r.role_id=a.role_id
@@ -173,6 +185,33 @@ class ProjectCommandIntegrationTest {
         assertEquals(version + (revocation.contains("42501") ? 0 : 1), after);
         int denials = commands.denials(securityAdmin, 50, 0).size();
         assertThrows(DataAccessException.class, () -> commands.updateTerminology(admin, section, after,
+                "Forbidden Change", "Forbidden Title", null, false, false, null));
+        assertEquals(denials + 1, commands.denials(securityAdmin, 50, 0).size());
+        assertEquals(after, ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue());
+    }
+
+    private static void verifyConcurrentDeactivation(Connection c, ProjectCommandRepository commands,
+            UUID org, UUID section, UUID securityAdmin) throws Exception {
+        UUID actor = user(c, org, "ConcurrentDisable");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
+                """, actor);
+        long before = ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue();
+        List<String> results = race(
+                () -> runtimeJdbc().queryForObject("SELECT public.epms_team_command_disable_account(?,?,?,?)",
+                        UUID.class, securityAdmin, actor, "ACCOUNT_SECURITY", "Concurrent deactivation"),
+                () -> commands.updateTerminology(actor, section, before, "Independent Services", "Services Lead",
+                        null, false, false, null));
+        assertTrue(results.equals(List.of("OK", "OK")) || results.equals(List.of("42501", "OK")));
+        assertTrue(flag(c, "SELECT NOT is_active FROM public.users WHERE user_id=?", actor));
+        long after = ((Number) scalar(c,
+                "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue();
+        assertEquals(before + (results.contains("42501") ? 0 : 1), after);
+        int denials = commands.denials(securityAdmin, 50, 0).size();
+        assertThrows(DataAccessException.class, () -> commands.updateTerminology(actor, section, after,
                 "Forbidden Change", "Forbidden Title", null, false, false, null));
         assertEquals(denials + 1, commands.denials(securityAdmin, 50, 0).size());
         assertEquals(after, ((Number) scalar(c,
