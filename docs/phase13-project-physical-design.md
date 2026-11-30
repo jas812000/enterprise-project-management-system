@@ -151,3 +151,14 @@ revoke/revoke-all are under `/api/security/users/{userId}/sessions`; mutations r
 mandatory justification. V59 also rejects whitespace-only reasons at the database boundary.
 V58 revocation semantics, including self-revocation denial, remain intact.
 C23 retains comprehensive concurrent revocation, deadline and persistent runtime acceptance.
+
+### C23 additional acceptance (V59)
+
+The authenticated Project database acceptance exercises all eight role categories for session
+administration, concurrent protected session registration/revocation with observed advisory
+lock contention, competing revocations and single audit attribution, administrator role
+revocation while a protected command waits, stale credential registration, and database
+idle, absolute and authentication deadline rejection plus bounded activity extension.
+The existing V57–V59 disposable upgrade, token, provisional, lifecycle and outage regression
+remain mandatory. Persistent runtime activation and any additional denied-attempt audit or
+permission-specific race requirements are tracked separately until independently verified.

@@ -2,6 +2,7 @@ package com.jamesstevens.epms.project;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -29,6 +30,10 @@ import com.jamesstevens.epms.user.service.UserService;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Instant;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -61,6 +66,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private static final int EXPIRED_MINUTES = 31;
+    private static final int CONCURRENT_WAIT_SECONDS = 20;
+    private static final String ADMIN_SESSION_PATH = "/api/security/users/";
+    private static final String SESSION_SUFFIX = "/sessions";
+    private static final String REVOKE_ALL = "/revoke-all";
+    private static final String C23_REASON = "C23 security acceptance";
+    private static final String REGISTER = "SELECT public.epms_auth_servlet_register(?,?)";
+    private static final String ADMIN_REVOKE = "SELECT public.epms_auth_admin_revoke(?,?,CAST(? AS uuid),?)";
+    private static final String GLOBAL_LOCK = "SELECT pg_advisory_xact_lock(1832,12)";
     private static final String OUTAGE_SOCKET_TIMEOUT_SECONDS = "5";
     private static final String OUTAGE_CONNECTION_TIMEOUT_MILLIS = "10000";
     private static final String OUTAGE_VALIDATION_TIMEOUT_MILLIS = "2000";
@@ -96,6 +109,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         registry.add("epms.security.audit.hmac-key", () -> "test-only-project-http-audit-key-123456789");
         registry.add("epms.team.notifications.automatic.enabled", () -> "false");
     }
+
+    private int loginSource;
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate fixtures;
@@ -137,7 +152,11 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     }
 
     private MockHttpSession loginAddress(String address) throws Exception {
-        var result = mvc.perform(post("/api/auth/login").with(csrf())
+        int source = ++loginSource;
+        var result = mvc.perform(post("/api/auth/login").with(csrf()).with(request -> {
+            request.setRemoteAddr("198.51.100." + source);
+            return request;
+        })
                 .param("username", address).param("password", PASSWORD))
                 .andExpect(status().isOk()).andReturn();
         var session = (MockHttpSession) result.getRequest().getSession(false);
@@ -174,6 +193,11 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyLogout();
         verifyPersistentRevocation(systemActor);
         verifyAdministrativeSessionHttp(system, admin, systemActor);
+        verifySessionAdminRoleMatrix(system);
+        verifyConcurrentSessionCommands(systemActor);
+        verifyConcurrentAdministratorRevocation(systemActor);
+        verifyCredentialRegistrationRace();
+        verifyDatabaseSessionDeadlines();
         verifyAvailabilityFailures(orgActor);
         verifyPhysicalDatabaseInterruption();
         verifyMissingResources(admin, section);
@@ -622,5 +646,218 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 "SELECT is_archived FROM public.users WHERE user_id=?", Boolean.class, actor));
         mvc.perform(get(SECTIONS).session(session)).andExpect(status().isUnauthorized());
         assertTrue(session.isInvalid());
+    }
+
+    private static String sessionPath(UUID user) {
+        return ADMIN_SESSION_PATH + user + SESSION_SUFFIX;
+    }
+
+    private void verifySessionAdminRoleMatrix(MockHttpSession system) throws Exception {
+        String address = "c23-matrix@example.invalid";
+        UUID target = createActor("MEMBER", address);
+        MockHttpSession targetSession = loginAddress(address);
+        String path = sessionPath(target);
+        String revoke = path + "/" + persistentId(targetSession) + "/revoke";
+        String body = "{\"reason\":\"C23 security acceptance\"}";
+        for (String deniedAddress : List.of(email("ORG_ADMIN"), email("PROJECT_MANAGER"), email("MEMBER"),
+                email("VIEWER"), email("AUDITOR"), "lead-governance@example.invalid",
+                "pad-governance@example.invalid")) {
+            MockHttpSession denied = loginAddress(deniedAddress);
+            mvc.perform(get(path).session(denied)).andExpect(status().isForbidden());
+            mvc.perform(get(path + HISTORY).session(denied)).andExpect(status().isForbidden());
+            mvc.perform(get(sessionPath(UUID.randomUUID())).session(denied)).andExpect(status().isForbidden());
+            mvc.perform(post(revoke).session(denied).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(status().isForbidden());
+            mvc.perform(post(path + REVOKE_ALL).session(denied).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        }
+        mvc.perform(get(path).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(path + HISTORY).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    private OffsetDateTime credentialVersion(UUID actor) {
+        return fixtures.queryForObject("SELECT password_changed_at FROM public.user_credentials WHERE user_id=?",
+                OffsetDateTime.class, actor);
+    }
+
+    private UUID registerSession(UUID actor, OffsetDateTime version) {
+        return fixtures.queryForObject(REGISTER, UUID.class, actor, version);
+    }
+
+    private int revokeSession(UUID administrator, UUID target, UUID session) {
+        return java.util.Objects.requireNonNull(restricted.queryForObject(ADMIN_REVOKE, Integer.class,
+                administrator, target, session, C23_REASON));
+    }
+
+    private void awaitAdvisoryWait() {
+        awaitAdvisoryWait(1);
+    }
+
+    private void awaitAdvisoryWait(int expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (System.nanoTime() < deadline) {
+            if (java.util.Objects.requireNonNull(fixtures.queryForObject("""
+                    SELECT count(*)::integer FROM pg_locks WHERE locktype='advisory' AND NOT granted
+                      AND classid=1832 AND objid=12 AND objsubid=2 AND database=(
+                        SELECT oid FROM pg_database WHERE datname=current_database())
+                    """, Integer.class)) >= expected) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("Interrupted waiting for advisory lock", interrupted);
+            }
+        }
+        throw new AssertionError("Concurrent database operation did not wait on the security lock");
+    }
+
+    private static <T> T awaitResult(Future<T> result) throws Exception {
+        return result.get(CONCURRENT_WAIT_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private void verifyConcurrentSessionCommands(UUID administrator) throws Exception {
+        UUID actor = createActor("MEMBER", "c23-concurrent@example.invalid");
+        OffsetDateTime version = credentialVersion(actor);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            Future<Integer> revoke = new TransactionTemplate(transactions).execute(status -> {
+                assertNotNull(registerSession(actor, version));
+                Future<Integer> pending = workers.submit(() -> revokeSession(administrator, actor, null));
+                awaitAdvisoryWait();
+                return pending;
+            });
+            assertEquals(1, awaitResult(revoke));
+            UUID previous = registerSession(actor, version);
+            assertNotNull(previous);
+            Future<UUID> registration = new TransactionTemplate(transactions).execute(status -> {
+                fixtures.execute(GLOBAL_LOCK);
+                Future<UUID> pending = workers.submit(() -> registerSession(actor, version));
+                awaitAdvisoryWait();
+                assertEquals(1, fixtures.queryForObject(ADMIN_REVOKE, Integer.class,
+                        administrator, actor, null, C23_REASON));
+                return pending;
+            });
+            UUID fresh = awaitResult(registration);
+            assertNotNull(fresh);
+            assertFalse(Boolean.TRUE.equals(fixtures.queryForObject(
+                    "SELECT public.epms_auth_servlet_validate(?,?)", Boolean.class, actor, previous)));
+            assertTrue(Boolean.TRUE.equals(fixtures.queryForObject(
+                    "SELECT public.epms_auth_servlet_validate(?,?)", Boolean.class, actor, fresh)));
+            List<Future<Integer>> attempts = new TransactionTemplate(transactions).execute(status -> {
+                fixtures.execute(GLOBAL_LOCK);
+                Future<Integer> first = workers.submit(() -> revokeSession(administrator, actor, fresh));
+                Future<Integer> second = workers.submit(() -> revokeSession(administrator, actor, fresh));
+                awaitAdvisoryWait(2);
+                return List.of(first, second);
+            });
+            assertNotNull(attempts);
+            assertEquals(1, awaitResult(attempts.get(0)) + awaitResult(attempts.get(1)));
+            assertEquals(1, fixtures.queryForObject("""
+                    SELECT count(*)::integer FROM public.authentication_admin_revocation_history
+                    WHERE session_id=? AND actor_user_id=? AND target_user_id=?
+                    """, Integer.class, fresh, administrator, actor));
+        }
+    }
+
+    private void verifyConcurrentAdministratorRevocation(UUID administrator) throws Exception {
+        UUID target = createActor("MEMBER", "c23-authority-target@example.invalid");
+        UUID actor = createActor("SYSTEM_ADMIN", "c23-authority-admin@example.invalid");
+        MockHttpSession session = loginAddress("c23-authority-admin@example.invalid");
+        UUID targetSession = registerSession(target, credentialVersion(target));
+        assertNotNull(targetSession);
+        try (var workers = Executors.newSingleThreadExecutor()) {
+            Future<Integer> pending = new TransactionTemplate(transactions).execute(status -> {
+                fixtures.execute(GLOBAL_LOCK);
+                Future<Integer> attempt = workers.submit(() -> {
+                    try {
+                        revokeSession(actor, target, targetSession);
+                        return 0;
+                    } catch (org.springframework.dao.DataAccessException denied) {
+                        Throwable cause = denied.getMostSpecificCause();
+                        if (cause instanceof java.sql.SQLException sql && "42501".equals(sql.getSQLState())) {
+                            return 1;
+                        }
+                        throw denied;
+                    }
+                });
+                awaitAdvisoryWait();
+                fixtures.update("""
+                        UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id=?
+                        WHERE user_id=? AND revoked_at IS NULL
+                        """, administrator, actor);
+                return attempt;
+            });
+            assertEquals(1, awaitResult(pending));
+        }
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject(
+                "SELECT public.epms_auth_servlet_validate(?,?)", Boolean.class, target, targetSession)));
+        mvc.perform(get(sessionPath(target)).session(session)).andExpect(status().isForbidden());
+        mvc.perform(get(sessionPath(target) + HISTORY).session(session)).andExpect(status().isForbidden());
+        mvc.perform(post(sessionPath(target) + REVOKE_ALL).session(session).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Revoked authority\"}"))
+                .andExpect(status().isForbidden());
+        assertEquals(0, fixtures.queryForObject("""
+                SELECT count(*)::integer FROM public.authentication_admin_revocation_history
+                WHERE actor_user_id=? AND target_user_id=?
+                """, Integer.class, actor, target));
+    }
+
+    private void verifyCredentialRegistrationRace() throws Exception {
+        UUID actor = createActor("MEMBER", "c23-credential-race@example.invalid");
+        OffsetDateTime version = credentialVersion(actor);
+        try (var workers = Executors.newSingleThreadExecutor()) {
+            Future<UUID> pending = new TransactionTemplate(transactions).execute(status -> {
+                fixtures.execute(GLOBAL_LOCK);
+                Future<UUID> attempt = workers.submit(() -> registerSession(actor, version));
+                awaitAdvisoryWait();
+                fixtures.update("""
+                        UPDATE public.user_credentials SET password_changed_at=password_changed_at+interval '1 second'
+                        WHERE user_id=?
+                        """, actor);
+                return attempt;
+            });
+            assertNull(awaitResult(pending));
+        }
+        assertNotNull(registerSession(actor, credentialVersion(actor)));
+    }
+
+    private void verifyDatabaseSessionDeadlines() throws Exception {
+        String address = "c23-deadline@example.invalid";
+        createActor("ORG_ADMIN", address);
+        MockHttpSession idle = loginAddress(address);
+        fixtures.update("""
+                UPDATE public.user_auth_sessions SET created_at=clock_timestamp()-interval '2 minutes',
+                  last_activity_at=clock_timestamp()-interval '1 minute',
+                  idle_expires_at=clock_timestamp()-interval '1 second',
+                  absolute_expires_at=clock_timestamp()+interval '6 days' WHERE session_id=?
+                """, persistentId(idle));
+        mvc.perform(get(SECTIONS).session(idle)).andExpect(status().isUnauthorized());
+        MockHttpSession absolute = loginAddress(address);
+        fixtures.update("""
+                UPDATE public.user_auth_sessions SET created_at=clock_timestamp()-interval '2 minutes',
+                  last_activity_at=clock_timestamp()-interval '1 minute',
+                  absolute_expires_at=clock_timestamp()-interval '1 second' WHERE session_id=?
+                """, persistentId(absolute));
+        mvc.perform(get(SECTIONS).session(absolute)).andExpect(status().isUnauthorized());
+        MockHttpSession authentication = loginAddress(address);
+        fixtures.update("""
+                UPDATE public.user_auth_sessions SET created_at=clock_timestamp()-interval '16 minutes',
+                  absolute_expires_at=clock_timestamp()+interval '6 days' WHERE session_id=?
+                """, persistentId(authentication));
+        mvc.perform(get(SECTIONS).session(authentication)).andExpect(status().isUnauthorized());
+        MockHttpSession activity = loginAddress(address);
+        UUID session = persistentId(activity);
+        fixtures.update("""
+                UPDATE public.user_auth_sessions SET last_activity_at=created_at,
+                  absolute_expires_at=clock_timestamp()+interval '5 minutes' WHERE session_id=?
+                """, session);
+        mvc.perform(get(SECTIONS).session(activity)).andExpect(status().isOk());
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT last_activity_at>created_at AND idle_expires_at=absolute_expires_at
+                FROM public.user_auth_sessions WHERE session_id=?
+                """, Boolean.class, session)));
     }
 }
