@@ -12,7 +12,9 @@ def verify_admin_session_boundary(operator):
         SELECT count(*)=1 AND bool_and(p.prosecdef
           AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
           AND p.proconfig=ARRAY['search_path=pg_catalog']
-          {RBAC_RUNTIME_ONLY})
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          {DENY_BOOTSTRAP_MIGRATOR_PUBLIC})
         FROM pg_proc p WHERE p.oid=to_regprocedure(
           'public.epms_auth_admin_revoke(uuid,uuid,uuid,text)')
         """) != 't':
@@ -301,11 +303,11 @@ def verify_admin_session_reads(operator):
           EXCEPTION WHEN insufficient_privilege THEN NULL;
           END;
           BEGIN
-            PERFORM public.epms_auth_admin_revoke(a,u,session_uuid,chr(9)||chr(10));
+            PERFORM public.epms_auth_admin_revoke_audited(a,u,session_uuid,chr(9)||chr(10));
             RAISE EXCEPTION 'V59 whitespace-only reason accepted';
           EXCEPTION WHEN invalid_parameter_value THEN NULL;
           END;
-          IF public.epms_auth_admin_revoke(a,u,session_uuid,'V59 fixture')<>1 THEN
+          IF public.epms_auth_admin_revoke_audited(a,u,session_uuid,'V59 fixture')<>1 THEN
             RAISE EXCEPTION 'V59 revocation failed';
           END IF;
           IF NOT EXISTS (SELECT 1 FROM public.epms_auth_admin_read_history(a,u,100,0) h
@@ -317,3 +319,122 @@ def verify_admin_session_reads(operator):
         ROLLBACK;
         """, admin=True)
     print('PASS: V59 protected administrative session and history reads')
+
+
+def verify_denial_acl(operator):
+    """Assert the only runtime path is the audited command and scoped read."""
+    if operator.sql(f"""
+        SELECT count(*)=2 AND bool_and(p.prosecdef AND
+          pg_get_userbyid(p.proowner)='epms_rbac_function_owner' AND
+          p.proconfig=ARRAY['search_path=pg_catalog']
+          {RBAC_RUNTIME_ONLY})
+        FROM pg_proc p WHERE p.oid IN (
+          to_regprocedure('public.epms_auth_admin_revoke_audited(uuid,uuid,uuid,text)'),
+          to_regprocedure('public.epms_auth_admin_read_denials(uuid,uuid,integer,integer)'))
+        """) != 't':
+        raise AssertionError('V60 audited function ACL mismatch')
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(role_name,
+          'public.authentication_admin_denial_history',
+          'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+        FROM unnest(ARRAY['epms_app','epms_rbac_runtime','epms_bootstrap_runtime']) r(role_name)
+        """) != 't':
+        raise AssertionError('V60 direct denial table privileges exposed')
+
+
+def verify_exact_deadlines(operator):
+    """The production validation function uses this internal clock predicate."""
+    if operator.sql("""
+        WITH t AS (SELECT '2026-01-01 00:00:00+00'::timestamptz AS n)
+        SELECT public.epms_auth_servlet_deadlines_valid(n,n,n+interval '1 second',
+          n+interval '1 second',n-interval '14 minutes')
+        AND NOT public.epms_auth_servlet_deadlines_valid(n,n,n,
+          n+interval '1 second',n-interval '14 minutes')
+        AND NOT public.epms_auth_servlet_deadlines_valid(n,n,n+interval '1 second',
+          n,n-interval '14 minutes')
+        AND NOT public.epms_auth_servlet_deadlines_valid(n,n,n+interval '1 second',
+          n+interval '1 second',n-interval '15 minutes')
+        AND public.epms_auth_servlet_deadlines_valid(n,n,n+interval '1 microsecond',
+          n+interval '1 microsecond',n-interval '15 minutes'+interval '1 microsecond')
+        AND NOT public.epms_auth_servlet_deadlines_valid(n,n+interval '1 microsecond',
+          n+interval '1 second',n+interval '1 second',n-interval '14 minutes')
+        FROM t
+        """, admin=True) != 't':
+        raise AssertionError('V60 exact deadline equality mismatch')
+    if operator.sql("""
+        SELECT bool_and(NOT has_function_privilege(role_name,
+          'public.epms_auth_servlet_deadlines_valid('
+          'timestamptz,timestamptz,timestamptz,timestamptz,timestamptz)',
+          'EXECUTE'))
+        FROM unnest(ARRAY['epms_app','epms_rbac_runtime','epms_bootstrap_runtime']) r(role_name)
+        """) != 't':
+        raise AssertionError('V60 clock predicate exposed to runtime')
+
+
+def verify_denial_history(operator):
+    """Commit a denial, then verify it from a separate database invocation."""
+    operator.sql("""
+        BEGIN;
+        DO $$
+        DECLARE a uuid; u uuid;
+        BEGIN
+          SELECT user_id INTO STRICT a FROM public.users WHERE email='admin@example.invalid';
+          SELECT user_id INTO STRICT u FROM public.users WHERE email='leader@example.invalid';
+          SET LOCAL ROLE epms_rbac_runtime;
+          IF public.epms_auth_admin_revoke_audited(u,a,NULL,'Synthetic denial')<>-1 THEN
+            RAISE EXCEPTION 'V60 unauthorized command accepted';
+          END IF;
+          RESET ROLE;
+        END $$;
+        COMMIT;
+        """, admin=True)
+    operator.sql("""
+        BEGIN;
+        DO $$
+        DECLARE a uuid; u uuid; e uuid;
+        BEGIN
+          SELECT user_id INTO STRICT a FROM public.users WHERE email='admin@example.invalid';
+          SELECT user_id INTO STRICT u FROM public.users WHERE email='leader@example.invalid';
+          SELECT event_id INTO STRICT e FROM public.authentication_admin_denial_history
+            WHERE actor_user_id=u AND target_user_id=a AND scope='ALL';
+          SET LOCAL ROLE epms_rbac_runtime;
+          IF NOT EXISTS (SELECT 1 FROM public.epms_auth_admin_read_denials(a,u,100,0) d
+              WHERE d.event_id=e AND d.actor_user_id=u AND d.target_user_id=a) THEN
+            RAISE EXCEPTION 'V60 authorized denial retrieval missing';
+          END IF;
+          BEGIN
+            PERFORM public.epms_auth_admin_read_denials(u,u,100,0);
+            RAISE EXCEPTION 'V60 unauthorized audit read accepted' USING ERRCODE='XX000';
+          EXCEPTION WHEN insufficient_privilege THEN NULL;
+          END;
+          RESET ROLE;
+          BEGIN
+            UPDATE public.authentication_admin_denial_history SET scope='INDIVIDUAL'
+              WHERE event_id=e;
+            RAISE EXCEPTION 'V60 denial mutation accepted' USING ERRCODE='XX000';
+          EXCEPTION WHEN raise_exception THEN NULL;
+          END;
+          BEGIN
+            DELETE FROM public.authentication_admin_denial_history WHERE event_id=e;
+            RAISE EXCEPTION 'V60 denial deletion accepted' USING ERRCODE='XX000';
+          EXCEPTION WHEN raise_exception THEN NULL;
+          END;
+          BEGIN
+            TRUNCATE public.authentication_admin_denial_history;
+            RAISE EXCEPTION 'V60 denial truncation accepted' USING ERRCODE='XX000';
+          EXCEPTION WHEN raise_exception THEN NULL;
+          END;
+          IF NOT EXISTS (SELECT 1 FROM public.authentication_admin_denial_history
+            WHERE event_id=e AND scope='ALL') THEN RAISE EXCEPTION 'V60 denial changed'; END IF;
+        END $$;
+        ROLLBACK;
+        """, admin=True)
+    print('PASS: V60 committed denial history, confidentiality and immutability')
+
+
+def verify_session_denials(operator):
+    """Run all V60 acceptance checks."""
+    verify_denial_acl(operator)
+    verify_exact_deadlines(operator)
+    verify_denial_history(operator)
+    print('PASS: V60 audited commands and exact deadline equality')

@@ -24,6 +24,7 @@ from session_security import (
     verify_admin_session_reads,
     verify_servlet_session_boundary,
     verify_servlet_session_commands,
+    verify_session_denials,
 )
 
 SPEC = importlib.util.spec_from_file_location('epms_migrate', \
@@ -583,9 +584,9 @@ def exercise_migrations(report, admin_password, container):
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
 
-    if versions != list(range(1, 60)):
+    if versions != list(range(1, 61)):
         raise RuntimeError(
-            'Disposable database must start with exactly V1–V59 pending'
+            'Disposable database must start with exactly V1–V60 pending'
         )
 
     owners = MIGRATE.review_inventory(
@@ -601,11 +602,11 @@ def exercise_migrations(report, admin_password, container):
         MIGRATE.ROOT / 'backend',
     )
 
-    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]
+    upgrade_versions = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60]
 
     if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
         raise RuntimeError(
-            'Expected V42–V59 pending after staged V41 migration'
+            'Expected V42–V60 pending after staged V41 migration'
         )
 
     operator.audit()
@@ -626,12 +627,12 @@ def exercise_migrations(report, admin_password, container):
 
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
         raise RuntimeError(
-            'V42–V59 migration incomplete or representative data changed'
+            'V42–V60 migration incomplete or representative data changed'
         )
 
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V59 changed protected account/emergency function '
+            'V42–V60 changed protected account/emergency function '
             'security metadata'
         )
 
@@ -639,7 +640,7 @@ def exercise_migrations(report, admin_password, container):
     operator.owner_audit()
 
     print(
-        'PASS: V41 to V59 upgrade preserves representative '
+        'PASS: V41 to V60 upgrade preserves representative '
         'Team and security data'
     )
 
@@ -667,6 +668,7 @@ def verify_upgrade_features(operator):
     verify_servlet_session_boundary(operator)
     verify_servlet_session_commands(operator)
     verify_admin_session_reads(operator)
+    verify_session_denials(operator)
 
 
 def verify_failed_elevation_cleanup(operator, report):

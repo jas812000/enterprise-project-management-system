@@ -53,6 +53,13 @@ public class AdministrativeSessionController {
         return service.history(authentication, userId, limit, offset);
     }
 
+    @GetMapping("/denials")
+    public List<AdministrativeSessionService.DenialView> denials(Authentication authentication,
+            @PathVariable(USER_ID_PATH_VARIABLE) UUID userId, @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(defaultValue = "0") int offset) {
+        return service.denials(authentication, userId, limit, offset);
+    }
+
     @PostMapping("/{sessionId}/revoke")
     public RevocationResponse revoke(Authentication authentication, @PathVariable(USER_ID_PATH_VARIABLE) UUID userId,
             @PathVariable("sessionId") UUID sessionId, @RequestBody RevocationRequest request) {

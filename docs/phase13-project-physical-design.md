@@ -162,3 +162,23 @@ idle, absolute and authentication deadline rejection plus bounded activity exten
 The existing V57–V59 disposable upgrade, token, provisional, lifecycle and outage regression
 remain mandatory. Persistent runtime activation and any additional denied-attempt audit or
 permission-specific race requirements are tracked separately until independently verified.
+
+
+### C24 — Audited administrative denials and exact security boundaries (V60)
+
+- Administrative revocation uses an audited protected entry point. Authorization denial rolls
+  back the nested business operation and records a minimal actor-scoped event; the HTTP
+  adapter requires autocommit before invoking the function and maps the committed -1 to 403.
+- The original revocation function is internal-only for runtime callers. Existing successful
+  revocation semantics, lock order and permission catalog remain intact.
+- `GET /api/security/users/{userId}/sessions/denials` lists attempts by the indicated actor,
+  not attempts against that user. It is confidential, paginated and checks current authority.
+- Unknown or out-of-organization target identifiers are not retained. No raw reason,
+  session identifier, credentials or token material is stored in the denial history.
+- Coverage includes denial persistence after an HTTP rejection, immutable history,
+  test-only effective permission loss during contention, exact database deadline equality, and
+  the HTTP credential verification/change race. Permission fault injection is restricted to
+  disposable PostgreSQL; its catalog trigger and permission state are restored.
+- Malformed requests, anonymous or CSRF
+  rejection before the controller, and infrastructure failures are not denial audit events.
+- Persistent V60 installation and application startup require separate local verification.
