@@ -1039,6 +1039,14 @@ class ProjectCommandIntegrationTest {
         teams.leaveMember(teamAdmin, deliveryTeam, member, "ADMINISTRATIVE", "OTHER", "Verifier removed");
         assertTrue(readiness(manager, project).contains("DELIVERY_VERIFIER_NO_LONGER_ELIGIBLE"));
         assertEquals(version + 2, currentVersion(c, project));
+        assertEquals("AGREED/PENDING", criterionStatus(manager, project));
+        teams.joinMember(teamAdmin, deliveryTeam, verifier, "Restore verifier membership");
+        assertEquals("AGREED/PENDING", criterionStatus(manager, project));
+        assertTrue(flag(c, """
+                SELECT EXISTS (SELECT 1 FROM public.project_acceptance_invalidation_history i
+                JOIN public.project_acceptance_decision_history h ON h.event_id=i.decision_event_id
+                WHERE h.project_id=? AND i.cause='DELIVERY_VERIFIER_ELIGIBILITY_LOST')
+                """, project));
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(PUBLICATION, String.class,
                 manager, "FINALIZE", project, version + 2));
         UUID lead = id(c, """
@@ -1047,6 +1055,29 @@ class ProjectCommandIntegrationTest {
         assertEquals(version + 3, jdbc.queryForObject(ACCEPTANCE, Long.class, lead,
                 "VERIFICATION", project, version + 2, criterion, 2L, true, "New eligible verification"));
         assertTrue(readiness(manager, project).contains("\"ready\": true"));
+        verifyExternalEvidence(c, manager, project, criterion, lead, version + 3);
+    }
+
+    private static void verifyExternalEvidence(Connection c, UUID manager, UUID project, UUID criterion,
+            UUID verifier, long version) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String sql = "SELECT public.epms_project_record_external_evidence(?,?,?,?,?,?,?)";
+        assertNull(jdbc.queryForObject(sql, String.class, manager, project, version, criterion, 2L,
+                "External customer", "Document reference"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(sql, String.class, verifier,
+                project, version, criterion, 1L, "External customer", "Document reference"));
+        assertNotNull(jdbc.queryForObject(sql, String.class, verifier, project, version, criterion, 2L,
+                "External customer", "Document reference"));
+        assertEquals(version + 1, currentVersion(c, project));
+        assertEquals("AGREED/VERIFIED", criterionStatus(manager, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_external_acceptance_evidence
+                WHERE project_id=? AND recorder_user_id=? AND criterion_revision=2
+                """, project, verifier));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT count(*) FROM public.project_external_acceptance_evidence", Long.class));
+        assertThrows(SQLException.class, () -> execute(c,
+                "DELETE FROM public.project_external_acceptance_evidence WHERE FALSE"));
     }
 
     private static void verifyFinalization(Connection c, UUID organizationId, UUID admin, UUID teamAdmin,

@@ -55,4 +55,10 @@ public class ProjectDraftRepository {
         return jdbc.queryForObject("SELECT public.epms_project_publish(?, ?, ?, ?)",
                 String.class, actor, operation, project, version);
     }
+
+    public String externalEvidence(UUID actor, UUID project, Long version, UUID criterion,
+                                   Long revision, String recipient, String reference) {
+        return jdbc.queryForObject("SELECT public.epms_project_record_external_evidence(?, ?, ?, ?, ?, ?, ?)",
+                String.class, actor, project, version, criterion, revision, recipient, reference);
+    }
 }

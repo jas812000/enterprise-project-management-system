@@ -82,4 +82,15 @@ public class ProjectDraftService {
         }
         return result;
     }
+
+    public String externalEvidence(UUID project, Long version, UUID criterion, Long revision,
+                                   String recipient, String reference) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        String result = ProjectServiceSupport.execute(() -> drafts.externalEvidence(actor, project, version,
+                criterion, revision, recipient, reference));
+        if (result == null) {
+            throw new AccessDeniedException("Project evidence operation denied");
+        }
+        return result;
+    }
 }

@@ -311,3 +311,18 @@ transitions, stage-specific eligibility remediation and Task dependencies are se
 The V70 recipient invalidation policy is unchanged. Independent permanent Delivery verifier
 eligibility loss/regrant invalidation is still outstanding; V71 checks current verifier eligibility
 but cannot reconstruct temporary historical losses. External recipient evidence remains outstanding.
+
+### B4 V72/V73 — verifier continuity and external evidence intake (candidate)
+
+V72 preserves recipient agreement when only verification authority is lost. The existing
+invalidation ledger records verification loss, and reconciliation runs before and after
+security and relationship changes. Current verification requires continuous membership,
+allocation, classification and an eligible role grant dating to the decision. Pre-V72
+verification decisions require reconfirmation; original history and agreements are preserved.
+V73 records confidential external identity and evidence reference, authenticated recorder,
+criterion revision, Project version and timestamp. Only eligible Delivery personnel may
+record evidence on pending setup Projects. The write advances the Project version and
+creates draft history. Evidence is not an authenticated agreement or verification, is not
+returned by general reads, and does not change readiness or lifecycle. External evidence
+review, scoped retrieval, actual document storage and operational-stage acceptance remain
+separate requirements; this migration does not authorize an external-recipient substitute.

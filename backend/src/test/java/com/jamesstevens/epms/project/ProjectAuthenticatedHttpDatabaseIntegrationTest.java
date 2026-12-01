@@ -1587,6 +1587,21 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .content("{\"version\":11}")).andExpect(status().isConflict());
         assertEquals(11L, publicationVersion(project));
         prepareFinalizationHttp(manager, delivery, administrator, project, criterion);
+        long beforeEvidence = publicationVersion(project);
+        String evidencePath = resource + "/criteria/" + criterion + "/external-evidence";
+        String evidenceBody = """
+                {"version":%d,"criterionRevision":2,"externalRecipient":"External customer",
+                 "evidenceReference":"Document reference"}
+                """.formatted(beforeEvidence);
+        mvc.perform(post(evidencePath).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(evidenceBody)).andExpect(status().isForbidden());
+        mvc.perform(post(evidencePath).session(delivery).contentType(MediaType.APPLICATION_JSON)
+                .content(evidenceBody)).andExpect(status().isForbidden());
+        mvc.perform(post(evidencePath).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(evidenceBody)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(beforeEvidence + 1));
+        mvc.perform(post(evidencePath).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(evidenceBody)).andExpect(status().isConflict());
         long version = publicationVersion(project);
         String body = "{\"version\":" + version + "}";
         mvc.perform(get(readiness).session(manager)).andExpect(status().isOk())
