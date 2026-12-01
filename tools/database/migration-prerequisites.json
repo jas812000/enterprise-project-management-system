@@ -360,5 +360,17 @@
       "epms_rbac_function_owner"
     ],
     "sha256": "575fa2b6e41cd2fca8f5d6936515139acf8f32195d22458e3ec7c3fc244c72cb"
+  },
+  "74": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "d89a4bcdfec2994cf7ca4f75cd8c7524a3e206d8de2ff26d881e07197cc9a857"
+  },
+  "75": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "c85b0fb30be1fd6e3c2e512a64729624916a898c5d77d5a0a55081d171d8d9db"
   }
 }

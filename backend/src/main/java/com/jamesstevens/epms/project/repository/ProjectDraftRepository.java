@@ -61,4 +61,20 @@ public class ProjectDraftRepository {
         return jdbc.queryForObject("SELECT public.epms_project_record_external_evidence(?, ?, ?, ?, ?, ?, ?)",
                 String.class, actor, project, version, criterion, revision, recipient, reference);
     }
+
+    public String evidencePage(UUID actor, UUID project, UUID criterion, Long before, Integer limit) {
+        return jdbc.queryForObject("SELECT public.epms_project_external_evidence_read(?, ?, ?, ?, ?)",
+                String.class, actor, project, criterion, before, limit);
+    }
+
+    public String evidenceAction(UUID actor, String operation, UUID project, UUID criterion, UUID evidence,
+                                 Long version, Long revision, Boolean approved, UUID replacement, String reason) {
+        return jdbc.queryForObject("SELECT public.epms_project_external_evidence_action(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                String.class, actor, operation, project, criterion, evidence, version, revision,
+                approved, replacement, reason);
+    }
+
+    public String finalizedProject(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_finalized_read(?, ?)", String.class, actor, project);
+    }
 }

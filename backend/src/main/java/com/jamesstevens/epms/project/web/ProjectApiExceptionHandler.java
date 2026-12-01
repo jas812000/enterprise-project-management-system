@@ -16,7 +16,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {
         ProjectGovernanceController.class,
-        ProjectDraftController.class
+        ProjectDraftController.class,
+        ProjectExternalEvidenceController.class
 })
 public class ProjectApiExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})

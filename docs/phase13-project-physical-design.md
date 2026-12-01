@@ -326,3 +326,22 @@ creates draft history. Evidence is not an authenticated agreement or verificatio
 returned by general reads, and does not change readiness or lifecycle. External evidence
 review, scoped retrieval, actual document storage and operational-stage acceptance remain
 separate requirements; this migration does not authorize an external-recipient substitute.
+
+### B4 V74/V75 — confidential evidence review and operational Project reads (candidate)
+
+V74 provides criterion-scoped paginated evidence reads for currently eligible allocated
+Delivery personnel only, with immutable access history and a minimal denial audit. Review
+requires a different currently eligible Delivery actor, a current criterion revision and
+mandatory reason; one immutable decision per evidence record. A later recorded replacement
+on the same criterion and current revision can supersede an earlier record with mandatory
+reason, by its authenticated recorder. Supersession is append-only and forward-version-only;
+original evidence and reviews remain historical. Stale and superseded records are explicitly
+identified and no evidence review changes authenticated agreement, verification or readiness.
+The policy uses existing Delivery authority, not a new global role. Independent external
+identity validation, document storage and delivery-stage acceptance remain separate work.
+V75 enables effective appointed PM finalized Project metadata reads and allows evidence intake
+in finalized PLANNED/IN_PROGRESS, retaining all V73 version and criterion checks. No lifecycle
+transition, new global permission, actual delivery acceptance or management replacement is
+introduced. V67 management replacement and succession remain B5 prerequisites. Tests extend
+existing disposable DB and authenticated HTTP publication fixtures for evidence review,
+self-review denial, supersession, confidential access and operational reads/intake/scheduling.

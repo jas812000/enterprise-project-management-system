@@ -171,17 +171,8 @@ public class ProjectDraftController {
         return drafts.publish("FINALIZE", projectId, request.version());
     }
 
-    public record ExternalEvidenceRequest(@NotNull @Min(0) Long version, @NotNull @Min(1) Long criterionRevision,
-                                          @NotBlank @Size(max = 200) String externalRecipient,
-                                          @NotBlank @Size(max = 500) String evidenceReference)
-            implements ProjectStrictRequest { }
-
-    @PostMapping(value = "/{id}/criteria/{criterionId}/external-evidence", produces = MediaType.APPLICATION_JSON_VALUE)
-    public String recordExternalEvidence(
-            @PathVariable("id") UUID projectId,
-            @PathVariable("criterionId") UUID criterionId,
-            @Valid @RequestBody ExternalEvidenceRequest request) {
-        return drafts.externalEvidence(projectId, request.version(), criterionId, request.criterionRevision(),
-                request.externalRecipient(), request.evidenceReference());
+    @GetMapping(value = "/{id}/operational", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String finalizedProject(@PathVariable("id") UUID projectId) {
+        return drafts.finalizedProject(projectId);
     }
 }

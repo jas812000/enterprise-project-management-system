@@ -93,4 +93,34 @@ public class ProjectDraftService {
         }
         return result;
     }
+
+    public String evidencePage(UUID project, UUID criterion, Long before, Integer limit) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        String result = ProjectServiceSupport.execute(() -> drafts.evidencePage(actor, project, criterion,
+                before, limit));
+        if (result == null) {
+            throw new AccessDeniedException("Project evidence operation denied");
+        }
+        return result;
+    }
+
+    public String evidenceAction(String operation, UUID project, UUID criterion, UUID evidence, Long version,
+                                 Long revision, Boolean approved, UUID replacement, String reason) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        String result = ProjectServiceSupport.execute(() -> drafts.evidenceAction(actor, operation, project,
+                criterion, evidence, version, revision, approved, replacement, reason));
+        if (result == null) {
+            throw new AccessDeniedException("Project evidence operation denied");
+        }
+        return result;
+    }
+
+    public String finalizedProject(UUID project) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        String result = ProjectServiceSupport.execute(() -> drafts.finalizedProject(actor, project));
+        if (result == null) {
+            throw new AccessDeniedException("Project read denied");
+        }
+        return result;
+    }
 }

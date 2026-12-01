@@ -1602,6 +1602,18 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$.version").value(beforeEvidence + 1));
         mvc.perform(post(evidencePath).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(evidenceBody)).andExpect(status().isConflict());
+        mvc.perform(get(evidencePath).session(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(evidencePath).session(delivery)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].externalRecipient").value("External customer"))
+                .andExpect(jsonPath("$.items[0].reviewStatus").value("PENDING"));
+        UUID evidence = fixtures.queryForObject("""
+                SELECT evidence_id FROM public.project_external_acceptance_evidence WHERE project_id=?
+                """, UUID.class, project);
+        String reviewPath = evidencePath + "/" + evidence + "/review";
+        mvc.perform(post(reviewPath).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(beforeEvidence + 1, 2))).andExpect(status().isForbidden());
+        verifyEvidenceReviewHttp(delivery, project, evidencePath, evidence, beforeEvidence + 1);
+        mvc.perform(get(resource + "/operational").session(manager)).andExpect(status().isForbidden());
         long version = publicationVersion(project);
         String body = "{\"version\":" + version + "}";
         mvc.perform(get(readiness).session(manager)).andExpect(status().isOk())
@@ -1639,5 +1651,53 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":" + (version + 1) + ",\"reason\":\"Operational removal\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 2));
+        mvc.perform(get(resource + "/operational").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lifecycleStatus").value("PLANNED"));
+        mvc.perform(get(resource + "/operational").session(formerCreator)).andExpect(status().isForbidden());
+        mvc.perform(post(evidencePath).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":%d,"criterionRevision":2,"externalRecipient":"External customer",
+                         "evidenceReference":"Operational reference"}
+                        """.formatted(version + 2)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 3));
+    }
+
+    private void verifyEvidenceReviewHttp(MockHttpSession delivery, UUID project, String path,
+            UUID evidence, long version) throws Exception {
+        String address = "b4-evidence-reviewer@example.invalid";
+        UUID reviewer = createActor("MEMBER", address);
+        UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                UUID.class, email("SYSTEM_ADMIN"));
+        UUID team = fixtures.queryForObject("""
+                SELECT team_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DELIVERY' AND ended_at IS NULL
+                """, UUID.class, project);
+        new TeamCommandRepository(restricted).joinMember(systemActor, team, reviewer, "Independent evidence review");
+        MockHttpSession reviewSession = loginAddress(address);
+        String review = path + "/" + evidence + "/review";
+        mvc.perform(post(review).session(reviewSession).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(version, 2))).andExpect(status().isForbidden());
+        mvc.perform(post(review).session(reviewSession).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(version, 2))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 1));
+        mvc.perform(get(path).session(delivery)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].reviewStatus").value("APPROVED"));
+        mvc.perform(post(path).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":%d,"criterionRevision":2,"externalRecipient":"External customer",
+                         "evidenceReference":"Corrected reference"}
+                        """.formatted(version + 1))).andExpect(status().isOk());
+        UUID replacement = fixtures.queryForObject("""
+                SELECT evidence_id FROM public.project_external_acceptance_evidence WHERE project_id=?
+                ORDER BY project_version DESC LIMIT 1
+                """, UUID.class, project);
+        mvc.perform(post(path + "/" + evidence + "/supersede").session(delivery).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"version":%d,"criterionRevision":2,"replacementId":"%s","reason":"Correct reference"}
+                        """.formatted(version + 2, replacement))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 3));
+        mvc.perform(get(path).session(reviewSession)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].reviewStatus").value("PENDING"))
+                .andExpect(jsonPath("$.items[1].reviewStatus").value("SUPERSEDED"));
     }
 }

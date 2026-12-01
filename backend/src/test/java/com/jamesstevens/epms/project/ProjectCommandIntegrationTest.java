@@ -1056,6 +1056,7 @@ class ProjectCommandIntegrationTest {
                 "VERIFICATION", project, version + 2, criterion, 2L, true, "New eligible verification"));
         assertTrue(readiness(manager, project).contains("\"ready\": true"));
         verifyExternalEvidence(c, manager, project, criterion, lead, version + 3);
+        verifyEvidenceReview(c, manager, project, criterion, lead, verifier);
     }
 
     private static void verifyExternalEvidence(Connection c, UUID manager, UUID project, UUID criterion,
@@ -1078,6 +1079,52 @@ class ProjectCommandIntegrationTest {
                 "SELECT count(*) FROM public.project_external_acceptance_evidence", Long.class));
         assertThrows(SQLException.class, () -> execute(c,
                 "DELETE FROM public.project_external_acceptance_evidence WHERE FALSE"));
+    }
+
+    private static void verifyEvidenceReview(Connection c, UUID manager, UUID project, UUID criterion,
+            UUID recorder, UUID reviewer) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String read = "SELECT public.epms_project_external_evidence_read(?,?,?,?,?)";
+        String action = "SELECT public.epms_project_external_evidence_action(?,?,?,?,?,?,?,?,?,?)";
+        String record = "SELECT public.epms_project_record_external_evidence(?,?,?,?,?,?,?)";
+        UUID evidence = id(c, "SELECT evidence_id FROM public.project_external_acceptance_evidence WHERE project_id=?",
+                project);
+        long version = currentVersion(c, project);
+        assertNull(jdbc.queryForObject(read, String.class, manager, project, criterion, null, 50));
+        assertTrue(jdbc.queryForObject(read, String.class, reviewer, project, criterion, null, 50)
+                .contains("External customer"));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.project_external_evidence_access WHERE project_id=?",
+                project));
+        assertNull(jdbc.queryForObject(action, String.class, recorder, "EXTERNAL_EVIDENCE_REVIEW", project,
+                criterion, evidence, version, 2L, true, null, "Self review"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(action, String.class, reviewer,
+                "EXTERNAL_EVIDENCE_REVIEW", project, criterion, evidence, version, 2L, false, null, " "));
+        assertNotNull(jdbc.queryForObject(action, String.class, reviewer, "EXTERNAL_EVIDENCE_REVIEW", project,
+                criterion, evidence, version, 2L, false, null, "Insufficient evidence"));
+        assertTrue(jdbc.queryForObject(read, String.class, reviewer, project, criterion, null, 50)
+                .contains("REJECTED"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(action, String.class, reviewer,
+                "EXTERNAL_EVIDENCE_REVIEW", project, criterion, evidence, version + 1, 2L, true, null, "Repeat"));
+        assertNotNull(jdbc.queryForObject(record, String.class, recorder, project, version + 1, criterion, 2L,
+                "External customer", "Replacement document"));
+        UUID replacement = id(c, """
+                SELECT evidence_id FROM public.project_external_acceptance_evidence WHERE project_id=?
+                ORDER BY project_version DESC LIMIT 1
+                """, project);
+        assertNotNull(jdbc.queryForObject(action, String.class, recorder, "EXTERNAL_EVIDENCE_SUPERSEDE", project,
+                criterion, evidence, version + 2, 2L, null, replacement, "Replace incomplete evidence"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(action, String.class, reviewer,
+                "EXTERNAL_EVIDENCE_REVIEW", project, criterion, evidence, version + 3, 2L, true, null, "Superseded"));
+        assertNotNull(jdbc.queryForObject(action, String.class, reviewer, "EXTERNAL_EVIDENCE_REVIEW", project,
+                criterion, replacement, version + 3, 2L, true, null, "Evidence checked"));
+        String page = jdbc.queryForObject(read, String.class, reviewer, project, criterion, null, 50);
+        assertTrue(page.contains("APPROVED") && page.contains("SUPERSEDED"));
+        assertEquals("AGREED/VERIFIED", criterionStatus(manager, project));
+        assertEquals(version + 4, currentVersion(c, project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT count(*) FROM public.project_external_evidence_review", Long.class));
+        assertThrows(SQLException.class, () -> execute(c,
+                "DELETE FROM public.project_external_evidence_review WHERE FALSE"));
     }
 
     private static void verifyFinalization(Connection c, UUID organizationId, UUID admin, UUID teamAdmin,
@@ -1114,6 +1161,28 @@ class ProjectCommandIntegrationTest {
                 version + 1, objective, null, null, "Operational removal", null, null));
         assertTrue(flag(c, "SELECT lifecycle_status_code='PLANNED' FROM public.projects WHERE project_id=?", project));
         assertTrue(flag(c, "SELECT removed_at IS NOT NULL FROM public.project_schedule_items WHERE item_id=?", objective));
+        verifyOperationalEvidence(c, manager, formerCreator, project, version + 2);
+
+    }
+
+    private static void verifyOperationalEvidence(Connection c, UUID manager, UUID outsider, UUID project,
+            long version) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String read = "SELECT public.epms_project_finalized_read(?,?)";
+        assertNull(jdbc.queryForObject(read, String.class, outsider, project));
+        assertTrue(jdbc.queryForObject(read, String.class, manager, project).contains("PLANNED"));
+        UUID criterion = id(c, "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?",
+                project);
+        UUID recorder = id(c, """
+                SELECT recorder_user_id FROM public.project_external_acceptance_evidence WHERE project_id=?
+                ORDER BY project_version DESC LIMIT 1
+                """, project);
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_project_record_external_evidence(?,?,?,?,?,?,?)",
+                String.class, recorder, project, version, criterion, 2L, "External customer", "Operational reference"));
+        assertEquals(version + 1, currentVersion(c, project));
+        assertTrue(flag(c, "SELECT lifecycle_status_code='PLANNED' FROM public.projects WHERE project_id=?", project));
+        assertEquals(version + 2, jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager, "SAVE", project,
+                version + 1, null, "OBJECTIVE", "Operational objective", null, null, false));
     }
 
     private static void verifyFinalizationRechecksTeamAuthority(Connection c, UUID teamAdmin,
