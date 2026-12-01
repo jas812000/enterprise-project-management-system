@@ -1264,6 +1264,12 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(resource).session(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("HTTP draft example"));
         mvc.perform(get(resource).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(resource + "/readiness")).andExpect(status().isUnauthorized());
+        mvc.perform(get(resource + "/readiness").session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(resource + "/readiness").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ready").value(false)).andExpect(jsonPath("$.version").value(0));
+        mvc.perform(post(resource + "/finalize").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0}")).andExpect(status().isForbidden());
         String update = "{\"version\":0,\"name\":\"HTTP draft revised\",\"startDate\":\"2027-01-01\"}";
         mvc.perform(put(resource + "/setup").session(manager).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(update))
@@ -1412,6 +1418,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"));
         verifyHttpCriterionDecisions(manager, recipient, delivery, criteria, criterion);
         verifyScheduleRemovalHttp(manager, formerCreator, resource, project);
+        verifyFinalizationHttp(system, manager, formerCreator, delivery, administrator, project, criterion);
     }
 
     private void verifyHttpCriterionDecisions(MockHttpSession manager, MockHttpSession recipient,
@@ -1514,5 +1521,108 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         assertEquals(2, fixtures.queryForObject("""
                 SELECT count(*) FROM public.project_schedule_items WHERE project_id=? AND removed_at IS NOT NULL
                 """, Integer.class, project));
+    }
+
+    private long publicationVersion(UUID project) {
+        return fixtures.queryForObject("SELECT version FROM public.projects WHERE project_id=?", Long.class, project);
+    }
+
+    private void allocateFinalizationTeamHttp(MockHttpSession manager, MockHttpSession pad, UUID administrator,
+            UUID project, String function, String teamName) throws Exception {
+        UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                UUID.class, email("SYSTEM_ADMIN"));
+        UUID lead = createActor("MEMBER", "publication-" + function.toLowerCase(java.util.Locale.ROOT) + "@example.invalid");
+        TeamCommandRepository teams = new TeamCommandRepository(restricted);
+        UUID team = teams.create(systemActor, teamName, null, false, "Create publication Team");
+        UUID membership = teams.joinMember(systemActor, team, lead, "Join publication Team");
+        teams.assignPermanent(systemActor, team, membership, "Appoint lead");
+        teams.transition(systemActor, team, "ACTIVE", "Activate publication Team");
+        boolean development = "DEVELOPMENT".equals(function);
+        UUID section = fixtures.queryForObject("""
+                SELECT section_id FROM public.project_organizational_sections WHERE operational_function_code=?
+                """, UUID.class, development ? "PROJECT_MANAGEMENT" : "PROJECT_ASSURANCE_DELIVERY");
+        governanceCommands.classifyTeam(administrator, team, section, function, -1, "Classify publication Team");
+        long version = publicationVersion(project);
+        mvc.perform(post("/api/projects/" + project + "/team-allocations").session(development ? manager : pad).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(relationshipBody(version, team)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 1));
+    }
+
+    private void prepareFinalizationHttp(MockHttpSession manager, MockHttpSession delivery, UUID administrator,
+            UUID project, UUID criterion) throws Exception {
+        String resource = "/api/projects/" + project;
+        mvc.perform(put(resource + "/setup").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":11,"name":"HTTP appointment example","description":"Ready for publication",
+                         "startDate":"2027-03-01","endDate":"2027-04-30"}
+                        """)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(12));
+        mvc.perform(put(resource + "/schedule").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":12,"kind":"OBJECTIVE","title":"Publication objective","completed":false}
+                        """)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(13));
+        MockHttpSession pad = loginAddress("pad-governance@example.invalid");
+        allocateFinalizationTeamHttp(manager, pad, administrator, project, "DEVELOPMENT", "Publication Engineers");
+        allocateFinalizationTeamHttp(manager, pad, administrator, project, "REVIEW", "Independent Publication Reviewers");
+        allocateFinalizationTeamHttp(manager, pad, administrator, project, "RETURN_ASSESSMENT", "Publication Deficiency Specialists");
+        long version = publicationVersion(project);
+        MockHttpSession recipient = loginAddress("b4-criteria-recipient@example.invalid");
+        String criteria = resource + "/criteria/" + criterion;
+        mvc.perform(post(criteria + "/agreement").session(recipient).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(decisionBody(version, 2)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 1));
+        mvc.perform(post(criteria + "/verification").session(delivery).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(decisionBody(version + 1, 2)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 2));
+    }
+
+    private void verifyFinalizationHttp(MockHttpSession system, MockHttpSession manager, MockHttpSession formerCreator,
+            MockHttpSession delivery, UUID administrator, UUID project, UUID criterion) throws Exception {
+        String resource = "/api/projects/" + project;
+        String readiness = resource + "/readiness";
+        String finalizePath = resource + "/finalize";
+        mvc.perform(get(readiness).session(formerCreator)).andExpect(status().isForbidden());
+        mvc.perform(get(readiness).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ready").value(false)).andExpect(jsonPath("$.version").value(11));
+        mvc.perform(post(finalizePath).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":11}")).andExpect(status().isConflict());
+        assertEquals(11L, publicationVersion(project));
+        prepareFinalizationHttp(manager, delivery, administrator, project, criterion);
+        long version = publicationVersion(project);
+        String body = "{\"version\":" + version + "}";
+        mvc.perform(get(readiness).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ready").value(true)).andExpect(jsonPath("$.blockers.length()").value(0))
+                .andExpect(jsonPath("$.version").value(version));
+        assertEquals(version, publicationVersion(project));
+        mvc.perform(post(finalizePath).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(finalizePath).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(finalizePath).session(formerCreator).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(finalizePath).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(finalizePath).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":" + (version - 1) + "}")).andExpect(status().isConflict());
+        mvc.perform(post(finalizePath).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":" + version + ",\"actorUserId\":\"" + administrator + "\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(finalizePath).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.setupStatus").value("FINALIZED"))
+                .andExpect(jsonPath("$.lifecycleStatus").value("PLANNED"))
+                .andExpect(jsonPath("$.readiness.ready").value(true)).andExpect(jsonPath("$.version").value(version + 1));
+        mvc.perform(post(finalizePath).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":" + (version + 1) + "}")).andExpect(status().isConflict());
+        assertEquals(1, fixtures.queryForObject("SELECT count(*) FROM public.project_finalization_history WHERE project_id=?",
+                Integer.class, project));
+        mvc.perform(get(resource + "/schedule").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 1));
+        UUID objective = fixtures.queryForObject("""
+                SELECT item_id FROM public.project_schedule_items WHERE project_id=? AND kind='OBJECTIVE'
+                AND removed_at IS NULL
+                """, UUID.class, project);
+        mvc.perform(post(resource + "/schedule/" + objective + "/remove").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":" + (version + 1) + ",\"reason\":\"Operational removal\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 2));
     }
 }

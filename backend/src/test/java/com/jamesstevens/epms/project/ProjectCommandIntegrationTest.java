@@ -35,6 +35,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class ProjectCommandIntegrationTest {
+    private static final String PUBLICATION = "SELECT public.epms_project_publish(?, ?, ?, ?)";
     private static final String ACCEPTANCE = "SELECT (public.epms_project_acceptance_decision(?, ?, ?, ?, ?, ?, ?, ?)"
             + "::jsonb->>'version')::bigint";
     private static final String CRITERIA_VERSION =
@@ -57,6 +58,8 @@ class ProjectCommandIntegrationTest {
                 .locations("classpath:db/migration").target("61").load().migrate();
         Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration").target("67").load().migrate();
+        Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration").target("70").load().migrate();
         flyway.migrate();
         flyway.validate();
         runtimePassword = UUID.randomUUID().toString();
@@ -422,6 +425,7 @@ class ProjectCommandIntegrationTest {
         UUID project = jdbc.queryForObject(command, UUID.class, creator, "CREATE", null, null,
                 "Draft example", null, null, null, null);
         assertNotNull(project);
+        verifyUnassignedReadiness(c, creator, outsider, project);
         assertEquals(project, jdbc.queryForObject(command, UUID.class, creator, "READ", project,
                 null, null, null, null, null, null));
         assertNull(jdbc.queryForObject(command, UUID.class, outsider, "READ", project,
@@ -632,6 +636,7 @@ class ProjectCommandIntegrationTest {
                 "DELETE FROM public.project_team_participations WHERE FALSE"));
         verifyAcceptanceDecisions(c, organizationId, admin, teamAdmin, manager, assurance, leader, project);
         verifyScheduleRemoval(c, manager, creator, project);
+        verifyFinalization(c, organizationId, admin, teamAdmin, manager, assurance, creator, project);
     }
 
     private static void verifyDevelopmentAllocation(Connection c, UUID organizationId, UUID admin,
@@ -928,6 +933,215 @@ class ProjectCommandIntegrationTest {
                   AND NOT EXISTS (SELECT 1 FROM public.project_lifecycle_statuses s
                     WHERE s.code NOT IN ('PLANNED','IN_PROGRESS')
                     AND public.epms_project_schedule_mutable('FINALIZED',s.code))
+                """));
+    }
+
+    private static String readiness(UUID manager, UUID project) {
+        String result = runtimeJdbc().queryForObject(PUBLICATION, String.class,
+                manager, "READINESS_READ", project, null);
+        assertNotNull(result);
+        return result;
+    }
+
+    private static void verifyUnassignedReadiness(Connection c, UUID creator, UUID outsider, UUID project)
+            throws SQLException {
+        String report = readiness(creator, project);
+        for (String code : List.of("DESCRIPTION_REQUIRED", "PROJECT_DATES_REQUIRED", "OBJECTIVE_REQUIRED",
+                "ELIGIBLE_PROJECT_MANAGER_REQUIRED", "ELIGIBLE_PAD_MANAGER_REQUIRED", "DEVELOPMENT_TEAM_REQUIRED",
+                "REVIEW_TEAM_REQUIRED", "RETURN_ASSESSMENT_TEAM_REQUIRED", "DELIVERY_TEAM_REQUIRED",
+                "INDEPENDENT_REVIEWER_REQUIRED", "ELIGIBLE_RECIPIENT_REQUIRED", "ACCEPTANCE_CRITERION_REQUIRED")) {
+            assertTrue(report.contains(code), code);
+        }
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertNull(jdbc.queryForObject(PUBLICATION, String.class, outsider, "READINESS_READ", project, null));
+        assertNull(jdbc.queryForObject(PUBLICATION, String.class, creator, "FINALIZE", project, 0L));
+        assertEquals(0L, currentVersion(c, project));
+        assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_finalization_history WHERE project_id=?", project));
+    }
+
+    private static long currentVersion(Connection c, UUID project) throws SQLException {
+        return ((Number) scalar(c, "SELECT version FROM public.projects WHERE project_id=?", project)).longValue();
+    }
+
+    private static void verifyIncompletePublication(Connection c, UUID manager, UUID formerCreator, UUID project)
+            throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        long version = currentVersion(c, project);
+        assertEquals(21L, version);
+        String report = readiness(manager, project);
+        for (String code : List.of("DESCRIPTION_REQUIRED", "OBJECTIVE_REQUIRED", "RETURN_ASSESSMENT_TEAM_REQUIRED",
+                "ACCEPTANCE_AGREEMENT_REQUIRED", "DELIVERY_VERIFICATION_REQUIRED", "NO_MILESTONES",
+                "PM_ALTERNATES_BELOW_PREFERRED", "PAD_ALTERNATES_BELOW_PREFERRED", "TEAM_ALTERNATES_BELOW_PREFERRED")) {
+            assertTrue(report.contains(code), code);
+        }
+        assertTrue(report.contains("\"ready\": false"));
+        assertNull(jdbc.queryForObject(PUBLICATION, String.class, formerCreator, "READINESS_READ", project, null));
+        assertNull(jdbc.queryForObject(PUBLICATION, String.class, formerCreator, "FINALIZE", project, version));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(PUBLICATION, String.class,
+                manager, "FINALIZE", project, version - 1));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(PUBLICATION, String.class,
+                manager, "FINALIZE", project, version));
+        assertTrue(flag(c, "SELECT setup_status_code='PENDING_SETUP' AND version=? FROM public.projects WHERE project_id=?",
+                version, project));
+        assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_finalization_history WHERE project_id=?", project));
+        assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_status_history WHERE project_id=?", project));
+        assertThrows(SQLException.class, () -> execute(c, """
+                UPDATE public.projects SET setup_status_code='FINALIZED',lifecycle_status_code='PLANNED'
+                WHERE project_id=?
+                """, project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT public.epms_project_readiness_snapshot(?)", String.class, project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT count(*) FROM public.project_finalization_history", Long.class));
+    }
+
+    private static UUID allocateReturnedForFinalization(Connection c, UUID organizationId, UUID admin,
+            UUID teamAdmin, UUID assurance, UUID project, long version) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        UUID team = teams.create(teamAdmin, "Deficiency Resolution Specialists", null, false, "Create Returned Team");
+        UUID leader = user(c, organizationId, "finalizationReturnedLead");
+        UUID membership = teams.joinMember(teamAdmin, team, leader, "Join Returned Team");
+        teams.assignPermanent(teamAdmin, team, membership, "Appoint Returned Team lead");
+        teams.transition(teamAdmin, team, "ACTIVE", "Activate Returned Team");
+        UUID section = id(c, """
+                SELECT section_id FROM public.project_organizational_sections
+                WHERE organization_id=? AND operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                """, organizationId);
+        new ProjectCommandRepository(jdbc).classifyTeam(admin, team, section, "RETURN_ASSESSMENT", -1, "Classify Returned");
+        assertEquals(version + 1, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?, ?, ?, ?, ?, ?)",
+                Long.class, assurance, "ALLOCATE_TEAM", project, version, team, "Allocate Returned"));
+        return team;
+    }
+
+    private static void completeFinalizationAcceptance(Connection c, UUID organizationId, UUID teamAdmin,
+            UUID manager, UUID project) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        UUID recipient = id(c, """
+                SELECT recipient_user_id FROM public.project_acceptance_recipient_history WHERE project_id=?
+                ORDER BY project_version DESC LIMIT 1
+                """, project);
+        UUID criterion = id(c, "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?", project);
+        UUID deliveryTeam = id(c, """
+                SELECT team_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DELIVERY' AND ended_at IS NULL
+                """, project);
+        UUID verifier = acceptanceMember(c, organizationId, "finalizationVerifier");
+        UUID member = teams.joinMember(teamAdmin, deliveryTeam, verifier, "Join verifier");
+        long version = currentVersion(c, project);
+        assertEquals(version + 1, jdbc.queryForObject(ACCEPTANCE, Long.class, recipient,
+                "AGREEMENT", project, version, criterion, 2L, true, "Reconfirm acceptance"));
+        assertEquals(version + 2, jdbc.queryForObject(ACCEPTANCE, Long.class, verifier,
+                "VERIFICATION", project, version + 1, criterion, 2L, true, "Verify definition"));
+        assertTrue(readiness(manager, project).contains("\"ready\": true"));
+        // Membership loss does not change the Project version: publication must recheck current eligibility.
+        teams.leaveMember(teamAdmin, deliveryTeam, member, "ADMINISTRATIVE", "OTHER", "Verifier removed");
+        assertTrue(readiness(manager, project).contains("DELIVERY_VERIFIER_NO_LONGER_ELIGIBLE"));
+        assertEquals(version + 2, currentVersion(c, project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(PUBLICATION, String.class,
+                manager, "FINALIZE", project, version + 2));
+        UUID lead = id(c, """
+                SELECT user_id FROM public.team_leadership_assignments WHERE team_id=? AND ended_at IS NULL
+                """, deliveryTeam);
+        assertEquals(version + 3, jdbc.queryForObject(ACCEPTANCE, Long.class, lead,
+                "VERIFICATION", project, version + 2, criterion, 2L, true, "New eligible verification"));
+        assertTrue(readiness(manager, project).contains("\"ready\": true"));
+    }
+
+    private static void verifyFinalization(Connection c, UUID organizationId, UUID admin, UUID teamAdmin,
+            UUID manager, UUID assurance, UUID formerCreator, UUID project) throws Exception {
+        verifyIncompletePublication(c, manager, formerCreator, project);
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertEquals(22L, jdbc.queryForObject("SELECT version FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                Long.class, manager, "SAVE", project, 21L, "Relationship example", "Ready for publication",
+                java.time.LocalDate.of(2027, 3, 1), java.time.LocalDate.of(2027, 3, 31), null));
+        assertEquals(23L, jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager, "SAVE", project,
+                22L, null, "OBJECTIVE", "Publication objective", null, null, false));
+        UUID returned = allocateReturnedForFinalization(c, organizationId, admin, teamAdmin, assurance, project, 23L);
+        completeFinalizationAcceptance(c, organizationId, teamAdmin, manager, project);
+        verifyFinalizationRechecksTeamAuthority(c, teamAdmin, manager, project, returned);
+        long version = currentVersion(c, project);
+        assertTrue(readiness(manager, project).contains("\"ready\": true"));
+        Callable<String> publication = () -> {
+            String response = jdbc.queryForObject(PUBLICATION, String.class, manager, "FINALIZE", project, version);
+            assertNotNull(response);
+            assertTrue(response.contains("\"lifecycleStatus\": \"PLANNED\""));
+            return response;
+        };
+        assertEquals(List.of("40001", "OK"), race(publication, publication));
+        verifyFinalizationHistory(c, manager, project, version);
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(PUBLICATION, String.class,
+                manager, "FINALIZE", project, version + 1));
+        assertTrue(readiness(manager, project).contains("NOT_PENDING_SETUP"));
+        // Exercise the V69 operational scheduling route on a genuinely finalized Project.
+        UUID objective = id(c, """
+                SELECT item_id FROM public.project_schedule_items WHERE project_id=? AND kind='OBJECTIVE'
+                AND removed_at IS NULL
+                """, project);
+        assertEquals(version + 2, jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager, "REMOVE", project,
+                version + 1, objective, null, null, "Operational removal", null, null));
+        assertTrue(flag(c, "SELECT lifecycle_status_code='PLANNED' FROM public.projects WHERE project_id=?", project));
+        assertTrue(flag(c, "SELECT removed_at IS NOT NULL FROM public.project_schedule_items WHERE item_id=?", objective));
+    }
+
+    private static void verifyFinalizationRechecksTeamAuthority(Connection c, UUID teamAdmin,
+            UUID manager, UUID project, UUID returned) throws SQLException {
+        TeamCommandRepository teams = new TeamCommandRepository(runtimeJdbc());
+        long version = currentVersion(c, project);
+        teams.transition(teamAdmin, returned, "INACTIVE", "Readiness test");
+        String report = readiness(manager, project);
+        assertTrue(report.contains("INELIGIBLE_TEAM_ALLOCATION"));
+        assertTrue(report.contains("RETURN_ASSESSMENT_TEAM_REQUIRED"));
+        assertEquals(version, currentVersion(c, project));
+        assertThrows(DataAccessException.class, () -> runtimeJdbc().queryForObject(PUBLICATION, String.class,
+                manager, "FINALIZE", project, version));
+        teams.transition(teamAdmin, returned, "ACTIVE", "Restore eligible Team");
+        UUID development = id(c, """
+                SELECT team_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DEVELOPMENT' AND ended_at IS NULL
+                """, project);
+        UUID reviewer = id(c, """
+                SELECT l.user_id FROM public.project_team_participations p
+                JOIN public.team_leadership_assignments l ON l.team_id=p.team_id AND l.ended_at IS NULL
+                WHERE p.project_id=? AND p.team_function_code='REVIEW' AND p.ended_at IS NULL
+                """, project);
+        UUID conflict = teams.joinMember(teamAdmin, development, reviewer, "Conflict fixture");
+        assertTrue(readiness(manager, project).contains("INDEPENDENT_TEAM_MEMBERSHIP_CONFLICT"));
+        assertTrue(readiness(manager, project).contains("INDEPENDENT_REVIEWER_REQUIRED"));
+        assertThrows(DataAccessException.class, () -> runtimeJdbc().queryForObject(PUBLICATION, String.class,
+                manager, "FINALIZE", project, version));
+        teams.leaveMember(teamAdmin, development, conflict, "ADMINISTRATIVE", "OTHER", "Resolve conflict fixture");
+        assertEquals(version, currentVersion(c, project));
+    }
+
+    private static void verifyFinalizationHistory(Connection c, UUID manager, UUID project, long version)
+            throws SQLException {
+        assertTrue(flag(c, """
+                SELECT setup_status_code='FINALIZED' AND lifecycle_status_code='PLANNED'
+                AND version=? AND updated_by_user_id=? FROM public.projects WHERE project_id=?
+                """, version + 1, manager, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 AND bool_and(f.previous_version=? AND f.project_version=?
+                    AND f.actor_user_id=? AND f.readiness->>'ready'='true'
+                    AND f.readiness->>'setupStatus'='PENDING_SETUP'
+                    AND h.previous_status_code IS NULL AND h.new_status_code='PLANNED'
+                    AND h.changed_by_user_id=f.actor_user_id AND h.changed_at=f.occurred_at)
+                FROM public.project_finalization_history f JOIN public.project_status_history h USING(project_id)
+                WHERE f.project_id=?
+                """, version, version + 1, manager, project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_finalization_history SET readiness=readiness WHERE project_id=?", project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "DELETE FROM public.project_status_history WHERE project_id=?", project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.projects SET lifecycle_status_code='IN_PROGRESS' WHERE project_id=?", project));
+        assertTrue(flag(c, """
+                SELECT has_function_privilege('epms_rbac_runtime','public.epms_project_publish(uuid,text,uuid,bigint)','EXECUTE')
+                 AND NOT has_function_privilege('epms_app','public.epms_project_publish(uuid,text,uuid,bigint)','EXECUTE')
+                 AND NOT has_function_privilege('epms_bootstrap_runtime','public.epms_project_publish(uuid,text,uuid,bigint)','EXECUTE')
+                 AND NOT has_table_privilege('epms_rbac_runtime','public.project_finalization_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                 AND NOT has_column_privilege('epms_rbac_runtime','public.projects','setup_status_code','UPDATE')
                 """));
     }
 }

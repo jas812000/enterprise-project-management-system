@@ -275,3 +275,39 @@ future finalization must recheck readiness under the same lock. Trigger evidence
 source relation and time; existing protected operation histories retain actor attribution.
 No direct runtime ledger access is granted. Delivery verifier eligibility-loss invalidation
 (independent of recipient eligibility) and external recipient evidence remain separate requirements.
+
+### B4 V71 — protected Project readiness and finalization (candidate)
+
+`GET /api/projects/{id}/readiness` returns the current version, setup/lifecycle status,
+`ready`, machine-readable `blockers`, and nonblocking `warnings`. An eligible unassigned
+creator may inspect readiness; assigned Projects require the effective PM. Publication via
+`POST /api/projects/{id}/finalize` accepts the expected Project version only. Identity is
+resolved by the existing authenticated service. Only the effective appointed PM with
+PROJECT_UPDATE may publish. All requirements are recomputed under the shared security lock
+and Project row lock, including the V70 acceptance projection and current latest Delivery
+verifier authority. Failed requests preserve the saved draft. A stale version conflicts;
+unauthorized requests return the existing sanitized denial and scoped metadata audit.
+
+Mandatory description, valid Project dates, at least one retained objective, current eligible
+PM and PAD Manager, all four eligible current Team classification allocations, independence
+checks and accepted/verified criteria block publication when absent. At least one eligible
+independent non-manager reviewer is the initial technical minimum; a higher staffing policy
+is not introduced. Missing or undated milestones and fewer than two management/Team alternate
+slots are warnings; detailed Tasks are not a prerequisite. Milestones with dates must fall
+within Project dates. V67's Development/Delivery overlap exemption is preserved. Management
+alternate warnings count current designations; the later B5 succession workflow must implement
+full alternate eligibility, appointment and reassignment. Other optional resource-planning
+warnings require their own data model. No new global RBAC permission mappings are added.
+
+Publication atomically inserts an immutable attributed finalization event with the readiness
+snapshot and prior/resulting Project version, changes PENDING_SETUP to FINALIZED and lifecycle
+NULL to PLANNED, increments the shared version once, and records the initial status history.
+The old invoker foundation guard accepts only this exact protected owner transition with matching
+history; the status insert guard permits only its attributed initial PLANNED event. The original
+identity, archival, delete, truncate and history mutation protections remain. All subsequent
+lifecycle transitions remain closed. V69 schedule reads and allowed PLANNED mutations are
+exercised against a real finalized Project. General finalized Project reads, subsequent lifecycle
+transitions, stage-specific eligibility remediation and Task dependencies are separate work.
+The V70 recipient invalidation policy is unchanged. Independent permanent Delivery verifier
+eligibility loss/regrant invalidation is still outstanding; V71 checks current verifier eligibility
+but cannot reconstruct temporary historical losses. External recipient evidence remains outstanding.

@@ -50,4 +50,9 @@ public class ProjectDraftRepository {
         return jdbc.queryForObject("SELECT public.epms_project_acceptance_decision(?, ?, ?, ?, ?, ?, ?, ?)",
                 String.class, actor, operation, project, version, target, revision, approved, reason);
     }
+
+    public String publish(UUID actor, String operation, UUID project, Long version) {
+        return jdbc.queryForObject("SELECT public.epms_project_publish(?, ?, ?, ?)",
+                String.class, actor, operation, project, version);
+    }
 }

@@ -73,4 +73,13 @@ public class ProjectDraftService {
         }
         return result;
     }
+
+    public String publish(String operation, UUID project, Long version) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        String result = ProjectServiceSupport.execute(() -> drafts.publish(actor, operation, project, version));
+        if (result == null) {
+            throw new AccessDeniedException("Project publication operation denied");
+        }
+        return result;
+    }
 }

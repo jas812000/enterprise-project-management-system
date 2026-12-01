@@ -158,4 +158,16 @@ public class ProjectDraftController {
         return drafts.schedule("REMOVE", projectId, request.version(), itemId, null, null,
                 request.reason(), null, null);
     }
+
+    public record FinalizeRequest(@NotNull @Min(0) Long version) implements ProjectStrictRequest { }
+
+    @GetMapping(value = "/{id}/readiness", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String readiness(@PathVariable("id") UUID projectId) {
+        return drafts.publish("READINESS_READ", projectId, null);
+    }
+
+    @PostMapping(value = "/{id}/finalize", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String finalizeSetup(@PathVariable("id") UUID projectId, @Valid @RequestBody FinalizeRequest request) {
+        return drafts.publish("FINALIZE", projectId, request.version());
+    }
 }
