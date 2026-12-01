@@ -14,7 +14,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Fixed public errors; global MVC validation handling remains in place. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = ProjectGovernanceController.class)
+@RestControllerAdvice(assignableTypes = {
+        ProjectGovernanceController.class,
+        ProjectDraftController.class
+})
 public class ProjectApiExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})
     public ProblemDetail invalid() {

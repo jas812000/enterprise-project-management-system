@@ -3,9 +3,11 @@ package com.jamesstevens.epms.project;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jamesstevens.epms.project.dto.GovernanceDenialView;
 import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
 import com.jamesstevens.epms.team.repository.TeamCommandRepository;
 import java.sql.Connection;
@@ -33,6 +35,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class ProjectCommandIntegrationTest {
+    private static final String ACCEPTANCE = "SELECT (public.epms_project_acceptance_decision(?, ?, ?, ?, ?, ?, ?, ?)"
+            + "::jsonb->>'version')::bigint";
+    private static final String CRITERIA_VERSION =
+            "SELECT version FROM public.epms_project_criteria(?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String SCHEDULE_VERSION =
+            "SELECT version FROM public.epms_project_schedule(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
     @Container
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18")
             .withInitScript("rbac-test-db-init.sql");
@@ -46,6 +55,8 @@ class ProjectCommandIntegrationTest {
                 .locations("classpath:db/migration").load();
         Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration").target("61").load().migrate();
+        Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration").target("67").load().migrate();
         flyway.migrate();
         flyway.validate();
         runtimePassword = UUID.randomUUID().toString();
@@ -118,6 +129,11 @@ class ProjectCommandIntegrationTest {
                     WHERE classification_id=? AND ended_at IS NOT NULL)
                     """, classification));
             verifyConcurrentGovernance(c, commands, admin, section, team, teamAdmin);
+            protectedDraftCommandsPreserveScopeVersionsAndHistory(c, org);
+            verifyConcurrentDrafts(c, org);
+            verifyProtectedSchedule(c, org);
+            verifyProtectedCriteria(c, org);
+            verifyInitialRelationships(c, org, admin, teamAdmin);
         }
     }
 
@@ -218,16 +234,22 @@ class ProjectCommandIntegrationTest {
                 "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue());
     }
 
-    private static List<String> race(Callable<?> first, Callable<?> second) throws Exception {
+    private static List<String> race(
+            Callable<?> first, Callable<?> second) throws Exception {
         CyclicBarrier barrier = new CyclicBarrier(2);
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<String> one = executor.submit(() -> outcome(barrier, first));
             Future<String> two = executor.submit(() -> outcome(barrier, second));
-            return java.util.stream.Stream.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS))
-                    .sorted().toList();
-        } finally {
-            executor.shutdownNow();
+
+            try {
+                return java.util.stream.Stream.of(
+                                one.get(30, TimeUnit.SECONDS),
+                                two.get(30, TimeUnit.SECONDS))
+                        .sorted().toList();
+            } finally {
+                executor.shutdownNow();
+            }
         }
     }
 
@@ -249,7 +271,7 @@ class ProjectCommandIntegrationTest {
             UUID outsider, UUID securityAdmin, UUID orgAdmin) throws SQLException {
         assertEquals(7, commands.denials(securityAdmin, 50, 0).size());
         assertEquals(6, commands.denials(securityAdmin, 6, 0).stream()
-                .map(event -> event.operation()).distinct().count());
+                .map(GovernanceDenialView::operation).distinct().count());
         assertThrows(DataAccessException.class, () -> commands.denials(orgAdmin, 50, 0));
         assertThrows(DataAccessException.class, () -> commands.denials(outsider, 50, 0));
         assertEquals(9, commands.denials(securityAdmin, 50, 0).size());
@@ -338,5 +360,544 @@ class ProjectCommandIntegrationTest {
         try (PreparedStatement p = bind(c, sql, args)) {
             p.execute();
         }
+    }
+
+    private static void verifyConcurrentDrafts(Connection c, UUID organizationId) throws Exception {
+        UUID creator = user(c, organizationId, "concurrentDraftCreator");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                """, creator);
+        JdbcTemplate jdbc = runtimeJdbc();
+        String command = "SELECT project_id FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        List<String> creation = race(
+                () -> jdbc.queryForObject(command, UUID.class, creator, "CREATE", null, null,
+                        "Concurrent Draft", null, null, null, null),
+                () -> jdbc.queryForObject(command, UUID.class, creator, "CREATE", null, null,
+                        " concurrent   draft ", null, null, null, null));
+        assertEquals(List.of("23505", "OK"), creation);
+        UUID project = id(c, """
+                SELECT project_id FROM public.projects WHERE organization_id=?
+                AND lower(btrim(regexp_replace(name,'[[:space:]]+',' ','g')))='concurrent draft'
+                """, organizationId);
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_draft_history
+                WHERE project_id=? AND version=0 AND operation='CREATE' AND actor_user_id=?
+                """, project, creator));
+        List<String> saves = race(
+                () -> jdbc.queryForObject(command, UUID.class, creator, "SAVE", project, 0L,
+                        "Concurrent Draft Alpha", "Alpha", null, null, null),
+                () -> jdbc.queryForObject(command, UUID.class, creator, "SAVE", project, 0L,
+                        "Concurrent Draft Beta", "Beta", null, null, null));
+        assertEquals(List.of("40001", "OK"), saves);
+        assertTrue(flag(c, """
+                SELECT version=1 AND ((name='Concurrent Draft Alpha' AND description='Alpha')
+                    OR (name='Concurrent Draft Beta' AND description='Beta'))
+                AND NOT is_archived AND lifecycle_status_code IS NULL
+                FROM public.projects WHERE project_id=?
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_draft_history WHERE project_id=?
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_draft_history h JOIN public.projects p
+                    ON p.project_id=h.project_id
+                WHERE h.project_id=? AND h.version=1 AND h.operation='SAVE'
+                    AND h.actor_user_id=? AND h.snapshot=to_jsonb(p)
+                """, project, creator));
+    }
+
+    private static void protectedDraftCommandsPreserveScopeVersionsAndHistory(Connection c, UUID org)
+            throws SQLException {
+        UUID creator = user(c, org, "draftCreator");
+        UUID outsider = user(c, org, "draftOutsider");
+        for (UUID actor : java.util.List.of(creator, outsider)) {
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, actor);
+        }
+        JdbcTemplate jdbc = runtimeJdbc();
+        String command = "SELECT project_id FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        UUID project = jdbc.queryForObject(command, UUID.class, creator, "CREATE", null, null,
+                "Draft example", null, null, null, null);
+        assertNotNull(project);
+        assertEquals(project, jdbc.queryForObject(command, UUID.class, creator, "READ", project,
+                null, null, null, null, null, null));
+        assertNull(jdbc.queryForObject(command, UUID.class, outsider, "READ", project,
+                null, null, null, null, null, null));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, UUID.class, creator,
+                "CREATE", null, null, " draft   example ", null, null, null, null));
+        assertEquals(project, jdbc.queryForObject(command, UUID.class, creator, "SAVE", project, 0L,
+                "Draft revised", "Description", null, null, null));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, UUID.class, creator,
+                "SAVE", project, 0L, "Stale", null, null, null, null));
+        assertEquals(project, jdbc.queryForObject(command, UUID.class, creator, "ARCHIVE", project,
+                1L, null, null, null, null, "Abandoned setup"));
+        assertTrue(flag(c, """
+                SELECT is_archived AND version=2 AND lifecycle_status_code IS NULL
+                FROM public.projects WHERE project_id=?
+                """, project));
+        assertTrue(flag(c, "SELECT count(*)=3 FROM public.project_draft_history WHERE project_id=?", project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation='DRAFT_READ'
+                """, outsider));
+        assertThrows(DataAccessException.class,
+                () -> jdbc.update("DELETE FROM public.projects WHERE FALSE"));
+
+        assertThrows(DataAccessException.class,
+                () -> jdbc.update("DELETE FROM public.project_draft_history WHERE FALSE"));
+    }
+
+    private static void verifyProtectedSchedule(Connection c, UUID organizationId) throws Exception {
+        UUID creator = user(c, organizationId, "scheduleCreator");
+        UUID outsider = user(c, organizationId, "scheduleOutsider");
+        for (UUID actor : List.of(creator, outsider)) {
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, actor);
+        }
+        JdbcTemplate jdbc = runtimeJdbc();
+        String draft = "SELECT project_id FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String schedule = "SELECT version FROM public.epms_project_schedule(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        java.time.LocalDate start = java.time.LocalDate.of(2027, 1, 1);
+        java.time.LocalDate end = start.plusDays(30);
+        UUID project = jdbc.queryForObject(draft, UUID.class, creator, "CREATE", null, null,
+                "Scheduling example", null, start, end, null);
+        assertNotNull(project);
+        assertNull(jdbc.queryForObject(schedule, Long.class, outsider, "READ", project,
+                null, null, null, null, null, null, null));
+        assertEquals(1L, jdbc.queryForObject(schedule, Long.class, creator, "SAVE", project,
+                0L, null, "OBJECTIVE", "Objective", null, null, false));
+        assertEquals(2L, jdbc.queryForObject(schedule, Long.class, creator, "SAVE", project,
+                1L, null, "MILESTONE", "Milestone", null, end, false));
+        UUID milestone = id(c, "SELECT item_id FROM public.project_schedule_items WHERE project_id=? "
+                + "AND kind='MILESTONE'", project);
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(draft, UUID.class, creator,
+                "SAVE", project, 2L, "Scheduling example", null, start, end.minusDays(1), null));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(schedule, Long.class, creator,
+                "SAVE", project, 2L, milestone, "MILESTONE", "Outside", null, end.plusDays(1), false));
+        assertEquals(List.of("40001", "OK"), race(
+                () -> jdbc.queryForObject(schedule, Long.class, creator, "SAVE", project, 2L,
+                        milestone, "MILESTONE", "Complete A", null, end, true),
+                () -> jdbc.queryForObject(schedule, Long.class, creator, "SAVE", project, 2L,
+                        milestone, "MILESTONE", "Complete B", null, end, true)));
+        assertTrue(flag(c, "SELECT completed FROM public.project_schedule_items WHERE item_id=?", milestone));
+        assertTrue(flag(c, "SELECT count(*)=3 FROM public.project_schedule_history WHERE project_id=? "
+                + "AND actor_user_id=?", project, creator));
+        assertTrue(flag(c, "SELECT version=3 FROM public.projects WHERE project_id=?", project));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.project_governance_denial_history "
+                + "WHERE actor_user_id=? AND operation='SCHEDULE_READ'", outsider));
+        assertThrows(DataAccessException.class,
+                () -> jdbc.update("DELETE FROM public.project_schedule_items WHERE FALSE"));
+        assertThrows(DataAccessException.class,
+                () -> jdbc.update("DELETE FROM public.project_schedule_history WHERE FALSE"));
+    }
+
+    private static void verifyProtectedCriteria(Connection c, UUID organizationId) throws Exception {
+        UUID creator = user(c, organizationId, "criteriaCreator");
+        UUID outsider = user(c, organizationId, "criteriaOutsider");
+        for (UUID actor : List.of(creator, outsider)) {
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, actor);
+        }
+        JdbcTemplate jdbc = runtimeJdbc();
+        String draft = "SELECT project_id FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String criteria = "SELECT version FROM public.epms_project_criteria(?, ?, ?, ?, ?, ?, ?, ?)";
+        UUID project = jdbc.queryForObject(draft, UUID.class, creator, "CREATE", null, null,
+                "Criteria example", null, null, null, null);
+        assertNotNull(project);
+        assertNull(jdbc.queryForObject(criteria, Long.class, outsider, "READ", project,
+                null, null, null, null, null));
+        assertNull(jdbc.queryForObject(criteria, Long.class, outsider, "SAVE", project,
+                0L, null, "Unauthorized", "Measure", "Evidence"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(criteria, Long.class, creator,
+                "SAVE", project, 0L, null, "Invalid", " ", "Evidence"));
+        assertEquals(1L, jdbc.queryForObject(criteria, Long.class, creator, "SAVE", project,
+                0L, null, "Criterion", "Measure", "Evidence"));
+        UUID criterion = id(c, "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?",
+                project);
+        assertEquals(List.of("40001", "OK"), race(
+                () -> jdbc.queryForObject(criteria, Long.class, creator, "SAVE", project, 1L,
+                        criterion, "Criterion A", "Measure A", "Evidence A"),
+                () -> jdbc.queryForObject(criteria, Long.class, creator, "SAVE", project, 1L,
+                        criterion, "Criterion B", "Measure B", "Evidence B")));
+        assertTrue(flag(c, "SELECT revision=2 FROM public.project_acceptance_criteria WHERE criterion_id=?",
+                criterion));
+        assertTrue(flag(c, "SELECT version=2 FROM public.projects WHERE project_id=?", project));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_acceptance_criteria_history
+                WHERE project_id=? AND actor_user_id=?
+                """, project, creator));
+        assertTrue(flag(c, """
+                SELECT snapshot->0->>'measurement'='Measure' FROM public.project_acceptance_criteria_history
+                WHERE project_id=? AND project_version=1
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation IN ('CRITERIA_READ','CRITERIA_SAVE')
+                """, outsider));
+        assertThrows(DataAccessException.class,
+                () -> jdbc.update("DELETE FROM public.project_acceptance_criteria WHERE FALSE"));
+        assertThrows(DataAccessException.class,
+                () -> jdbc.update("DELETE FROM public.project_acceptance_criteria_history WHERE FALSE"));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_acceptance_criteria_history SET snapshot='[]' WHERE project_id=?", project));
+    }
+
+    private static void verifyInitialRelationships(Connection c, UUID organizationId, UUID revokedAdmin,
+            UUID teamAdmin) throws Exception {
+        UUID admin = user(c, organizationId, "relationshipAdmin");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
+                """, admin);
+        UUID creator = user(c, organizationId, "relationshipCreator");
+        UUID manager = user(c, organizationId, "relationshipManager");
+        UUID assurance = user(c, organizationId, "relationshipAssurance");
+        UUID leader = user(c, organizationId, "relationshipLeader");
+        for (UUID actor : List.of(creator, manager)) {
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, actor);
+        }
+        JdbcTemplate jdbc = runtimeJdbc();
+        String draft = "SELECT project_id FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String command = "SELECT public.epms_project_initial_relationship(?, ?, ?, ?, ?, ?)";
+        UUID project = jdbc.queryForObject(draft, UUID.class, creator, "CREATE", null, null,
+                "Relationship example", null, null, null, null);
+        assertNotNull(project);
+        assertNull(jdbc.queryForObject(command, Long.class, creator, "APPOINT_PM", project, 0L, manager, "Denied"));
+        assertNull(jdbc.queryForObject(command, Long.class, revokedAdmin, "APPOINT_PM", project,
+                0L, manager, "Revoked administrator"));
+        assertTrue(flag(c, """
+                SELECT version=0 AND project_manager_user_id IS NULL FROM public.projects WHERE project_id=?
+                """, project));
+        Callable<Long> appointment = () -> {
+            Long version = jdbc.queryForObject(command, Long.class, admin, "APPOINT_PM", project,
+                    0L, manager, "Initial");
+            assertEquals(1L, version);
+            return version;
+        };
+        assertEquals(List.of("40001", "OK"), race(appointment, appointment));
+        assertTrue(flag(c, "SELECT project_manager_user_id=? FROM public.projects WHERE project_id=?",
+                manager, project));
+        assertNull(jdbc.queryForObject(draft, UUID.class, creator, "READ", project,
+                null, null, null, null, null, null));
+        assertEquals(project, jdbc.queryForObject(draft, UUID.class, manager, "READ", project,
+                null, null, null, null, null, null));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, Long.class, admin,
+                "APPOINT_PAD", project, 1L, manager, "Conflict"));
+        assertEquals(2L, jdbc.queryForObject(command, Long.class, admin, "APPOINT_PAD", project,
+                1L, assurance, "Initial assurance"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_pad_role_grant_provenance g
+                JOIN public.security_user_roles r ON r.assignment_id=g.role_assignment_id
+                WHERE r.user_id=? AND r.revoked_at IS NULL
+                """, assurance));
+        UUID section = id(c, """
+                SELECT section_id FROM public.project_organizational_sections
+                WHERE organization_id=? AND operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                """, organizationId);
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        UUID team = teams.create(teamAdmin, "Independent allocation example", null, false, "Create");
+        UUID membership = teams.joinMember(teamAdmin, team, leader, "Join");
+        teams.assignPermanent(teamAdmin, team, membership, "Lead");
+        teams.transition(teamAdmin, team, "ACTIVE", "Activate");
+        ProjectCommandRepository governance = new ProjectCommandRepository(jdbc);
+        UUID classification = governance.classifyTeam(admin, team, section, "REVIEW", -1, "Initial");
+        assertNull(jdbc.queryForObject(command, Long.class, manager, "ALLOCATE_TEAM", project,
+                2L, team, "Denied"));
+        assertEquals(3L, jdbc.queryForObject(command, Long.class, assurance, "ALLOCATE_TEAM", project,
+                2L, team, "Allocate review"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_team_participations
+                WHERE project_id=? AND classification_id=? AND assigned_by_user_id=?
+                """, project, classification, assurance));
+        verifyDevelopmentAllocation(c, organizationId, admin, teamAdmin, manager, project, team);
+        assertTrue(flag(c, """
+                SELECT count(*)=4 FROM public.project_initial_relationship_history
+                WHERE project_id=? AND length(reason)>0
+                """, project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_initial_relationship_history SET reason='Changed' WHERE project_id=?", project));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "DELETE FROM public.project_management_assignments WHERE FALSE"));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "DELETE FROM public.project_team_participations WHERE FALSE"));
+        verifyAcceptanceDecisions(c, organizationId, admin, teamAdmin, manager, assurance, leader, project);
+        verifyScheduleRemoval(c, manager, creator, project);
+    }
+
+    private static void verifyDevelopmentAllocation(Connection c, UUID organizationId, UUID admin,
+            UUID teamAdmin, UUID manager, UUID project, UUID reviewTeam) throws Exception {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String command = "SELECT public.epms_project_initial_relationship(?, ?, ?, ?, ?, ?)";
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        ProjectCommandRepository governance = new ProjectCommandRepository(jdbc);
+        UUID section = id(c, """
+                SELECT section_id FROM public.project_organizational_sections
+                WHERE organization_id=? AND operational_function_code='PROJECT_MANAGEMENT'
+                """, organizationId);
+        UUID development = teams.create(teamAdmin, "Development allocation example", null, false, "Create");
+        governance.classifyTeam(admin, development, section, "DEVELOPMENT", -1, "Initial");
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, Long.class, manager,
+                "ALLOCATE_TEAM", project, 3L, development, "Inactive"));
+        UUID lead = user(c, organizationId, "developmentLeader");
+        UUID membership = teams.joinMember(teamAdmin, development, lead, "Join");
+        teams.assignPermanent(teamAdmin, development, membership, "Lead");
+        teams.transition(teamAdmin, development, "ACTIVE", "Activate");
+        UUID conflict = teams.joinMember(teamAdmin, development, manager, "Conflict fixture");
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, Long.class, manager,
+                "ALLOCATE_TEAM", project, 3L, development, "Conflicting PM"));
+        teams.leaveMember(teamAdmin, development, conflict, "ADMINISTRATIVE", "OTHER", "Remove fixture");
+        UUID reviewLeader = id(c, """
+                SELECT user_id FROM public.team_leadership_assignments WHERE team_id=? AND ended_at IS NULL
+                """, reviewTeam);
+        UUID overlap = teams.joinMember(teamAdmin, development, reviewLeader, "Overlap fixture");
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, Long.class, manager,
+                "ALLOCATE_TEAM", project, 3L, development, "Conflicting reviewer"));
+        teams.leaveMember(teamAdmin, development, overlap, "ADMINISTRATIVE", "OTHER", "Remove overlap");
+        assertEquals(4L, jdbc.queryForObject(command, Long.class, manager, "ALLOCATE_TEAM", project,
+                3L, development, "Allocate development"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_team_participations WHERE project_id=?
+                AND team_id=? AND assigned_by_user_id=? AND team_function_code='DEVELOPMENT'
+                """, project, development, manager));
+    }
+
+    private static UUID acceptanceMember(Connection c, UUID organizationId, String name) throws SQLException {
+        UUID member = user(c, organizationId, name);
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='MEMBER'
+                """, member);
+        return member;
+    }
+
+    private static UUID allocateDelivery(Connection c, UUID organizationId, UUID admin, UUID teamAdmin,
+            UUID assurance, UUID project) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        UUID delivery = acceptanceMember(c, organizationId, "criterionDelivery");
+        UUID section = id(c, """
+                SELECT section_id FROM public.project_organizational_sections
+                WHERE organization_id=? AND operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                """, organizationId);
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        UUID team = teams.create(teamAdmin, "Customer Handover Specialists", null, false, "Create");
+        UUID lead = user(c, organizationId, "criterionDeliveryLead");
+        UUID membership = teams.joinMember(teamAdmin, team, lead, "Join");
+        teams.joinMember(teamAdmin, team, delivery, "Join verifier");
+        teams.assignPermanent(teamAdmin, team, membership, "Lead");
+        teams.transition(teamAdmin, team, "ACTIVE", "Activate");
+        new ProjectCommandRepository(jdbc).classifyTeam(admin, team, section, "DELIVERY", -1, "Classify");
+        assertEquals(5L, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?, ?, ?, ?, ?, ?)",
+                Long.class, assurance, "ALLOCATE_TEAM", project, 4L, team, "Allocate Delivery"));
+        return delivery;
+    }
+
+    private static String criterionStatus(UUID actor, UUID project) {
+        return runtimeJdbc().queryForObject("""
+                SELECT (items::jsonb->'items'->0->>'agreementStatus') || '/' ||
+                 (items::jsonb->'items'->0->>'verificationStatus')
+                FROM public.epms_project_criteria(?, ?, ?, ?, ?, ?, ?, ?)
+                """, String.class, actor, "READ", project, null, null, null, null, null);
+    }
+
+    private static void verifyAcceptanceDecisions(Connection c, UUID organizationId, UUID admin, UUID teamAdmin,
+            UUID manager, UUID assurance, UUID reviewer, UUID project) throws Exception {
+        UUID delivery = allocateDelivery(c, organizationId, admin, teamAdmin, assurance, project);
+        UUID recipient = acceptanceMember(c, organizationId, "criterionRecipient");
+        UUID replacement = acceptanceMember(c, organizationId, "replacementRecipient");
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertEquals(6L, jdbc.queryForObject(CRITERIA_VERSION, Long.class, manager, "SAVE", project,
+                5L, null, "Agreed criterion", "Measured result", "Report"));
+        UUID criterion = id(c, "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?", project);
+        assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, assurance, "DESIGNATE", project,
+                6L, recipient, null, null, "Denied"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(ACCEPTANCE, Long.class, manager,
+                "DESIGNATE", project, 6L, delivery, null, null, "Conflicting recipient"));
+        assertEquals(7L, jdbc.queryForObject(ACCEPTANCE, Long.class, manager, "DESIGNATE", project,
+                6L, recipient, null, null, "Customer designation"));
+        assertEquals("PENDING/PENDING", criterionStatus(recipient, project));
+        for (UUID actor : List.of(manager, assurance, reviewer, replacement)) {
+            assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, actor, "AGREEMENT", project,
+                    7L, criterion, 1L, true, "Denied"));
+            assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, actor, "VERIFICATION", project,
+                    7L, criterion, 1L, true, "Denied"));
+        }
+        assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, recipient, "VERIFICATION", project,
+                7L, criterion, 1L, true, "No self verification"));
+        assertNull(jdbc.queryForObject(CRITERIA_VERSION, Long.class, recipient, "SAVE", project,
+                7L, criterion, "Forbidden", "Measured", "Report"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(ACCEPTANCE, Long.class, recipient,
+                "AGREEMENT", project, 7L, criterion, 2L, true, "Wrong revision"));
+        UUID foreignCriterion = id(c, """
+                SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id<>? LIMIT 1
+                """, project);
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(ACCEPTANCE, Long.class, recipient,
+                "AGREEMENT", project, 7L, foreignCriterion, 1L, true, "Foreign criterion"));
+        Callable<Long> agreement = () -> jdbc.queryForObject(ACCEPTANCE, Long.class, recipient,
+                "AGREEMENT", project, 7L, criterion, 1L, true, "Agree");
+        assertEquals(List.of("40001", "OK"), race(agreement, agreement));
+        assertEquals(9L, jdbc.queryForObject(ACCEPTANCE, Long.class, delivery, "VERIFICATION", project,
+                8L, criterion, 1L, true, "Measurement and evidence verified"));
+        assertEquals("AGREED/VERIFIED", criterionStatus(manager, project));
+        verifyAcceptanceInvalidation(c, manager, project, criterion, recipient, replacement, delivery, teamAdmin);
+    }
+
+    private static void verifyAcceptanceInvalidation(Connection c, UUID manager, UUID project, UUID criterion,
+            UUID recipient, UUID replacement, UUID delivery, UUID securityAdmin) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertEquals(10L, jdbc.queryForObject(CRITERIA_VERSION, Long.class, manager, "SAVE", project,
+                9L, criterion, "Agreed criterion", "Measured result", "Report"));
+        assertEquals("AGREED/VERIFIED", criterionStatus(manager, project));
+        assertTrue(flag(c, "SELECT revision=1 FROM public.project_acceptance_criteria WHERE criterion_id=?", criterion));
+        assertEquals(11L, jdbc.queryForObject(CRITERIA_VERSION, Long.class, manager, "SAVE", project,
+                10L, criterion, "Revised criterion", "Measured result", "Revised report"));
+        assertEquals("PENDING/PENDING", criterionStatus(manager, project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(ACCEPTANCE, Long.class, recipient,
+                "AGREEMENT", project, 11L, criterion, 1L, true, "Stale revision"));
+        assertEquals(12L, jdbc.queryForObject(ACCEPTANCE, Long.class, recipient, "AGREEMENT", project,
+                11L, criterion, 2L, true, "Agree revised"));
+        assertEquals(13L, jdbc.queryForObject(ACCEPTANCE, Long.class, delivery, "VERIFICATION", project,
+                12L, criterion, 2L, true, "Verify revised"));
+        verifyDeliveryMembershipLoss(c, securityAdmin, project, criterion, delivery);
+        assertEquals(14L, jdbc.queryForObject(ACCEPTANCE, Long.class, manager, "DESIGNATE", project,
+                13L, replacement, null, null, "Recipient replacement"));
+        assertEquals("PENDING/PENDING", criterionStatus(manager, project));
+        assertNull(criterionStatus(recipient, project));
+        assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, recipient, "AGREEMENT", project,
+                14L, criterion, 2L, true, "Former recipient denied"));
+        assertEquals(15L, jdbc.queryForObject(ACCEPTANCE, Long.class, replacement, "AGREEMENT", project,
+                14L, criterion, 2L, false, "Not yet agreed"));
+        assertEquals("REJECTED/PENDING", criterionStatus(replacement, project));
+        assertEquals(16L, jdbc.queryForObject(ACCEPTANCE, Long.class, replacement, "AGREEMENT", project,
+                15L, criterion, 2L, true, "Agreement now recorded"));
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_team_command_disable_account(?,?,?,?)", UUID.class,
+                securityAdmin, replacement, "ACCOUNT_SECURITY", "Recipient security loss"));
+        assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, replacement, "AGREEMENT", project,
+                16L, criterion, 2L, true, "Disabled recipient denied"));
+        assertEquals("PENDING/PENDING", criterionStatus(manager, project));
+        assertTrue(flag(c, "SELECT version=16 FROM public.projects WHERE project_id=?", project));
+        verifyAcceptanceHistory(c, project);
+    }
+
+    private static void verifyDeliveryMembershipLoss(Connection c, UUID securityAdmin, UUID project,
+            UUID criterion, UUID delivery) throws SQLException {
+        UUID team = id(c, """
+                SELECT team_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DELIVERY' AND ended_at IS NULL
+                """, project);
+        UUID membership = id(c, """
+                SELECT team_membership_id FROM public.team_memberships
+                WHERE team_id=? AND user_id=? AND left_at IS NULL
+                """, team, delivery);
+        JdbcTemplate jdbc = runtimeJdbc();
+        new TeamCommandRepository(jdbc).leaveMember(securityAdmin, team, membership,
+                "ADMINISTRATIVE", "OTHER", "Verification scope removed");
+        assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, delivery, "VERIFICATION", project,
+                13L, criterion, 2L, true, "Former Delivery member denied"));
+        assertTrue(flag(c, "SELECT version=13 FROM public.projects WHERE project_id=?", project));
+    }
+
+    private static void verifyAcceptanceHistory(Connection c, UUID project) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_acceptance_recipient_history WHERE project_id=?
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=6 AND count(*) FILTER (WHERE criterion_revision=1)=2
+                FROM public.project_acceptance_decision_history WHERE project_id=?
+                """, project));
+        assertTrue(flag(c, """
+                SELECT snapshot->0->>'agreementStatus'='AGREED' AND snapshot->0->>'verificationStatus'='VERIFIED'
+                FROM public.project_acceptance_criteria_history WHERE project_id=? AND project_version=9
+                """, project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_acceptance_decision_history SET reason='Changed' WHERE project_id=?", project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "DELETE FROM public.project_acceptance_recipient_history WHERE project_id=?", project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT count(*) FROM public.project_acceptance_decision_history", Long.class));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "DELETE FROM public.project_acceptance_recipient_history WHERE FALSE"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 AND bool_and(p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog']
+                  AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+                  AND has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+                  AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+                  AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+                  AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                    WHERE a.grantee=0))
+                FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='public' AND p.proname='epms_project_acceptance_decision'
+                """));
+    }
+
+    private static void verifyScheduleRemoval(Connection c, UUID manager, UUID formerCreator, UUID project)
+            throws Exception {
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertEquals(17L, jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager, "SAVE", project,
+                16L, null, "OBJECTIVE", "Retained objective", null, null, false));
+        assertEquals(18L, jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager, "SAVE", project,
+                17L, null, "MILESTONE", "Retained milestone", null, java.time.LocalDate.of(2027, 2, 1), false));
+        UUID objective = id(c, "SELECT item_id FROM public.project_schedule_items WHERE project_id=? AND kind='OBJECTIVE'",
+                project);
+        UUID milestone = id(c, "SELECT item_id FROM public.project_schedule_items WHERE project_id=? AND kind='MILESTONE'",
+                project);
+        assertNull(jdbc.queryForObject(SCHEDULE_VERSION, Long.class, formerCreator, "REMOVE", project,
+                18L, objective, null, null, "Denied", null, null));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager,
+                "REMOVE", project, 18L, objective, null, null, " ", null, null));
+        Callable<Long> removal = () -> jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager,
+                "REMOVE", project, 18L, objective, null, null, "Remove objective", null, null);
+        assertEquals(List.of("40001", "OK"), race(removal, removal));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager,
+                "SAVE", project, 19L, objective, "OBJECTIVE", "Resurrection", null, null, false));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager,
+                "REMOVE", project, 19L, objective, null, null, "Again", null, null));
+        assertEquals(20L, jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager, "REMOVE", project,
+                19L, milestone, null, null, "Remove milestone", null, null));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT jsonb_array_length(items::jsonb->'items')
+                FROM public.epms_project_schedule(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, Integer.class, manager, "READ", project, null, null, null, null, null, null, null));
+        assertEquals(21L, jdbc.queryForObject("SELECT version FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                Long.class, manager, "SAVE", project, 20L, "Relationship example", null,
+                java.time.LocalDate.of(2027, 3, 1), java.time.LocalDate.of(2027, 3, 31), null));
+        verifyScheduleRetention(c, manager, project, objective);
+    }
+
+    private static void verifyScheduleRetention(Connection c, UUID manager, UUID project, UUID objective)
+            throws SQLException {
+        assertTrue(flag(c, """
+                SELECT count(*)=2 AND bool_and(removed_at IS NOT NULL AND removed_by_user_id=?
+                    AND length(removal_reason)>0) FROM public.project_schedule_items WHERE project_id=?
+                """, manager, project));
+        assertTrue(flag(c, """
+                SELECT snapshot->'removedItem'->>'title'='Retained objective'
+                   AND snapshot->'removedItem'->>'removal_reason'='Remove objective'
+                FROM public.project_schedule_history WHERE project_id=? AND version=19
+                """, project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_schedule_items SET removed_at=NULL WHERE item_id=?", objective));
+        assertThrows(SQLException.class, () -> execute(c,
+                "DELETE FROM public.project_schedule_items WHERE item_id=?", objective));
+        assertTrue(flag(c, """
+                SELECT public.epms_project_schedule_mutable('PENDING_SETUP',NULL)
+                  AND public.epms_project_schedule_mutable('FINALIZED','PLANNED')
+                  AND public.epms_project_schedule_mutable('FINALIZED','IN_PROGRESS')
+                  AND NOT public.epms_project_schedule_mutable('FINALIZED',NULL)
+                  AND NOT public.epms_project_schedule_mutable('PENDING_SETUP','PLANNED')
+                  AND NOT EXISTS (SELECT 1 FROM public.project_lifecycle_statuses s
+                    WHERE s.code NOT IN ('PLANNED','IN_PROGRESS')
+                    AND public.epms_project_schedule_mutable('FINALIZED',s.code))
+                """));
     }
 }

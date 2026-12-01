@@ -207,3 +207,57 @@ Security administrators with current session-administration authority can read b
 `GET /api/project-governance/denials`; no rejected payload, reason, target identifier or credential is exposed.
 An unknown actor cannot produce an attributable record. Anonymous, CSRF and pre-service denials are outside this
 database audit scope; infrastructure failures are not misclassified as business denials.
+
+### B4 protected Pending Setup foundation (V64)
+
+Unassigned drafts are created and accessed only by their active HUMAN creator with current PROJECT_MANAGER and operation-specific permission. The shared security transaction lock precedes scope and version checks. Draft creation, saves and archival append attributed immutable snapshots; scope denials append metadata to the existing governance denial ledger. The existing lifecycle and appointment guards remain closed. Assigned-project access, objectives, milestones, criteria, readiness and finalization remain outstanding.
+
+
+### B4 V65 scheduling foundation (acceptance pending)
+
+Protected creator-scoped Pending Setup objective and milestone upserts share the Project version.
+GET and PUT `/api/projects/{id}/schedule` expose a JSON calendar snapshot, with project dates and item dates.
+Milestone dates must remain within any defined project bounds; ordinary draft date updates are checked too.
+Schedule item mutations append immutable attributed snapshots and project draft revisions. Ordinary project
+date changes retain their attributed history in `project_draft_history`. No direct runtime table access.
+Appointment-scoped authority, item removal policy, operational scheduling after finalization, and Phase 14
+Task dependencies remain outstanding.
+
+## B4 V66 — acceptance criterion definition foundation
+
+Protected draft creators may define and revise acceptance criteria with measurable requirements and evidence definitions. Each successful mutation increments the shared Project version and the changed criterion revision, with immutable attributed snapshots. The API exposes PENDING agreement and verification states only. No customer agreement or Delivery verification mutation is opened: protected recipient designation, initial management appointments and Team allocations must precede those operations. Appointed-manager scope and finalization remain closed. No prior migration is modified.
+
+## B4 V67 — initial relationships (B5 prerequisites)
+
+Initial permanent PM appointment requires ORG_ADMIN authority and an eligible existing PROJECT_MANAGER. The initial PAD Manager is a section-level appointment made by ORG_ADMIN in the context of a pending Project, with atomic role grant provenance and RBAC history. Initial Team allocation uses the current classification epoch and active eligible Team leadership; Development is allocated by the effective PM and PAD Teams by the effective PAD Manager. The shared Project version serializes setup operations. The creator loses draft edit scope after appointment; the effective permanent PM receives scoped draft, schedule and criteria access. Strict Development/Review/Returned membership separation is enforced at allocation, with the Delivery exemption. Assigned draft archival remains closed until protected relationship termination exists. Replacement, succession, later membership conflict remediation, selection justification, PAD support requests and ongoing eligibility workflows remain B5; task-level self-review enforcement is not claimed. Appointment and allocation rows remain append-only in this migration. Every successful relationship operation retains its reason, actor, target, Project version and timestamp in immutable relationship history; the PAD role grant also retains RBAC history. Finalization remains closed.
+
+### B4 V68 — acceptance definition agreement and verification (candidate)
+
+During Pending Setup, an effective appointed PM designates one eligible internal HUMAN MEMBER
+with PROJECT_READ who is not current Project management, PAD management, or an allocated Team member.
+This explicit designation confers only the criterion agreement action, not general Project write access.
+Current eligible Delivery Team members with MEMBER or TEAM_LEAD and PROJECT_READ may verify
+criterion measurability and evidence requirements; neither PM nor PAD management may substitute for them.
+The V67 Development/Delivery overlap exemption is retained. Decisions have mandatory reasons and are
+bound to the exact criterion revision and recipient designation. Material definition changes and recipient
+replacement make prior decisions historical; identical definition saves retain the criterion revision.
+The current projection reports PENDING when no applicable decision or eligible recipient exists.
+Historical decisions remain attributed and immutable. External recipients/evidence recording, final acceptance,
+review transitions, finalization, replacement management authority, and durable personnel-loss invalidation
+beyond the current eligibility projection remain separate requirements. No new global permission mappings.
+
+REST: PUT `/api/projects/{id}/acceptance-recipient` with version, targetId and reason;
+POST `/api/projects/{id}/criteria/{criterionId}/agreement` or `/verification` with version,
+criterionRevision, approved and reason. Existing criteria GET returns the decision projection.
+
+### B4 V69 — objective and milestone removal (candidate)
+
+Protected unassigned draft creators retain their V65 scope; assigned Projects require the V67 effective PM
+predicate. Removal records actor, reason and time and retains the original row permanently; removed items
+are excluded from current schedule and date-bound validation and cannot be updated or resurrected.
+The immutable schedule revision records the removed item and resulting active snapshot. Every mutation
+uses the common lock and Project version. The new `POST /api/projects/{id}/schedule/{itemId}/remove`
+uses version and reason. Schedule mutations are restricted to Pending Setup or finalized PLANNED/IN_PROGRESS;
+other finalized states are read-only for an effective PM. The finalized branches are not an authorization
+for finalization itself and must be verified end-to-end once lifecycle commands exist. No Task dependencies,
+review/training/acceptance/AAR scheduling, or lifecycle transitions are introduced here.

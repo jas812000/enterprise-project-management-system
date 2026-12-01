@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
 import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
+import com.jamesstevens.epms.team.repository.TeamCommandRepository;
 import com.jamesstevens.epms.security.service.AuthenticatedSessionValidationService;
 import com.jamesstevens.epms.security.service.ServletSessionDatabaseAdapter;
 import com.jamesstevens.epms.organization.service.OrganizationService;
@@ -202,7 +203,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyRoleDenials(system, section, terminology, classification);
         verifyGovernanceDenialHistory(system, admin, systemActor);
         verifyLeadDenial(system, section, team, terminology, classification);
-        verifyPadDenial(orgActor, section, terminology, classification);
+        verifyPadDenial(admin, section, terminology, classification);
         verifyLogout();
         verifyPersistentRevocation(systemActor);
         verifyAdministrativeSessionHttp(system, admin, systemActor);
@@ -222,6 +223,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifySessionBoundaries(system, systemActor);
         mvc.perform(get(TEAMS + "/" + team).session(system)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Platform"));
+        verifyProtectedDraftHttp(system);
+        verifyInitialAppointmentHttp(system, orgActor);
     }
 
     private UUID createTeam(MockHttpSession system) throws Exception {
@@ -392,39 +395,24 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyDenied(loginAddress(address), section, terminology, classification);
     }
 
-    private void verifyPadDenial(UUID administrator, UUID section, String terminology, String classification)
+    private void verifyPadDenial(MockHttpSession admin, UUID section, String terminology, String classification)
             throws Exception {
         String address = "pad-governance@example.invalid";
         UUID actor = createActor("MEMBER", address);
-        seedPadAppointment(actor, administrator, section);
+        // PAD management is organization-wide. Establish the single appointment through the real command.
+        mvc.perform(post("/api/projects").session(login("PROJECT_MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"HTTP PAD appointment fixture\"}"))
+                .andExpect(status().isCreated());
+        UUID project = fixtures.queryForObject("SELECT project_id FROM public.projects WHERE name=?",
+                UUID.class, "HTTP PAD appointment fixture");
+        assertNotNull(project);
+        mvc.perform(post("/api/projects/" + project + "/appointments/pad-manager").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(relationshipBody(0, actor)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
                 SELECT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
                 """, Boolean.class, actor, section)));
         verifyDenied(loginAddress(address), section, terminology, classification);
-    }
-
-    private void seedPadAppointment(UUID actor, UUID administrator, UUID section) {
-        assertEquals(postgres.getJdbcUrl(), fixtures.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
-                connection -> connection.getMetaData().getURL()));
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            fixtures.execute("ALTER TABLE public.security_user_roles DISABLE TRIGGER trg_pad_assignment_closed");
-            fixtures.update("""
-                    INSERT INTO public.security_user_roles(user_id,role_id)
-                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER'
-                    """, actor);
-            fixtures.execute("SET CONSTRAINTS ALL IMMEDIATE");
-            fixtures.execute("ALTER TABLE public.security_user_roles ENABLE TRIGGER trg_pad_assignment_closed");
-            fixtures.execute("ALTER TABLE public.project_management_assignments "
-                    + "DISABLE TRIGGER trg_project_management_closed");
-            fixtures.update("""
-                    INSERT INTO public.project_management_assignments(organization_id,section_id,
-                    operational_function_code,user_id,assignment_type,appointed_by_user_id)
-                    SELECT organization_id,section_id,operational_function_code,?,'PERMANENT',?
-                    FROM public.project_organizational_sections WHERE section_id=?
-                    """, actor, administrator, section);
-            fixtures.execute("ALTER TABLE public.project_management_assignments "
-                    + "ENABLE TRIGGER trg_project_management_closed");
-        });
     }
 
     private void verifyAvailabilityFailures(UUID administrator) throws Exception {
@@ -1253,5 +1241,246 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(post(PROVISION_MEMBER).session(session)
                 .with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(PROVISION_BODY.replace(PROVISION_EMAIL, address))).andExpect(status().isForbidden());
+    }
+
+    private void verifyProtectedDraftHttp(MockHttpSession system) throws Exception {
+        String address = "b4-draft-manager@example.invalid";
+        createActor("PROJECT_MANAGER", address);
+        MockHttpSession manager = loginAddress(address);
+        String path = "/api/projects";
+        String body = "{\"name\":\"HTTP draft example\"}";
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(0));
+        UUID id = fixtures.queryForObject("SELECT project_id FROM public.projects WHERE name=?",
+                UUID.class, "HTTP draft example");
+        assertNotNull(id);
+        String resource = path + "/" + id;
+        mvc.perform(get(resource).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("HTTP draft example"));
+        mvc.perform(get(resource).session(system)).andExpect(status().isForbidden());
+        String update = "{\"version\":0,\"name\":\"HTTP draft revised\",\"startDate\":\"2027-01-01\"}";
+        mvc.perform(put(resource + "/setup").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put(resource + "/setup").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(update)).andExpect(status().isConflict());
+        String schedule = resource + "/schedule";
+        mvc.perform(get(schedule).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(schedule).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.items.length()").value(0));
+        String objective = "{\"version\":1,\"kind\":\"OBJECTIVE\",\"title\":\"Objective\",\"completed\":false}";
+        mvc.perform(put(schedule).session(manager).contentType(MediaType.APPLICATION_JSON).content(objective))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(schedule).session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(objective))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.items[0].title").value("Objective"));
+        mvc.perform(put(schedule).session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(objective)).andExpect(status().isConflict());
+        String criteria = resource + "/criteria";
+        String criterion = """
+                {"version":2,"title":"Criterion","measurement":"Measured result","evidenceRequirement":"Report"}
+                """;
+        mvc.perform(get(criteria).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(criteria).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(put(criteria).session(manager).contentType(MediaType.APPLICATION_JSON).content(criterion))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(criteria).session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(criterion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.items[0].revision").value(1))
+                .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"))
+                .andExpect(jsonPath("$.items[0].verificationStatus").value("PENDING"));
+        mvc.perform(put(criteria).session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(criterion)).andExpect(status().isConflict());
+        mvc.perform(post(resource + "/archive-draft").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"version\":3,\"reason\":\"Test archive\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+        assertEquals(5, fixtures.queryForObject(
+                "SELECT count(*) FROM public.project_draft_history WHERE project_id=?", Integer.class, id));
+    }
+
+    private void verifyInitialAppointmentHttp(MockHttpSession system, UUID administrator) throws Exception {
+        String creatorAddress = "b4-appointment-creator@example.invalid";
+        String managerAddress = "b4-appointed-manager@example.invalid";
+        createActor("PROJECT_MANAGER", creatorAddress);
+        UUID managerId = createActor("PROJECT_MANAGER", managerAddress);
+        MockHttpSession creator = loginAddress(creatorAddress);
+        MockHttpSession manager = loginAddress(managerAddress);
+        String adminAddress = fixtures.queryForObject("SELECT email FROM public.users WHERE user_id=?",
+                String.class, administrator);
+        MockHttpSession admin = loginAddress(adminAddress);
+        mvc.perform(post("/api/projects").session(creator).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"HTTP appointment example\"}"))
+                .andExpect(status().isCreated());
+        UUID project = fixtures.queryForObject("SELECT project_id FROM public.projects WHERE name=?",
+                UUID.class, "HTTP appointment example");
+        assertNotNull(project);
+        String resource = "/api/projects/" + project;
+        String path = resource + "/appointments/project-manager";
+        String body = "{\"version\":0,\"targetId\":\"" + managerId + "\",\"reason\":\"Initial\"}";
+        mvc.perform(post(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(admin).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get(resource).session(creator)).andExpect(status().isForbidden());
+        mvc.perform(get(resource).session(manager)).andExpect(status().isOk());
+        mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        verifyAcceptanceHttp(system, admin, manager, creator, administrator, project);
+    }
+
+    private MockHttpSession allocateHttpDelivery(MockHttpSession system, MockHttpSession admin,
+            UUID administrator, String resource, UUID project) throws Exception {
+        String padAddress = "pad-governance@example.invalid";
+        UUID duplicate = createActor("MEMBER", "b4-criteria-pad@example.invalid");
+        mvc.perform(post(resource + "/appointments/pad-manager").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(relationshipBody(1, duplicate)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(CONFLICT));
+        assertEquals(1L, fixtures.queryForObject("SELECT version FROM public.projects WHERE project_id=?",
+                Long.class, project));
+        UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                UUID.class, email("SYSTEM_ADMIN"));
+        String deliveryAddress = "b4-criteria-delivery@example.invalid";
+        UUID deliveryActor = createActor("MEMBER", deliveryAddress);
+        String teamName = "HTTP Criteria Delivery";
+        mvc.perform(post(TEAMS).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"" + teamName + "\",\"reason\":\"Create\"}"))
+                .andExpect(status().isCreated());
+        UUID team = fixtures.queryForObject("SELECT team_id FROM public.teams WHERE name=?", UUID.class, teamName);
+        assertNotNull(team);
+        TeamCommandRepository teams = new TeamCommandRepository(restricted);
+        UUID membership = teams.joinMember(systemActor, team, deliveryActor, "Join");
+        teams.assignPermanent(systemActor, team, membership, "Lead");
+        teams.transition(systemActor, team, "ACTIVE", "Activate");
+        UUID section = fixtures.queryForObject("""
+                SELECT section_id FROM public.project_organizational_sections
+                WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                """, UUID.class);
+        governanceCommands.classifyTeam(administrator, team, section, "DELIVERY", -1, "Classify Delivery");
+        mvc.perform(post(resource + "/team-allocations").session(loginAddress(padAddress)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(relationshipBody(1, team)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        return loginAddress(deliveryAddress);
+    }
+
+    private static String relationshipBody(long version, UUID target) {
+        return "{\"version\":" + version + ",\"targetId\":\"" + target + "\",\"reason\":\"Acceptance\"}";
+    }
+
+    private static String decisionBody(long version, long revision) {
+        return "{\"version\":" + version + ",\"criterionRevision\":" + revision
+                + ",\"approved\":true,\"reason\":\"Criterion acceptance\"}";
+    }
+
+    private void verifyAcceptanceHttp(MockHttpSession system, MockHttpSession admin, MockHttpSession manager,
+            MockHttpSession formerCreator, UUID administrator, UUID project) throws Exception {
+        String resource = "/api/projects/" + project;
+        MockHttpSession delivery = allocateHttpDelivery(system, admin, administrator, resource, project);
+        String recipientAddress = "b4-criteria-recipient@example.invalid";
+        UUID recipientId = createActor("MEMBER", recipientAddress);
+        MockHttpSession recipient = loginAddress(recipientAddress);
+        String criteria = resource + "/criteria";
+        mvc.perform(put(criteria).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":2,"title":"Criterion","measurement":"Measured","evidenceRequirement":"Report"}
+                        """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        UUID criterion = fixtures.queryForObject("SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?",
+                UUID.class, project);
+        assertNotNull(criterion);
+        String designation = resource + "/acceptance-recipient";
+        String body = relationshipBody(3, recipientId);
+        mvc.perform(get(criteria).session(recipient)).andExpect(status().isForbidden());
+        mvc.perform(put(designation).session(formerCreator).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(designation).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(designation).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4))
+                .andExpect(jsonPath("$.recipientUserId").value(recipientId.toString()));
+        mvc.perform(get(criteria).session(recipient)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"));
+        verifyHttpCriterionDecisions(manager, recipient, delivery, criteria, criterion);
+        verifyScheduleRemovalHttp(manager, formerCreator, resource, project);
+    }
+
+    private void verifyHttpCriterionDecisions(MockHttpSession manager, MockHttpSession recipient,
+            MockHttpSession delivery, String criteria, UUID criterion) throws Exception {
+        String agreement = criteria + "/" + criterion + "/agreement";
+        String verification = criteria + "/" + criterion + "/verification";
+        mvc.perform(post(agreement).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(4, 1))).andExpect(status().isForbidden());
+        mvc.perform(post(agreement).session(recipient).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(4, 1))).andExpect(status().isForbidden());
+        mvc.perform(post(agreement).session(recipient).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(4, 1))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(5)).andExpect(jsonPath("$.items[0].agreementStatus").value("AGREED"));
+        mvc.perform(post(verification).session(recipient).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(5, 1))).andExpect(status().isForbidden());
+        mvc.perform(post(verification).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(4, 1))).andExpect(status().isConflict());
+        mvc.perform(post(verification).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(5, 1))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(6)).andExpect(jsonPath("$.items[0].verificationStatus").value("VERIFIED"));
+        String revised = """
+                {"version":6,"criterionId":"%s","title":"Criterion","measurement":"Revised","evidenceRequirement":"Report"}
+                """.formatted(criterion);
+        mvc.perform(put(criteria).session(recipient).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(revised))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(criteria).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(revised))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(7))
+                .andExpect(jsonPath("$.items[0].revision").value(2))
+                .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"))
+                .andExpect(jsonPath("$.items[0].verificationStatus").value("PENDING"));
+        mvc.perform(post(agreement).session(recipient).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(decisionBody(7, 1))).andExpect(status().isConflict());
+    }
+
+    private void verifyScheduleRemovalHttp(MockHttpSession manager, MockHttpSession formerCreator,
+            String resource, UUID project) throws Exception {
+        String schedule = resource + "/schedule";
+        mvc.perform(put(schedule).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":7,"kind":"OBJECTIVE","title":"Objective","completed":false}
+                        """)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(8));
+        mvc.perform(put(schedule).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":8,"kind":"MILESTONE","title":"Milestone","completed":false,"dueDate":"2027-04-01"}
+                        """)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(9));
+        UUID objective = fixtures.queryForObject("""
+                SELECT item_id FROM public.project_schedule_items WHERE project_id=? AND kind='OBJECTIVE'
+                """, UUID.class, project);
+        UUID milestone = fixtures.queryForObject("""
+                SELECT item_id FROM public.project_schedule_items WHERE project_id=? AND kind='MILESTONE'
+                """, UUID.class, project);
+        String remove = schedule + "/" + objective + "/remove";
+        String body = "{\"version\":9,\"reason\":\"Remove objective\"}";
+        mvc.perform(post(remove).session(formerCreator).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(remove).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(remove).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(10))
+                .andExpect(jsonPath("$.items.length()").value(1));
+        mvc.perform(post(remove).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        mvc.perform(post(schedule + "/" + milestone + "/remove").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"version\":10,\"reason\":\"Remove milestone\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(11));
+        mvc.perform(get(schedule).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        assertEquals(2, fixtures.queryForObject("""
+                SELECT count(*) FROM public.project_schedule_items WHERE project_id=? AND removed_at IS NOT NULL
+                """, Integer.class, project));
     }
 }
