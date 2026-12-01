@@ -261,3 +261,17 @@ uses version and reason. Schedule mutations are restricted to Pending Setup or f
 other finalized states are read-only for an effective PM. The finalized branches are not an authorization
 for finalization itself and must be verified end-to-end once lifecycle commands exist. No Task dependencies,
 review/training/acceptance/AAR scheduling, or lifecycle transitions are introduced here.
+
+### B4 V70 — permanent recipient eligibility invalidation
+
+Acceptance decisions remain immutable. Loss of recipient eligibility invalidates both agreement
+and verification decisions through a separate append-only ledger. Current projections never
+fall back to older decisions; restoration requires new decisions. The existing security lock
+serializes account, role, membership and Project relationship changes with decision commands.
+A current MEMBER grant must cover the original decision time continuously, including expiry.
+The cutover requires reconfirmation of all pre-V70 decisions because earlier transient losses
+cannot be reliably reconstructed. Security invalidation does not increment the Project version;
+future finalization must recheck readiness under the same lock. Trigger evidence records the
+source relation and time; existing protected operation histories retain actor attribution.
+No direct runtime ledger access is granted. Delivery verifier eligibility-loss invalidation
+(independent of recipient eligibility) and external recipient evidence remain separate requirements.

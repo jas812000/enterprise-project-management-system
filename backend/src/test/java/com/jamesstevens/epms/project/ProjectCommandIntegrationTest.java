@@ -786,6 +786,36 @@ class ProjectCommandIntegrationTest {
         assertEquals("PENDING/PENDING", criterionStatus(manager, project));
         assertTrue(flag(c, "SELECT version=16 FROM public.projects WHERE project_id=?", project));
         verifyAcceptanceHistory(c, project);
+        verifyPermanentRecipientInvalidation(c, manager, project, replacement, securityAdmin);
+    }
+
+    private static void verifyPermanentRecipientInvalidation(Connection c, UUID manager, UUID project,
+            UUID recipient, UUID securityAdmin) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_acceptance_invalidation_history i
+                JOIN public.project_acceptance_decision_history h ON h.event_id=i.decision_event_id
+                WHERE h.project_id=? AND h.designation_version=14
+                AND i.cause='RECIPIENT_ELIGIBILITY_LOST'
+                """, project));
+        // Reactivation is a privileged fixture, not a new runtime reactivation endpoint.
+        execute(c, "UPDATE public.users SET is_active=true WHERE user_id=?", recipient);
+        UUID grant = jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
+                securityAdmin, recipient, "MEMBER", "Restore recipient role");
+        assertNotNull(grant);
+        assertEquals("PENDING/PENDING", criterionStatus(recipient, project));
+        assertEquals("PENDING/PENDING", criterionStatus(manager, project));
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_rbac_revoke_role(?,?,?)", UUID.class,
+                securityAdmin, grant, "Revoke restored authority"));
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
+                securityAdmin, recipient, "MEMBER", "Restore authority again"));
+        assertEquals("PENDING/PENDING", criterionStatus(recipient, project));
+        assertThrows(SQLException.class, () -> execute(c,
+                "DELETE FROM public.project_acceptance_invalidation_history WHERE FALSE"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT count(*) FROM public.project_acceptance_invalidation_history", Long.class));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT public.epms_project_acceptance_decision_current(?)", Boolean.class, recipient));
     }
 
     private static void verifyDeliveryMembershipLoss(Connection c, UUID securityAdmin, UUID project,

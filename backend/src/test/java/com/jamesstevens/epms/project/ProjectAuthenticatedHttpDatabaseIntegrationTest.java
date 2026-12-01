@@ -1432,6 +1432,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(post(verification).session(delivery).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(decisionBody(5, 1))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(6)).andExpect(jsonPath("$.items[0].verificationStatus").value("VERIFIED"));
+        verifyHttpRecipientRoleRestoration(manager, criteria, criterion);
         String revised = """
                 {"version":6,"criterionId":"%s","title":"Criterion","measurement":"Revised","evidenceRequirement":"Report"}
                 """.formatted(criterion);
@@ -1444,6 +1445,37 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$.items[0].verificationStatus").value("PENDING"));
         mvc.perform(post(agreement).session(recipient).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(decisionBody(7, 1))).andExpect(status().isConflict());
+    }
+
+    private void verifyHttpRecipientRoleRestoration(MockHttpSession manager, String criteria, UUID criterion)
+            throws Exception {
+        UUID recipient = fixtures.queryForObject("""
+                SELECT r.recipient_user_id FROM public.project_acceptance_recipient_history r
+                JOIN public.project_acceptance_criteria c ON c.project_id=r.project_id
+                WHERE c.criterion_id=? ORDER BY r.project_version DESC LIMIT 1
+                """, UUID.class, criterion);
+        UUID actor = fixtures.queryForObject("""
+                SELECT u.user_id FROM public.users u JOIN public.security_user_roles a ON a.user_id=u.user_id
+                JOIN public.security_roles r ON r.role_id=a.role_id WHERE r.code='SYSTEM_ADMIN'
+                AND a.revoked_at IS NULL AND u.is_active AND NOT u.is_archived ORDER BY u.user_id LIMIT 1
+                """, UUID.class);
+        assertNotNull(actor);
+        assertEquals(1, fixtures.update("""
+                UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id=?
+                WHERE user_id=? AND revoked_at IS NULL AND role_id=(
+                 SELECT role_id FROM public.security_roles WHERE code='MEMBER')
+                """, actor, recipient));
+        mvc.perform(get(criteria).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"))
+                .andExpect(jsonPath("$.items[0].verificationStatus").value("PENDING"));
+        assertEquals(1, fixtures.update("""
+                INSERT INTO public.security_user_roles(user_id,role_id,granted_by_user_id)
+                SELECT ?,role_id,? FROM public.security_roles WHERE code='MEMBER'
+                """, recipient, actor));
+        mvc.perform(get(criteria).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(6))
+                .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"))
+                .andExpect(jsonPath("$.items[0].verificationStatus").value("PENDING"));
     }
 
     private void verifyScheduleRemovalHttp(MockHttpSession manager, MockHttpSession formerCreator,
