@@ -43,6 +43,15 @@ class LiveDatasourceIdentityOptInTest {
                 assertNotSame(app.getDataSource(), restricted.getDataSource());
                 verifyIdentity(app, "epms_app");
                 verifyIdentity(restricted, "epms_rbac_runtime");
+                verifyExecute(app, restricted, "epms_project_finalized_read(uuid,uuid)", false, true);
+                verifyExecute(app, restricted, "epms_project_publish(uuid,text,uuid,bigint)", false, true);
+                verifyExecute(app, restricted, "epms_project_external_evidence_read(uuid,uuid,uuid,bigint,integer)",
+                        false, true);
+                verifyExecute(app, restricted,
+                        "epms_project_external_evidence_action(uuid,text,uuid,uuid,uuid,bigint,bigint,boolean,uuid,text)",
+                        false, true);
+                verifyExecute(app, restricted,
+                        "epms_project_record_external_evidence(uuid,uuid,bigint,uuid,bigint,text,text)", false, true);
                 verifyExecute(app, restricted, "epms_user_provisioning_authority(uuid)", false, true);
                 verifyExecute(app, restricted, "epms_user_provision_member(uuid,text,text,text,text,text)",
                         false, true);

@@ -35,6 +35,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class ProjectCommandIntegrationTest {
+
+    private static final String B4_RECORD = "SELECT public.epms_project_record_external_evidence(?,?,?,?,?,?,?)";
+    private static final String B4_ACTION = "SELECT public.epms_project_external_evidence_action(?,?,?,?,?,?,?,?,?,?)";
+
     private static final String PUBLICATION = "SELECT public.epms_project_publish(?, ?, ?, ?)";
     private static final String ACCEPTANCE = "SELECT (public.epms_project_acceptance_decision(?, ?, ?, ?, ?, ?, ?, ?)"
             + "::jsonb->>'version')::bigint";
@@ -1057,6 +1061,7 @@ class ProjectCommandIntegrationTest {
         assertTrue(readiness(manager, project).contains("\"ready\": true"));
         verifyExternalEvidence(c, manager, project, criterion, lead, version + 3);
         verifyEvidenceReview(c, manager, project, criterion, lead, verifier);
+        verifyReconciliationSample(c, teamAdmin, manager, project, criterion, deliveryTeam, verifier);
     }
 
     private static void verifyExternalEvidence(Connection c, UUID manager, UUID project, UUID criterion,
@@ -1162,6 +1167,7 @@ class ProjectCommandIntegrationTest {
         assertTrue(flag(c, "SELECT lifecycle_status_code='PLANNED' FROM public.projects WHERE project_id=?", project));
         assertTrue(flag(c, "SELECT removed_at IS NOT NULL FROM public.project_schedule_items WHERE item_id=?", objective));
         verifyOperationalEvidence(c, manager, formerCreator, project, version + 2);
+        verifyEvidenceRaces(c, organizationId, teamAdmin, project);
 
     }
 
@@ -1243,5 +1249,97 @@ class ProjectCommandIntegrationTest {
                  AND NOT has_table_privilege('epms_rbac_runtime','public.project_finalization_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
                  AND NOT has_column_privilege('epms_rbac_runtime','public.projects','setup_status_code','UPDATE')
                 """));
+    }
+
+    private static void verifyReconciliationSample(Connection c, UUID teamAdmin, UUID manager, UUID project,
+            UUID criterion, UUID team, UUID verifier) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        long version = currentVersion(c, project);
+        long started = System.nanoTime();
+        for (int index = 0; index < 32; index++) {
+            assertEquals(++version, jdbc.queryForObject(ACCEPTANCE, Long.class, verifier,
+                    "VERIFICATION", project, version - 1, criterion, 2L, true, "Scale fixture"));
+        }
+        long writes = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        UUID membership = id(c, "SELECT team_membership_id FROM public.team_memberships"
+                + " WHERE team_id=? AND user_id=? AND left_at IS NULL", team, verifier);
+        started = System.nanoTime();
+        teams.leaveMember(teamAdmin, team, membership, "ADMINISTRATIVE", "OTHER", "Scale fixture removal");
+        long removal = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertEquals(version, currentVersion(c, project));
+        assertEquals("AGREED/PENDING", criterionStatus(manager, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=32 FROM public.project_acceptance_decision_history h
+                JOIN public.project_acceptance_invalidation_history i ON i.decision_event_id=h.event_id
+                WHERE h.project_id=? AND h.actor_user_id=? AND h.reason='Scale fixture'
+                AND i.cause='DELIVERY_VERIFIER_ELIGIBILITY_LOST'
+                """, project, verifier));
+        teams.joinMember(teamAdmin, team, verifier, "Scale fixture restore");
+        assertEquals("AGREED/PENDING", criterionStatus(manager, project));
+        assertEquals(version + 1, jdbc.queryForObject(ACCEPTANCE, Long.class, verifier,
+                "VERIFICATION", project, version, criterion, 2L, true, "Fresh scale verification"));
+        assertEquals("AGREED/VERIFIED", criterionStatus(manager, project));
+        System.out.printf("B4_SAMPLE decisions=32 write_ms=%d removal_ms=%d%n", writes, removal);
+    }
+
+    private static UUID recordRaceEvidence(Connection c, UUID actor, UUID project, UUID criterion,
+            String reference) throws SQLException {
+        assertNotNull(runtimeJdbc().queryForObject(B4_RECORD, String.class, actor, project,
+                currentVersion(c, project), criterion, 2L, "Race customer", reference));
+        return id(c, "SELECT evidence_id FROM public.project_external_acceptance_evidence"
+                + " WHERE project_id=? ORDER BY project_version DESC LIMIT 1", project);
+    }
+
+    private static void verifyEvidenceRaces(Connection c, UUID organizationId, UUID teamAdmin, UUID project)
+            throws Exception {
+        UUID criterion = id(c, "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?",
+                project);
+        UUID team = id(c, "SELECT team_id FROM public.project_team_participations"
+                + " WHERE project_id=? AND team_function_code='DELIVERY' AND ended_at IS NULL", project);
+        TeamCommandRepository teams = new TeamCommandRepository(runtimeJdbc());
+        UUID recorder = acceptanceMember(c, organizationId, "raceEvidenceRecorder");
+        UUID reviewer = acceptanceMember(c, organizationId, "raceEvidenceReviewer");
+        UUID membership = teams.joinMember(teamAdmin, team, recorder, "Race recorder");
+        teams.joinMember(teamAdmin, team, reviewer, "Race reviewer");
+        UUID evidence = recordRaceEvidence(c, recorder, project, criterion, "Race original");
+        UUID replacement = recordRaceEvidence(c, recorder, project, criterion, "Race replacement");
+        long version = currentVersion(c, project);
+        JdbcTemplate jdbc = runtimeJdbc();
+        List<String> result = race(
+                () -> { assertNotNull(jdbc.queryForObject(B4_ACTION, String.class, reviewer,
+                        "EXTERNAL_EVIDENCE_REVIEW", project, criterion, evidence, version, 2L, true, null, "Race"));
+                    return true; },
+                () -> { assertNotNull(jdbc.queryForObject(B4_ACTION, String.class, recorder,
+                        "EXTERNAL_EVIDENCE_SUPERSEDE", project, criterion, evidence, version, 2L, null,
+                        replacement, "Race")); return true; });
+        assertEquals(List.of("40001", "OK"), result);
+        assertEquals(version + 1, currentVersion(c, project));
+        assertTrue(flag(c, "SELECT (SELECT count(*) FROM public.project_external_evidence_review WHERE evidence_id=?)"
+                + " + (SELECT count(*) FROM public.project_external_evidence_supersession WHERE evidence_id=?)=1",
+                evidence, evidence));
+        verifyEvidenceAuthorityRace(c, teamAdmin, project, criterion, team, recorder, membership);
+    }
+
+    private static void verifyEvidenceAuthorityRace(Connection c, UUID teamAdmin, UUID project, UUID criterion,
+            UUID team, UUID recorder, UUID membership) throws Exception {
+        JdbcTemplate jdbc = runtimeJdbc();
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        long version = currentVersion(c, project);
+        var recorded = new java.util.concurrent.atomic.AtomicBoolean();
+        assertEquals(List.of("OK", "OK"), race(
+                () -> { recorded.set(jdbc.queryForObject(B4_RECORD, String.class, recorder, project,
+                        version, criterion, 2L, "Race customer", "Authority race") != null); return true; },
+                () -> { teams.leaveMember(teamAdmin, team, membership, "ADMINISTRATIVE", "OTHER",
+                        "Concurrent authority loss"); return true; }));
+        assertEquals(version + (recorded.get() ? 1 : 0), currentVersion(c, project));
+        assertTrue(flag(c, "SELECT count(*)=? FROM public.project_external_acceptance_evidence"
+                + " WHERE project_id=? AND evidence_reference='Authority race'", recorded.get() ? 1 : 0, project));
+        assertNull(jdbc.queryForObject(B4_RECORD, String.class, recorder, project, currentVersion(c, project),
+                criterion, 2L, "Race customer", "Denied after loss"));
+        teams.joinMember(teamAdmin, team, recorder, "Race restoration");
+        assertNotNull(jdbc.queryForObject(B4_RECORD, String.class, recorder, project, currentVersion(c, project),
+                criterion, 2L, "Race customer", "Fresh authorized evidence"));
+        System.out.println("B4_EVIDENCE_RACES completed");
     }
 }
