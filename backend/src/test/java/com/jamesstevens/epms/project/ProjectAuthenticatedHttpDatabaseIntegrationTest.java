@@ -1316,7 +1316,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private void verifyInitialAppointmentHttp(MockHttpSession system, UUID administrator) throws Exception {
         String creatorAddress = "b4-appointment-creator@example.invalid";
         String managerAddress = "b4-appointed-manager@example.invalid";
-        createActor("PROJECT_MANAGER", creatorAddress);
+        UUID creatorId = createActor("PROJECT_MANAGER", creatorAddress);
         UUID managerId = createActor("PROJECT_MANAGER", managerAddress);
         MockHttpSession creator = loginAddress(creatorAddress);
         MockHttpSession manager = loginAddress(managerAddress);
@@ -1343,6 +1343,35 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isConflict());
         verifyAcceptanceHttp(system, admin, manager, creator, administrator, project);
+        verifyManagerReplacementHttp(system, admin, manager, creator, project, creatorId);
+    }
+
+    private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
+            MockHttpSession manager, MockHttpSession creator, UUID project, UUID replacement) throws Exception {
+        String resource = "/api/projects/" + project;
+        String path = resource + "/appointments/project-manager/replace";
+        long version = publicationVersion(project);
+        String body = relationshipBody(version, replacement);
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(admin).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.substring(0, body.length() - 1) + ",\"actorUserId\":\"" + replacement + "\"}"))
+                .andExpect(status().isBadRequest());
+        assertEquals(version, publicationVersion(project));
+        mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 1));
+        mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        mvc.perform(get(resource + "/operational").session(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(resource + "/operational").session(creator)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectManagerUserId").value(replacement.toString()))
+                .andExpect(jsonPath("$.version").value(version + 1));
     }
 
     private MockHttpSession allocateHttpDelivery(MockHttpSession system, MockHttpSession admin,

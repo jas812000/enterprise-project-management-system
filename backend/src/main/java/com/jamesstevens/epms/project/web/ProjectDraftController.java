@@ -2,6 +2,7 @@ package com.jamesstevens.epms.project.web;
 
 import com.jamesstevens.epms.project.dto.ProjectDraftView;
 import com.jamesstevens.epms.project.service.ProjectDraftService;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -27,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProjectDraftController {
     private final ProjectDraftService drafts;
 
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
+            justification = "Spring injects a managed service; copying it would break dependency injection.")
     public ProjectDraftController(ProjectDraftService drafts) {
         this.drafts = drafts;
     }
@@ -108,6 +111,13 @@ public class ProjectDraftController {
     public RelationshipResult appointProjectManager(@PathVariable("id") UUID projectId,
                                                     @Valid @RequestBody RelationshipRequest request) {
         return new RelationshipResult(drafts.initialRelationship("APPOINT_PM", projectId, request.version(),
+                request.targetId(), request.reason()));
+    }
+
+    @PostMapping("/{id}/appointments/project-manager/replace")
+    public RelationshipResult replaceProjectManager(@PathVariable("id") UUID projectId,
+                                                    @Valid @RequestBody RelationshipRequest request) {
+        return new RelationshipResult(drafts.replaceManager(projectId, request.version(),
                 request.targetId(), request.reason()));
     }
 

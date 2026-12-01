@@ -359,7 +359,7 @@ class TeamPhysicalSchemaIntegrationTest {
         UUID development = id(sql, "SELECT section_id FROM public.project_organizational_sections "
                 + "WHERE operational_function_code='PROJECT_MANAGEMENT'");
         assertFalse(padAuthority(sql, admin, pad));
-        // Disposable fixture only: rollback restores all rows and both production guards.
+        // Disposable fixture only: rollback restores all rows and production guards.
         Connection connection = sql.getConnection();
         connection.setAutoCommit(false);
         try {
@@ -368,6 +368,8 @@ class TeamPhysicalSchemaIntegrationTest {
             UUID alternate = newUser(sql, org, "pad-alternate");
             sql.execute("ALTER TABLE public.security_user_roles DISABLE TRIGGER trg_pad_assignment_closed");
             sql.execute("ALTER TABLE public.project_management_assignments DISABLE TRIGGER trg_project_management_closed");
+            sql.execute("ALTER TABLE public.project_management_assignments "
+                    + "DISABLE TRIGGER trg_project_management_period_guard");
             padRoleFixture(sql, permanent);
             padRoleFixture(sql, acting);
             padRoleFixture(sql, alternate);

@@ -3,6 +3,7 @@ package com.jamesstevens.epms.project.service;
 import com.jamesstevens.epms.project.dto.ProjectDraftView;
 import com.jamesstevens.epms.project.repository.ProjectDraftRepository;
 import com.jamesstevens.epms.user.repository.UserRepository;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,6 +16,8 @@ public class ProjectDraftService {
     private final ProjectDraftRepository drafts;
     private final UserRepository users;
 
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
+            justification = "Spring injects managed repositories; copying them would break dependency injection.")
     public ProjectDraftService(ProjectDraftRepository drafts, UserRepository users) {
         this.drafts = drafts;
         this.users = users;
@@ -59,6 +62,16 @@ public class ProjectDraftService {
                 project, version, target, reason));
         if (result == null) {
             throw new AccessDeniedException("Project relationship operation denied");
+        }
+        return result;
+    }
+
+    public Long replaceManager(UUID project, Long version, UUID target, String reason) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        Long result = ProjectServiceSupport.execute(() -> drafts.replaceManager(actor, project, version,
+                target, reason));
+        if (result == null) {
+            throw new AccessDeniedException("Project manager replacement denied");
         }
         return result;
     }

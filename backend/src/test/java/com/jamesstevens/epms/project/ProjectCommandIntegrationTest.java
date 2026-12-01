@@ -1168,7 +1168,119 @@ class ProjectCommandIntegrationTest {
         assertTrue(flag(c, "SELECT removed_at IS NOT NULL FROM public.project_schedule_items WHERE item_id=?", objective));
         verifyOperationalEvidence(c, manager, formerCreator, project, version + 2);
         verifyEvidenceRaces(c, organizationId, teamAdmin, project);
+        verifyManagerReplacement(c, organizationId, admin, teamAdmin, manager, formerCreator, project);
 
+    }
+
+    private static void verifyManagerReplacement(Connection c, UUID org, UUID admin, UUID teamAdmin,
+            UUID oldManager, UUID creator, UUID project) throws Exception {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String replace = "SELECT public.epms_project_replace_manager(?, ?, ?, ?, ?)";
+        String read = "SELECT public.epms_project_finalized_read(?, ?)";
+        UUID candidate = user(c, org, "replacementManager");
+        UUID conflicting = user(c, org, "replacementConflict");
+        UUID ineligible = user(c, org, "replacementIneligible");
+        for (UUID actor : List.of(candidate, conflicting)) {
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, actor);
+        }
+        UUID development = id(c, """
+                SELECT team_id FROM public.project_team_participations WHERE project_id=?
+                AND team_function_code='DEVELOPMENT' AND ended_at IS NULL
+                """, project);
+        new TeamCommandRepository(jdbc).joinMember(teamAdmin, development, conflicting, "Replacement conflict");
+        long version = currentVersion(c, project);
+        assertNull(jdbc.queryForObject(replace, Long.class, oldManager, project, version, candidate, "Denied"));
+        assertNull(jdbc.queryForObject(replace, Long.class, teamAdmin, project, version, candidate, "Denied"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, conflicting, "Conflict"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, ineligible, "Ineligible"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, oldManager, "Same manager"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, candidate, " "));
+        assertEquals(version, currentVersion(c, project));
+        UUID previous = id(c, """
+                SELECT assignment_id FROM public.project_management_assignments WHERE project_id=?
+                AND ended_at IS NULL AND assignment_type='PERMANENT'
+                """, project);
+        Callable<Long> one = () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, candidate, "Concurrent planned handover");
+        Callable<Long> two = () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, creator, "Concurrent planned handover");
+        assertEquals(List.of("40001", "OK"), race(one, two));
+        assertEquals(version + 1, currentVersion(c, project));
+        UUID winner = id(c, "SELECT project_manager_user_id FROM public.projects WHERE project_id=?", project);
+        assertTrue(List.of(candidate, creator).contains(winner));
+        assertNull(jdbc.queryForObject(read, String.class, oldManager, project));
+        assertNotNull(jdbc.queryForObject(read, String.class, winner, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_manager_replacement_history h
+                JOIN public.project_management_assignments a ON a.assignment_id=h.previous_assignment_id
+                JOIN public.project_management_assignments b ON b.assignment_id=h.replacement_assignment_id
+                WHERE h.project_id=? AND h.actor_user_id=? AND h.project_version=? AND a.assignment_id=?
+                AND a.ended_at=b.appointed_at AND a.ended_by_user_id=h.actor_user_id
+                AND a.end_reason=h.reason AND b.user_id=? AND b.ended_at IS NULL
+                """, project, admin, version + 1, previous, winner));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_management_assignments WHERE project_id=?
+                AND assignment_type='PERMANENT' AND ended_at IS NULL
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_governance_denial_history
+                WHERE operation='REPLACE_PM' AND actor_user_id IN (?,?)
+                """, oldManager, teamAdmin));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_manager_replacement_history SET reason='Rewrite' WHERE project_id=?", project));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "UPDATE public.project_management_assignments SET end_reason='Rewrite' WHERE assignment_id=?",
+                previous));
+        verifyReplacementPrivileges(c);
+        verifyDraftReplacement(c, admin, oldManager, candidate, replace);
+    }
+
+    private static void verifyReplacementPrivileges(Connection c) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT pg_get_userbyid(proowner)='epms_rbac_function_owner' AND prosecdef
+                AND proconfig=ARRAY['search_path=pg_catalog']
+                FROM pg_proc WHERE oid='public.epms_project_replace_manager(uuid,uuid,bigint,uuid,text)'::regprocedure
+                """));
+        assertTrue(flag(c, """
+                SELECT has_function_privilege('epms_rbac_runtime',
+                 'public.epms_project_replace_manager(uuid,uuid,bigint,uuid,text)','EXECUTE')
+                AND NOT has_function_privilege('epms_app',
+                 'public.epms_project_replace_manager(uuid,uuid,bigint,uuid,text)','EXECUTE')
+                AND NOT has_function_privilege('epms_bootstrap_runtime',
+                 'public.epms_project_replace_manager(uuid,uuid,bigint,uuid,text)','EXECUTE')
+                AND NOT has_column_privilege('epms_rbac_runtime',
+                 'public.project_management_assignments','ended_at','UPDATE')
+                AND NOT has_table_privilege('epms_rbac_runtime',
+                 'public.project_manager_replacement_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                """));
+    }
+
+    private static void verifyDraftReplacement(Connection c, UUID admin, UUID oldManager, UUID candidate,
+            String replace) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String draft = "SELECT project_id FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        UUID pending = jdbc.queryForObject(draft, UUID.class, oldManager, "CREATE", null, null,
+                "Manager replacement draft", null, null, null, null);
+        assertNotNull(pending);
+        assertEquals(1L, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?, ?, ?, ?, ?, ?)",
+                Long.class, admin, "APPOINT_PM", pending, 0L, oldManager, "Initial"));
+        assertEquals(2L, jdbc.queryForObject(replace, Long.class,
+                admin, pending, 1L, candidate, "Planned draft handover"));
+        assertNull(jdbc.queryForObject(draft, UUID.class, oldManager, "READ", pending, null,
+                null, null, null, null, null));
+        assertEquals(pending, jdbc.queryForObject(draft, UUID.class, candidate, "READ", pending, null,
+                null, null, null, null, null));
+        assertTrue(flag(c, """
+                SELECT setup_status_code='PENDING_SETUP' AND lifecycle_status_code IS NULL AND version=2
+                FROM public.projects WHERE project_id=?
+                """, pending));
     }
 
     private static void verifyOperationalEvidence(Connection c, UUID manager, UUID outsider, UUID project,

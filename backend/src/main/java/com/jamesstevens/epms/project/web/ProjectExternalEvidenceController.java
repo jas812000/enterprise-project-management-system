@@ -2,6 +2,7 @@ package com.jamesstevens.epms.project.web;
 
 import com.jamesstevens.epms.project.service.ProjectDraftService;
 import com.jamesstevens.epms.project.web.ProjectDraftController.AcceptanceDecisionRequest;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -26,6 +27,8 @@ public class ProjectExternalEvidenceController {
 
     private final ProjectDraftService drafts;
 
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
+            justification = "Spring injects a managed service; copying it would break dependency injection.")
     public ProjectExternalEvidenceController(ProjectDraftService drafts) {
         this.drafts = drafts;
     }

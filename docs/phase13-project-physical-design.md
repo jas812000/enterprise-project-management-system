@@ -345,3 +345,23 @@ transition, new global permission, actual delivery acceptance or management repl
 introduced. V67 management replacement and succession remain B5 prerequisites. Tests extend
 existing disposable DB and authenticated HTTP publication fixtures for evidence review,
 self-review denial, supersession, confidential access and operational reads/intake/scheduling.
+
+### B5 V76 — planned Project Manager replacement (candidate)
+
+V76 enables a planned replacement by an eligible ORG_ADMIN with the existing
+PROJECT_MANAGER_APPOINT permission, for PENDING_SETUP and finalized PLANNED Projects.
+The existing PM role remains global; the outgoing manager loses this Project's appointment,
+not unrelated role grants or other Project assignments. The replacement must be an eligible
+HUMAN with current PM read/update/allocation authority, no PAD management assignment, no
+Development Team membership on this Project and no self-appointment. Existing acting or
+alternate periods block this command until their protected succession handling is implemented.
+The shared security lock precedes sorted credential locks and row locks; stale versions fail.
+The prior permanent period closes once with attributed reason and an identical boundary time
+for the new permanent period. Projection, version, draft snapshot and replacement audit are
+atomic. V70/V72 acceptance invalidation continues to reconcile eligibility changes. History is
+append-only; runtime direct table writes remain prohibited. No lifecycle transition is enabled.
+The authenticated POST /api/projects/{id}/appointments/project-manager/replace reuses the
+strict relationship request DTO, existing error mapping and restricted datasource.
+Disposable PostgreSQL and HTTP fixtures cover authorization, conflict, stale writes, race,
+projection/history, former manager access, CSRF and actor spoofing. PAD replacement, emergency
+succession, future lifecycle stages, Team replacement, and new conflict reconciliation remain B5.

@@ -45,6 +45,11 @@ public class ProjectDraftRepository {
                 Long.class, actor, operation, project, version, target, reason);
     }
 
+    public Long replaceManager(UUID actor, UUID project, Long version, UUID target, String reason) {
+        return jdbc.queryForObject("SELECT public.epms_project_replace_manager(?, ?, ?, ?, ?)",
+                Long.class, actor, project, version, target, reason);
+    }
+
     public String acceptanceDecision(UUID actor, String operation, UUID project, Long version,
                                      UUID target, Long revision, Boolean approved, String reason) {
         return jdbc.queryForObject("SELECT public.epms_project_acceptance_decision(?, ?, ?, ?, ?, ?, ?, ?)",
