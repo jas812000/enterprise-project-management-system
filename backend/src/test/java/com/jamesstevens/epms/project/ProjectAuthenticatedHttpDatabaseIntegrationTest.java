@@ -1346,6 +1346,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyManagerReplacementHttp(system, admin, manager, creator, project, creatorId);
         verifyPadReplacementHttp(system, admin, creator, project, creatorId);
         verifyManagementAlternateHttp(system, admin, creator, project);
+        verifyEmergencySuccessionHttp(system, admin, creator, project, administrator);
     }
 
     private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
@@ -1819,5 +1820,47 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(path).session(reviewSession)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].reviewStatus").value("PENDING"))
                 .andExpect(jsonPath("$.items[1].reviewStatus").value("SUPERSEDED"));
+    }
+
+    private void verifyEmergencySuccessionHttp(MockHttpSession system, MockHttpSession admin,
+            MockHttpSession manager, UUID project, UUID administrator) throws Exception {
+        String path = "/api/projects/" + project + "/management-alternates/PAD";
+        UUID incumbent = fixtures.queryForObject("""
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                AND assignment_type='PERMANENT' AND ended_at IS NULL
+                """, UUID.class);
+        UUID candidate = createActor("MEMBER", "b5-acting-pad@example.invalid");
+        long version = publicationVersion(project);
+        String designation = "{\"version\":" + version + ",\"incumbentAssignmentId\":\"" + incumbent
+                + "\",\"priority\":1,\"targetId\":\"" + candidate + "\",\"reason\":\"Emergency preparation\"}";
+        mvc.perform(post(path + "/designate").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(designation)).andExpect(status().isOk());
+        String activation = "{\"version\":" + (version + 1) + ",\"incumbentAssignmentId\":\"" + incumbent
+                + "\",\"reason\":\"Verified emergency\"}";
+        mvc.perform(post(path + "/activate").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(activation))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path + "/activate").session(admin).contentType(MediaType.APPLICATION_JSON).content(activation))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path + "/activate").session(system).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/activate").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/activate").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isConflict());
+        assertEquals(version + 1, publicationVersion(project));
+        assertEquals(1, fixtures.update("""
+                UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id=?
+                WHERE revoked_at IS NULL AND assignment_id=(SELECT role_assignment_id
+                 FROM public.project_pad_role_grant_provenance WHERE management_assignment_id=?)
+                """, administrator, incumbent));
+        mvc.perform(post(path + "/activate").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignmentType").value("ACTING"))
+                .andExpect(jsonPath("$.userId").value(candidate.toString()))
+                .andExpect(jsonPath("$.version").value(version + 2));
+        mvc.perform(post(path + "/activate").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isConflict());
+        assertEquals(version + 2, publicationVersion(project));
     }
 }

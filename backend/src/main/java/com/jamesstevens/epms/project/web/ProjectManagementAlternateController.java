@@ -1,6 +1,7 @@
 package com.jamesstevens.epms.project.web;
 
 import com.jamesstevens.epms.project.dto.ManagementAlternateRequest;
+import com.jamesstevens.epms.project.dto.ManagementSuccessionRequest;
 import com.jamesstevens.epms.project.service.ProjectManagementAlternateService;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/projects/{id}/management-alternates/{scope}")
 @ConditionalOnProperty(name = "epms.rbac.enabled", havingValue = "true")
 public class ProjectManagementAlternateController {
+    private static final String SCOPE = "scope";
     private final ProjectManagementAlternateService service;
 
     public ProjectManagementAlternateController(ProjectManagementAlternateService service) {
@@ -24,19 +26,25 @@ public class ProjectManagementAlternateController {
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public String read(@PathVariable("id") UUID project, @PathVariable("scope") String scope) {
+    public String read(@PathVariable("id") UUID project, @PathVariable(SCOPE) String scope) {
         return service.read(project, scope);
     }
 
     @PostMapping(value = "/designate", produces = MediaType.APPLICATION_JSON_VALUE)
-    public String designate(@PathVariable("id") UUID project, @PathVariable("scope") String scope,
+    public String designate(@PathVariable("id") UUID project, @PathVariable(SCOPE) String scope,
                             @Valid @RequestBody ManagementAlternateRequest request) {
         return service.change(project, scope, "DESIGNATE", request);
     }
 
     @PostMapping(value = "/remove", produces = MediaType.APPLICATION_JSON_VALUE)
-    public String remove(@PathVariable("id") UUID project, @PathVariable("scope") String scope,
+    public String remove(@PathVariable("id") UUID project, @PathVariable(SCOPE) String scope,
                          @Valid @RequestBody ManagementAlternateRequest request) {
         return service.change(project, scope, "REMOVE", request);
+    }
+
+    @PostMapping(value = "/activate", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String activate(@PathVariable("id") UUID project, @PathVariable(SCOPE) String scope,
+                           @Valid @RequestBody ManagementSuccessionRequest request) {
+        return service.activate(project, scope, request);
     }
 }

@@ -1,6 +1,7 @@
 package com.jamesstevens.epms.project.repository;
 
 import com.jamesstevens.epms.project.dto.ManagementAlternateRequest;
+import com.jamesstevens.epms.project.dto.ManagementSuccessionRequest;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,5 +27,10 @@ public class ProjectManagementAlternateRepository {
         return jdbc.queryForObject(COMMAND, String.class, actor, project, scope, operation,
                 request.version(), request.incumbentAssignmentId(), request.priority(), request.targetId(),
                 request.alternateAssignmentId(), request.reason());
+    }
+
+    public String activate(UUID actor, UUID project, String scope, ManagementSuccessionRequest request) {
+        return jdbc.queryForObject("SELECT public.epms_project_emergency_succession(?,?,?,?,?,?)", String.class,
+                actor, project, scope, request.version(), request.incumbentAssignmentId(), request.reason());
     }
 }

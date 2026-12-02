@@ -1,6 +1,7 @@
 package com.jamesstevens.epms.project.service;
 
 import com.jamesstevens.epms.project.dto.ManagementAlternateRequest;
+import com.jamesstevens.epms.project.dto.ManagementSuccessionRequest;
 import com.jamesstevens.epms.project.repository.ProjectManagementAlternateRepository;
 import com.jamesstevens.epms.user.repository.UserRepository;
 import java.util.UUID;
@@ -35,5 +36,10 @@ public class ProjectManagementAlternateService {
             throw new AccessDeniedException("Management alternate operation denied");
         }
         return result;
+    }
+
+    public String activate(UUID project, String scope, ManagementSuccessionRequest request) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return authorized(ProjectServiceSupport.execute(() -> repository.activate(actor, project, scope, request)));
     }
 }

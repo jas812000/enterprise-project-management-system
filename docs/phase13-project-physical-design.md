@@ -409,3 +409,13 @@ must first be explicitly removed from its dormant slot. No automatic activation 
 Read-time eligibility is advisory and must be rechecked at activation. V79/V80 must implement acting
 appointments, immediate security revocation, stale designation reconciliation, vacancy handling and
 notifications. Until then do not treat an alternate as an operational emergency successor.
+
+### B5.4 — V79 protected emergency management succession
+
+- An ORG_ADMIN with the existing scope-specific appointment permission may request emergency activation using the current Project version, incumbent assignment ID and a mandatory reason. The database verifies actual current incumbent authority; a reason alone is not evidence of an emergency. A healthy incumbent requires the planned replacement path.
+- Only the first currently eligible designated alternate is selected. The request cannot select a target. Self-activation and stale tokens are rejected. The global security lock and ordered credential locks serialize cross-Project PAD and Project-specific changes.
+- The incumbent and consumed alternate periods close in the same transaction as creation of a distinct ACTING appointment. PM authorization requires the Project pointer and active assignment; PAD authority requires a provenance-linked role grant. A prior PAD grant is revoked if still open, and a new acting grant is created and checked against all six PAD permissions.
+- The immutable succession history records the incumbent, consumed alternate, acting appointment, original priority, actor, reason, timestamp and context Project version. PAD role history and provenance remain append-only. No direct runtime table grants are added.
+- Planned permanent replacement or confirmation of the acting manager by another authorized administrator uses the established replacement endpoints. Remaining dormant alternates keep their original priorities. PAD appointment reads expose assignmentType; alternate reads use the current permanent or acting assignment ID.
+- V79 covers Pending Setup and finalized PLANNED Project contexts. If no eligible alternate exists, the explicit operation rejects the request atomically. V80 must integrate security-driven automatic closure, vacant scope handling, account and RBAC reconciliation, and notification production; V79 does not claim those behaviors. Later Project lifecycle support belongs to subsequent workstreams.
+- Acceptance: healthy-incumbent rejection, unauthenticated/unauthorized/CSRF rejection, priority fallback, stale and concurrent requests, role provenance, immutable history, acting scope, and planned confirmation through existing protected commands. Persistent deployment requires separately verified migration and privilege cleanup.
