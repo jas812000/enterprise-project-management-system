@@ -76,6 +76,25 @@ public class ProjectDraftService {
         return result;
     }
 
+    public String padAppointment(UUID project) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        String result = ProjectServiceSupport.execute(() -> drafts.padAppointment(actor, project));
+        if (result == null) {
+            throw new AccessDeniedException("PAD appointment read denied");
+        }
+        return result;
+    }
+
+    public Long replacePadManager(UUID project, Long version, UUID expectedAssignment, UUID target, String reason) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        Long result = ProjectServiceSupport.execute(() -> drafts.replacePadManager(actor, project, version,
+                expectedAssignment, target, reason));
+        if (result == null) {
+            throw new AccessDeniedException("PAD manager replacement denied");
+        }
+        return result;
+    }
+
     public String acceptanceDecision(String operation, UUID project, Long version, UUID target,
                                      Long revision, Boolean approved, String reason) {
         UUID actor = ProjectServiceSupport.actorId(users);

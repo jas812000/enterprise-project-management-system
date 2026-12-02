@@ -365,3 +365,28 @@ strict relationship request DTO, existing error mapping and restricted datasourc
 Disposable PostgreSQL and HTTP fixtures cover authorization, conflict, stale writes, race,
 projection/history, former manager access, CSRF and actor spoofing. PAD replacement, emergency
 succession, future lifecycle stages, Team replacement, and new conflict reconciliation remain B5.
+
+
+### B5 V77 — planned PAD Manager replacement (candidate)
+
+The existing permanent PAD appointment covers the organization-wide section. V77 retains the
+V67 context-Project command convention, with a separate current appointment read and replacement
+command. Only ORG_ADMIN with PAD_MANAGER_APPOINT may read the replacement token or perform the
+handover. Pending Setup and finalized PLANNED contexts are supported; other lifecycle states and
+archived Projects are not opened. Expected appointment ID and context Project version are both
+mandatory; a different context Project cannot bypass the section-wide stale-appointment check.
+The shared security lock precedes ordered credential locks and row locks. Candidate eligibility
+retains V67 active HUMAN, PM/AUDITOR and PAD conflict protections, and forbids self-appointment.
+The outgoing permanent assignment closes once, its provenanced role grant is revoked if still
+unrevoked, and the replacement receives a new assignment and exactly one provenanced grant.
+A previously revoked grant is retained without duplicate REVOKE history; explicit authorized
+reappointment is not automatic succession. All six existing PAD permissions must resolve for the
+replacement before commit. Only the context Project's version is advanced. Role grant/revocation,
+assignment periods, Project snapshot and immutable replacement event are one transaction.
+GET /api/projects/{id}/appointments/pad-manager returns the current token and Project version;
+POST on the /replace suffix requires expectedAssignmentId, targetId, version and reason.
+Runtime roles retain no direct history or management mutation grants. Existing PM, Team and
+lifecycle protections remain unchanged. Tests exercise cross-Project replacement races, stale
+requests, provenance, already-revoked grant handling, privilege boundaries and authenticated HTTP.
+Emergency alternate designation, automatic succession and security-triggered appointment closure
+remain B5.3–B5.5. Task-level self-review, later lifecycle states and notifications remain deferred.

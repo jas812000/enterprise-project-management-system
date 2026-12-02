@@ -50,6 +50,17 @@ public class ProjectDraftRepository {
                 Long.class, actor, project, version, target, reason);
     }
 
+    public String padAppointment(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_read_pad_appointment(?, ?)",
+                String.class, actor, project);
+    }
+
+    public Long replacePadManager(UUID actor, UUID project, Long version, UUID expectedAssignment,
+                                  UUID target, String reason) {
+        return jdbc.queryForObject("SELECT public.epms_project_replace_pad_manager(?, ?, ?, ?, ?, ?)",
+                Long.class, actor, project, version, expectedAssignment, target, reason);
+    }
+
     public String acceptanceDecision(UUID actor, String operation, UUID project, Long version,
                                      UUID target, Long revision, Boolean approved, String reason) {
         return jdbc.queryForObject("SELECT public.epms_project_acceptance_decision(?, ?, ?, ?, ?, ?, ?, ?)",

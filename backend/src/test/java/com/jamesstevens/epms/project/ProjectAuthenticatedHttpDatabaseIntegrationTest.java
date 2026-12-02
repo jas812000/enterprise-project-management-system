@@ -1344,6 +1344,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(status().isConflict());
         verifyAcceptanceHttp(system, admin, manager, creator, administrator, project);
         verifyManagerReplacementHttp(system, admin, manager, creator, project, creatorId);
+        verifyPadReplacementHttp(system, admin, creator, project, creatorId);
     }
 
     private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
@@ -1372,6 +1373,56 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(resource + "/operational").session(creator)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.projectManagerUserId").value(replacement.toString()))
                 .andExpect(jsonPath("$.version").value(version + 1));
+    }
+
+    private void verifyPadReplacementHttp(MockHttpSession system, MockHttpSession admin,
+            MockHttpSession projectManager, UUID project, UUID conflicting) throws Exception {
+        String path = "/api/projects/" + project + "/appointments/pad-manager";
+        String replace = path + "/replace";
+        UUID previous = fixtures.queryForObject("""
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                AND assignment_type='PERMANENT' AND ended_at IS NULL
+                """, UUID.class);
+        UUID previousUser = fixtures.queryForObject("""
+                SELECT user_id FROM public.project_management_assignments WHERE assignment_id=?
+                """, UUID.class, previous);
+        UUID candidate = createActor("MEMBER", "b5-pad-replacement@example.invalid");
+        long version = publicationVersion(project);
+        String body = padReplacementBody(version, previous, candidate);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(projectManager)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignmentId").value(previous.toString()))
+                .andExpect(jsonPath("$.version").value(version));
+        mvc.perform(post(replace).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(replace).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(replace).session(admin).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(replace).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(relationshipBody(version, candidate))).andExpect(status().isBadRequest());
+        mvc.perform(post(replace).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(padReplacementBody(version, previous, conflicting))).andExpect(status().isConflict());
+        assertEquals(version, publicationVersion(project));
+        mvc.perform(post(replace).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 1));
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(candidate.toString()));
+        mvc.perform(post(replace).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(padReplacementBody(version + 1, previous, previousUser))).andExpect(status().isConflict());
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT NOT public.epms_project_pad_has_authority(?,section_id,'PROJECT_PAD_OVERSIGHT_READ')
+                 AND public.epms_project_pad_has_authority(?,section_id,'PROJECT_PAD_OVERSIGHT_READ')
+                FROM public.project_management_assignments WHERE assignment_id=?
+                """, Boolean.class, previousUser, candidate, previous)));
+    }
+
+    private static String padReplacementBody(long version, UUID previous, UUID candidate) {
+        String body = relationshipBody(version, candidate);
+        return body.substring(0, body.length() - 1) + ",\"expectedAssignmentId\":\"" + previous + "\"}";
     }
 
     private MockHttpSession allocateHttpDelivery(MockHttpSession system, MockHttpSession admin,

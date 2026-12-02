@@ -641,6 +641,145 @@ class ProjectCommandIntegrationTest {
         verifyAcceptanceDecisions(c, organizationId, admin, teamAdmin, manager, assurance, leader, project);
         verifyScheduleRemoval(c, manager, creator, project);
         verifyFinalization(c, organizationId, admin, teamAdmin, manager, assurance, creator, project);
+        verifyPadReplacement(c, organizationId, admin, teamAdmin, manager, assurance, project, section);
+    }
+
+    private static void verifyPadReplacement(Connection c, UUID org, UUID admin, UUID securityAdmin,
+            UUID projectManager, UUID previousUser, UUID project, UUID section) throws Exception {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String read = "SELECT public.epms_project_read_pad_appointment(?,?)";
+        String replace = "SELECT public.epms_project_replace_pad_manager(?,?,?,?,?,?)";
+        UUID candidate = user(c, org, "padReplacementCandidate");
+        UUID alternate = user(c, org, "padReplacementContender");
+        UUID auditor = user(c, org, "padReplacementAuditor");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='AUDITOR'
+                """, auditor);
+        UUID previous = id(c, """
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE section_id=? AND assignment_type='PERMANENT' AND ended_at IS NULL
+                """, section);
+        UUID previousGrant = id(c, """
+                SELECT role_assignment_id FROM public.project_pad_role_grant_provenance
+                WHERE management_assignment_id=?
+                """, previous);
+        long version = currentVersion(c, project);
+        assertTrue(jdbc.queryForObject(read, String.class, admin, project).contains(previous.toString()));
+        assertNull(jdbc.queryForObject(read, String.class, previousUser, project));
+        assertNull(jdbc.queryForObject(replace, Long.class, securityAdmin, project,
+                version, previous, candidate, "Denied"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, previous, projectManager, "PM conflict"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, previous, auditor, "Auditor conflict"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, previous, previousUser, "Same PAD Manager"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, previous, candidate, " "));
+        assertEquals(version, currentVersion(c, project));
+        UUID otherProject = jdbc.queryForObject(
+                "SELECT project_id FROM public.epms_project_draft(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                UUID.class, projectManager, "CREATE", null, null, "PAD cross-Project race", null, null, null, null);
+        assertNotNull(otherProject);
+        long otherVersion = currentVersion(c, otherProject);
+        assertTrue(jdbc.queryForObject(read, String.class, admin, otherProject).contains(previous.toString()));
+        Callable<Long> one = () -> jdbc.queryForObject(replace, Long.class,
+                admin, project, version, previous, candidate, "Planned PAD handover");
+        Callable<Long> two = () -> jdbc.queryForObject(replace, Long.class,
+                admin, otherProject, otherVersion, previous, alternate, "Concurrent PAD handover");
+        assertEquals(List.of("40001", "OK"), race(one, two));
+        assertEquals(1L, currentVersion(c, project) - version + currentVersion(c, otherProject) - otherVersion);
+        UUID winner = id(c, """
+                SELECT user_id FROM public.project_management_assignments
+                WHERE section_id=? AND assignment_type='PERMANENT' AND ended_at IS NULL
+                """, section);
+        assertTrue(List.of(candidate, alternate).contains(winner));
+        verifyPadReplacementHistory(c, section, admin, previous, previousGrant, previousUser, winner);
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(replace, Long.class,
+                admin, otherProject, currentVersion(c, otherProject), previous, previousUser, "Stale handover"));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_pad_manager_replacement_history SET reason='Rewrite' WHERE FALSE"));
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "UPDATE public.project_management_assignments SET end_reason='Rewrite' WHERE assignment_id=?",
+                previous));
+        verifyPadReplacementPrivileges(c);
+        verifyRevokedPadReplacement(c, admin, securityAdmin, previousUser, winner, section, otherProject);
+    }
+
+    private static void verifyPadReplacementHistory(Connection c, UUID section, UUID admin,
+            UUID previous, UUID previousGrant, UUID previousUser, UUID winner) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_pad_manager_replacement_history h
+                JOIN public.project_management_assignments a ON a.assignment_id=h.previous_assignment_id
+                JOIN public.project_management_assignments b ON b.assignment_id=h.replacement_assignment_id
+                JOIN public.security_user_roles old_role ON old_role.assignment_id=h.previous_role_assignment_id
+                JOIN public.security_user_roles new_role ON new_role.assignment_id=h.replacement_role_assignment_id
+                JOIN public.project_pad_role_grant_provenance g ON g.role_assignment_id=new_role.assignment_id
+                WHERE h.section_id=? AND h.actor_user_id=? AND a.assignment_id=? AND old_role.assignment_id=?
+                AND a.ended_at=b.appointed_at AND a.ended_by_user_id=h.actor_user_id AND a.end_reason=h.reason
+                AND old_role.user_id=a.user_id AND old_role.revoked_at IS NOT NULL
+                AND old_role.revoked_by_user_id=h.actor_user_id AND b.user_id=? AND b.ended_at IS NULL
+                AND new_role.user_id=b.user_id AND new_role.revoked_at IS NULL
+                AND g.management_assignment_id=b.assignment_id
+                """, section, admin, previous, previousGrant, winner));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.security_role_assignment_history
+                WHERE assignment_id=? AND action='REVOKE' AND actor_user_id=?
+                """, previousGrant, admin));
+        assertTrue(flag(c, """
+                SELECT NOT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
+                 AND public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
+                """, previousUser, section, winner, section));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_management_assignments
+                WHERE section_id=? AND assignment_type='PERMANENT' AND ended_at IS NULL
+                """, section));
+    }
+
+    private static void verifyRevokedPadReplacement(Connection c, UUID admin, UUID securityAdmin,
+            UUID previousUser, UUID winner, UUID section, UUID project) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        UUID assignment = id(c, """
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE section_id=? AND user_id=? AND ended_at IS NULL
+                """, section, winner);
+        UUID grant = id(c, """
+                SELECT role_assignment_id FROM public.project_pad_role_grant_provenance
+                WHERE management_assignment_id=?
+                """, assignment);
+        assertEquals(grant, jdbc.queryForObject("SELECT public.epms_rbac_revoke_role(?,?,?)", UUID.class,
+                securityAdmin, grant, "Revoke incumbent authority"));
+        long version = currentVersion(c, project);
+        assertEquals(version + 1, jdbc.queryForObject("SELECT public.epms_project_replace_pad_manager(?,?,?,?,?,?)",
+                Long.class, admin, project, version, assignment, previousUser, "Explicit planned reappointment"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.security_role_assignment_history
+                WHERE assignment_id=? AND action='REVOKE'
+                """, grant));
+        assertTrue(flag(c, """
+                SELECT NOT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
+                 AND public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
+                """, winner, section, previousUser, section));
+    }
+
+    private static void verifyPadReplacementPrivileges(Connection c) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT count(*)=2 AND bool_and(pg_get_userbyid(proowner)='epms_rbac_function_owner'
+                 AND prosecdef AND proconfig=ARRAY['search_path=pg_catalog'])
+                FROM pg_proc WHERE oid IN ('public.epms_project_read_pad_appointment(uuid,uuid)'::regprocedure,
+                 'public.epms_project_replace_pad_manager(uuid,uuid,bigint,uuid,uuid,text)'::regprocedure)
+                """));
+        assertTrue(flag(c, """
+                SELECT has_function_privilege('epms_rbac_runtime',
+                 'public.epms_project_replace_pad_manager(uuid,uuid,bigint,uuid,uuid,text)','EXECUTE')
+                AND NOT has_function_privilege('epms_app',
+                 'public.epms_project_replace_pad_manager(uuid,uuid,bigint,uuid,uuid,text)','EXECUTE')
+                AND NOT has_function_privilege('epms_bootstrap_runtime',
+                 'public.epms_project_replace_pad_manager(uuid,uuid,bigint,uuid,uuid,text)','EXECUTE')
+                AND NOT has_table_privilege('epms_rbac_runtime',
+                 'public.project_pad_manager_replacement_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                """));
     }
 
     private static void verifyDevelopmentAllocation(Connection c, UUID organizationId, UUID admin,
