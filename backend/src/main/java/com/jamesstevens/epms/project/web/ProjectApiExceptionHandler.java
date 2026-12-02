@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         ProjectGovernanceController.class,
         ProjectDraftController.class,
         ProjectExternalEvidenceController.class,
-        ProjectPadManagementController.class
+        ProjectPadManagementController.class,
+        ProjectManagementAlternateController.class
 })
 public class ProjectApiExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})

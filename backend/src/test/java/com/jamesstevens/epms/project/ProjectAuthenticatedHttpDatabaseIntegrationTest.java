@@ -1345,6 +1345,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyAcceptanceHttp(system, admin, manager, creator, administrator, project);
         verifyManagerReplacementHttp(system, admin, manager, creator, project, creatorId);
         verifyPadReplacementHttp(system, admin, creator, project, creatorId);
+        verifyManagementAlternateHttp(system, admin, creator, project);
     }
 
     private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
@@ -1418,6 +1419,45 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                  AND public.epms_project_pad_has_authority(?,section_id,'PROJECT_PAD_OVERSIGHT_READ')
                 FROM public.project_management_assignments WHERE assignment_id=?
                 """, Boolean.class, previousUser, candidate, previous)));
+    }
+
+    private void verifyManagementAlternateHttp(MockHttpSession system, MockHttpSession admin,
+            MockHttpSession manager, UUID project) throws Exception {
+        String path = "/api/projects/" + project + "/management-alternates/PAD";
+        UUID incumbent = fixtures.queryForObject("""
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                AND assignment_type='PERMANENT' AND ended_at IS NULL
+                """, UUID.class);
+        UUID candidate = createActor("MEMBER", "b5-dormant-pad@example.invalid");
+        long version = publicationVersion(project);
+        String body = "{\"version\":" + version + ",\"incumbentAssignmentId\":\"" + incumbent
+                + "\",\"priority\":1,\"targetId\":\"" + candidate + "\",\"reason\":\"Emergency preparation\"}";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.incumbentAssignmentId").value(incumbent.toString()));
+        mvc.perform(post(path + "/designate").session(admin).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path + "/designate").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/designate").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.alternates[0].userId").value(candidate.toString()))
+                .andExpect(jsonPath("$.alternates[0].eligible").value(true));
+        mvc.perform(post(path + "/designate").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+        UUID slot = fixtures.queryForObject("""
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE user_id=? AND ended_at IS NULL AND assignment_type='ALTERNATE'
+                """, UUID.class, candidate);
+        String removal = "{\"version\":" + (version + 1) + ",\"incumbentAssignmentId\":\"" + incumbent
+                + "\",\"priority\":1,\"alternateAssignmentId\":\"" + slot + "\",\"reason\":\"Withdraw\"}";
+        mvc.perform(post(path + "/remove").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(removal)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.alternates").isEmpty());
+        assertEquals(version + 2, publicationVersion(project));
     }
 
     private static String padReplacementBody(long version, UUID previous, UUID candidate) {

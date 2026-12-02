@@ -390,3 +390,22 @@ lifecycle protections remain unchanged. Tests exercise cross-Project replacement
 requests, provenance, already-revoked grant handling, privilege boundaries and authenticated HTTP.
 Emergency alternate designation, automatic succession and security-triggered appointment closure
 remain B5.3–B5.5. Task-level self-review, later lifecycle states and notifications remain deferred.
+
+
+## B5.3 V78 — protected dormant management alternate designation
+
+The ORG_ADMIN appointment permissions protect PM (Project) and PAD (section) alternate reads,
+designations and removals through the existing Pending Setup / finalized PLANNED context.
+Slots 1 and 2 retain immutable assignment IDs and period history. A change requires a current
+permanent incumbent token, the context Project version and an exact empty/occupied slot token.
+The global security lock serializes PAD changes across Projects; no runtime table grants are added.
+The designation never grants an RBAC role or acting authority. PM candidates already require the
+underlying PM permissions and must not have a Development membership conflict on that Project.
+PAD candidates must be active HUMAN users without incompatible PM, PAD or AUDITOR authority.
+An eligible dormant PAD assignment does not disqualify itself in the read-time eligibility check.
+The operation records an immutable actor/reason/version event; the closed period cannot be rewritten.
+Planned replacement retains unrelated dormant slots; an alternate selected for a permanent appointment
+must first be explicitly removed from its dormant slot. No automatic activation is enabled.
+Read-time eligibility is advisory and must be rechecked at activation. V79/V80 must implement acting
+appointments, immediate security revocation, stale designation reconciliation, vacancy handling and
+notifications. Until then do not treat an alternate as an operational emergency successor.

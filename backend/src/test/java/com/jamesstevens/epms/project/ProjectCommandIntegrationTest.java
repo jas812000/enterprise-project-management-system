@@ -704,6 +704,7 @@ class ProjectCommandIntegrationTest {
                 "UPDATE public.project_management_assignments SET end_reason='Rewrite' WHERE assignment_id=?",
                 previous));
         verifyPadReplacementPrivileges(c);
+        verifyPadAlternates(c, org, admin, securityAdmin, project, otherProject, section);
         verifyRevokedPadReplacement(c, admin, securityAdmin, previousUser, winner, section, otherProject);
     }
 
@@ -1379,6 +1380,124 @@ class ProjectCommandIntegrationTest {
                 previous));
         verifyReplacementPrivileges(c);
         verifyDraftReplacement(c, admin, oldManager, candidate, replace);
+        verifyProjectAlternates(c, org, admin, oldManager, candidate);
+    }
+
+    private static final String ALTERNATES = "SELECT public.epms_project_management_alternates(?,?,?,?,?,?,?,?,?,?)";
+
+    private static UUID alternateIncumbent(Connection c, UUID scope, String kind) throws SQLException {
+        return id(c, """
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE ended_at IS NULL AND assignment_type='PERMANENT'
+                AND ((?='PM' AND project_id=?) OR (?='PAD' AND section_id=?))
+                """, kind, scope, kind, scope);
+    }
+
+    private static String readAlternates(UUID actor, UUID project, String scope) {
+        return runtimeJdbc().queryForObject(ALTERNATES, String.class, actor, project, scope, "READ",
+                null, null, null, null, null, null);
+    }
+
+    private static String designateAlternate(UUID admin, UUID project, String scope, long version,
+            UUID incumbent, int priority, UUID target) {
+        return runtimeJdbc().queryForObject(ALTERNATES, String.class, admin, project, scope, "DESIGNATE",
+                version, incumbent, priority, target, null, "Emergency preparation");
+    }
+
+    private static String removeAlternate(UUID admin, UUID project, String scope, long version,
+            UUID incumbent, int priority, UUID slot) {
+        return runtimeJdbc().queryForObject(ALTERNATES, String.class, admin, project, scope, "REMOVE",
+                version, incumbent, priority, null, slot, "Designation withdrawn");
+    }
+
+    private static UUID alternateSlot(Connection c, UUID target) throws SQLException {
+        return id(c, """
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE user_id=? AND assignment_type='ALTERNATE' AND ended_at IS NULL
+                """, target);
+    }
+
+    private static void verifyProjectAlternates(Connection c, UUID org, UUID admin, UUID manager,
+            UUID replacement) throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        UUID project = jdbc.queryForObject("SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
+                UUID.class, manager, "CREATE", null, null, "Dormant PM fixture", null, null, null, null);
+        assertNotNull(project);
+        assertEquals(1L, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                Long.class, admin, "APPOINT_PM", project, 0L, manager, "Initial"));
+        UUID incumbent = alternateIncumbent(c, project, "PM");
+        UUID candidate = user(c, org, "dormantPmCandidate");
+        UUID ineligible = user(c, org, "dormantPmIneligible");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                """, candidate);
+        assertNull(readAlternates(candidate, project, "PM"));
+        assertNull(designateAlternate(candidate, project, "PM", 1L, incumbent, 1, ineligible));
+        assertThrows(DataAccessException.class,
+                () -> designateAlternate(admin, project, "PM", 1L, incumbent, 1, ineligible));
+        assertThrows(DataAccessException.class,
+                () -> designateAlternate(admin, project, "PM", 1L, incumbent, 3, candidate));
+        assertTrue(designateAlternate(admin, project, "PM", 1L, incumbent, 1, candidate)
+                .contains(candidate.toString()));
+        UUID slot = alternateSlot(c, candidate);
+        assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", candidate, project));
+        assertNull(jdbc.queryForObject("SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
+                UUID.class, candidate, "READ", project, null, null, null, null, null, null));
+        assertThrows(DataAccessException.class,
+                () -> designateAlternate(admin, project, "PM", 1L, incumbent, 2, replacement));
+        assertThrows(DataAccessException.class,
+                () -> designateAlternate(admin, project, "PM", 2L, incumbent, 2, candidate));
+        assertEquals(3L, jdbc.queryForObject("SELECT public.epms_project_replace_manager(?,?,?,?,?)",
+                Long.class, admin, project, 2L, replacement, "Ordinary planned replacement"));
+        assertEquals(slot, alternateSlot(c, candidate));
+        UUID next = alternateIncumbent(c, project, "PM");
+        assertThrows(DataAccessException.class,
+                () -> removeAlternate(admin, project, "PM", 3L, incumbent, 1, slot));
+        assertTrue(removeAlternate(admin, project, "PM", 3L, next, 1, slot).contains("[]"));
+        verifyAlternateHistory(c, slot, admin);
+    }
+
+    private static void verifyPadAlternates(Connection c, UUID org, UUID admin, UUID outsider,
+            UUID project, UUID other, UUID section) throws SQLException {
+        UUID candidate = user(c, org, "dormantPadCandidate");
+        UUID second = user(c, org, "dormantPadSecond");
+        UUID incumbent = alternateIncumbent(c, section, "PAD");
+        long version = currentVersion(c, project);
+        long otherVersion = currentVersion(c, other);
+        assertNull(readAlternates(outsider, project, "PAD"));
+        assertTrue(designateAlternate(admin, project, "PAD", version, incumbent, 1, candidate)
+                .contains(candidate.toString()));
+        UUID slot = alternateSlot(c, candidate);
+        assertTrue(readAlternates(admin, other, "PAD").contains(slot.toString()));
+        assertThrows(DataAccessException.class,
+                () -> designateAlternate(admin, other, "PAD", otherVersion, incumbent, 1, second));
+        assertTrue(designateAlternate(admin, other, "PAD", otherVersion, incumbent, 2, second)
+                .contains(second.toString()));
+        assertTrue(flag(c, """
+                SELECT NOT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
+                AND NOT EXISTS (SELECT 1 FROM public.project_pad_role_grant_provenance
+                 WHERE management_assignment_id=?)
+                """, candidate, section, slot));
+        assertTrue(removeAlternate(admin, project, "PAD", version + 1, incumbent, 1, slot)
+                .contains(second.toString()));
+        verifyAlternateHistory(c, slot, admin);
+        UUID secondSlot = alternateSlot(c, second);
+        assertTrue(removeAlternate(admin, other, "PAD", otherVersion + 1, incumbent, 2, secondSlot)
+                .contains("[]"));
+        verifyAlternateHistory(c, secondSlot, admin);
+    }
+
+    private static void verifyAlternateHistory(Connection c, UUID slot, UUID admin) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_management_alternate_history h
+                JOIN public.project_management_assignments m ON m.assignment_id=h.assignment_id
+                WHERE h.assignment_id=? AND h.actor_user_id=? AND m.ended_at IS NOT NULL
+                """, slot, admin));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_management_alternate_history SET reason='Rewrite' WHERE FALSE"));
+        assertThrows(DataAccessException.class, () -> runtimeJdbc().update(
+                "UPDATE public.project_management_assignments SET end_reason='Rewrite' WHERE assignment_id=?", slot));
     }
 
     private static void verifyReplacementPrivileges(Connection c) throws SQLException {
