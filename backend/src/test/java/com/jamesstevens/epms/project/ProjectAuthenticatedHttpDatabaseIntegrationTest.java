@@ -1348,6 +1348,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyPadReplacementHttp(system, admin, creator, project, creatorId);
         verifyManagementAlternateHttp(system, admin, creator, project);
         verifyEmergencySuccessionHttp(system, admin, creator, project, systemActor);
+        verifyTeamChangeHttp(system, admin, creator, project);
     }
 
     private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
@@ -1869,5 +1870,28 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isConflict());
         mvc.perform(get(path).session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.incumbentAssignmentId").isNotEmpty());
+    }
+
+    private void verifyTeamChangeHttp(MockHttpSession system, MockHttpSession admin,
+            MockHttpSession manager, UUID project) throws Exception {
+        UUID participation = fixtures.queryForObject("""
+                SELECT participation_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DEVELOPMENT' AND ended_at IS NULL
+                """, UUID.class, project);
+        long version = publicationVersion(project);
+        String path = "/api/projects/" + project + "/team-allocations/remove";
+        String body = "{\"version\":" + version + ",\"participationId\":\"" + participation
+                + "\",\"reasonCode\":\"OTHER\",\"reason\":\"Remove final Team\"}";
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        assertEquals(version, publicationVersion(project));
     }
 }

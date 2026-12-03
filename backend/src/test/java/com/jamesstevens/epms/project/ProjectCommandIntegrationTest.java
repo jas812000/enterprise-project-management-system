@@ -147,6 +147,7 @@ class ProjectCommandIntegrationTest {
                     SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
                     """, emergencyAdmin);
             verifyEmergencySuccession(c, org, emergencyAdmin, teamAdmin);
+            verifyTeamChanges(c, org, emergencyAdmin, teamAdmin);
             verifySecurityVacancies(c, org, emergencyAdmin, teamAdmin);
         }
     }
@@ -1891,5 +1892,66 @@ class ProjectCommandIntegrationTest {
                 """, Object.class, securityAdmin, candidate, UUID.randomUUID(), "ACCOUNT", true, "Unauthorized"));
         assertThrows(SQLException.class, () -> execute(c,
                 "DELETE FROM public.project_management_revocation_history WHERE FALSE"));
+    }
+
+    private static void verifyTeamChanges(Connection c, UUID org, UUID admin, UUID securityAdmin) throws Exception {
+        UUID manager = user(c, org, "teamChangeManager");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                """, manager);
+        JdbcTemplate jdbc = runtimeJdbc();
+        UUID project = jdbc.queryForObject("SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
+                UUID.class, manager, "CREATE", null, null, "Team change fixture", null, null, null, null);
+        String initial = "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)";
+        assertEquals(1L, jdbc.queryForObject(initial, Long.class, admin, "APPOINT_PM", project, 0L, manager, "Initial"));
+        UUID section = id(c, """
+                SELECT section_id FROM public.project_organizational_sections
+                WHERE organization_id=? AND operational_function_code='PROJECT_MANAGEMENT'
+                """, org);
+        UUID first = changeTeamFixture(c, org, admin, securityAdmin, section, "V81 Alpha Development");
+        UUID second = changeTeamFixture(c, org, admin, securityAdmin, section, "V81 Beta Engineering");
+        assertEquals(2L, jdbc.queryForObject(initial, Long.class, manager, "ALLOCATE_TEAM", project, 1L, first, "Allocate"));
+        UUID prior = id(c, "SELECT participation_id FROM public.project_team_participations WHERE project_id=?", project);
+        String change = "SELECT public.epms_project_change_team(?,?,?,?,?,?,?,?)";
+        assertNull(jdbc.queryForObject(change, Long.class, admin, project, "REMOVE_TEAM", 2L, prior,
+                null, "OTHER", "Denied"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(change, Long.class, manager, project,
+                "REPLACE_TEAM", 2L, prior, first, "REASSIGNMENT", "Same Team"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(change, Long.class, manager, project,
+                "REMOVE_TEAM", 2L, prior, null, "OTHER", " "));
+        assertEquals(2L, currentVersion(c, project));
+        Callable<Long> replace = () -> jdbc.queryForObject(change, Long.class, manager, project,
+                "REPLACE_TEAM", 2L, prior, second, "REASSIGNMENT", "Replace Team");
+        assertEquals(List.of("40001", "OK"), race(replace, replace));
+        UUID next = id(c, """
+                SELECT participation_id FROM public.project_team_participations WHERE project_id=? AND ended_at IS NULL
+                """, project);
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_team_change_history h
+                JOIN public.project_team_participations a ON a.participation_id=h.previous_participation_id
+                JOIN public.project_team_participations b ON b.participation_id=h.replacement_participation_id
+                WHERE h.previous_participation_id=? AND h.replacement_participation_id=? AND h.actor_user_id=?
+                AND a.ended_at=b.assigned_at AND b.team_id=? AND a.ended_by_user_id=h.actor_user_id
+                """, prior, next, manager, second));
+        assertEquals(4L, jdbc.queryForObject(change, Long.class, manager, project, "REMOVE_TEAM", 3L, next,
+                null, "OTHER", "Remove Team"));
+        assertTrue(flag(c, """
+                SELECT count(*)=0 FROM public.project_team_participations WHERE project_id=? AND ended_at IS NULL
+                """, project));
+        assertThrows(DataAccessException.class, () -> jdbc.update("DELETE FROM public.project_team_change_history WHERE FALSE"));
+        assertThrows(SQLException.class, () -> execute(c, "UPDATE public.project_team_change_history SET reason='Rewrite' WHERE FALSE"));
+    }
+
+    private static UUID changeTeamFixture(Connection c, UUID org, UUID admin, UUID securityAdmin,
+            UUID section, String name) throws SQLException {
+        TeamCommandRepository teams = new TeamCommandRepository(runtimeJdbc());
+        UUID team = teams.create(securityAdmin, name, null, false, "Create Team");
+        UUID lead = user(c, org, name.replace(" ", ""));
+        UUID membership = teams.joinMember(securityAdmin, team, lead, "Join Team");
+        teams.assignPermanent(securityAdmin, team, membership, "Appoint lead");
+        teams.transition(securityAdmin, team, "ACTIVE", "Activate Team");
+        new ProjectCommandRepository(runtimeJdbc()).classifyTeam(admin, team, section, "DEVELOPMENT", -1, "Classify Team");
+        return team;
     }
 }

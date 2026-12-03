@@ -289,7 +289,7 @@ class TeamPhysicalSchemaIntegrationTest {
     private static void verifyClassificationParticipation(Statement sql, UUID org, UUID admin,
                                                           UUID team, UUID pad, UUID first) throws SQLException {
         UUID project = id(sql, "SELECT project_id FROM public.projects WHERE organization_id='" + org + "'");
-        // Test-only fixtures: V48 participation writers remain closed until B5.
+        // Test-only fixture: isolate classification constraints from Project setup commands.
         Connection connection = sql.getConnection();
         connection.setAutoCommit(false);
         try {
@@ -308,12 +308,14 @@ class TeamPhysicalSchemaIntegrationTest {
             } finally {
                 sql.execute("RESET ROLE");
             }
-            connection.setAutoCommit(false);
-            sql.execute("ALTER TABLE public.project_team_participations DISABLE TRIGGER trg_project_participation_closed");
-            sql.execute("UPDATE public.project_team_participations SET ended_at=clock_timestamp(),"
+            String close = "UPDATE public.project_team_participations SET ended_at=clock_timestamp(),"
                     + "ended_by_user_id='" + admin + "',end_reason_code='REASSIGNMENT',end_comment='Fixture ended' "
-                    + "WHERE participation_id='" + participation + "'");
-            sql.execute("ALTER TABLE public.project_team_participations ENABLE TRIGGER trg_project_participation_closed");
+                    + "WHERE participation_id='" + participation + "'";
+            assertEquals("42501", assertThrows(SQLException.class, () -> sql.executeUpdate(close)).getSQLState());
+            // Fixture only: use the existing function-owner identity with all closure guards enabled.
+            connection.setAutoCommit(false);
+            sql.execute("SET LOCAL ROLE epms_rbac_function_owner");
+            assertEquals(1, sql.executeUpdate(close));
             connection.commit();
         } finally {
             if (!connection.getAutoCommit()) {
