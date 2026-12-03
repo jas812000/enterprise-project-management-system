@@ -1979,6 +1979,47 @@ class ProjectCommandIntegrationTest {
                 """, project));
         assertThrows(DataAccessException.class, () -> jdbc.update("DELETE FROM public.project_team_change_history WHERE FALSE"));
         assertThrows(SQLException.class, () -> execute(c, "UPDATE public.project_team_change_history SET reason='Rewrite' WHERE FALSE"));
+        assertEquals(5L, jdbc.queryForObject(initial, Long.class, manager, "ALLOCATE_TEAM", project, 4L, first,
+                "Allocate before archival"));
+        verifyAssignedDraftArchival(c, jdbc, project, manager, admin, first);
+    }
+
+    private static void verifyAssignedDraftArchival(Connection c, JdbcTemplate jdbc, UUID project,
+            UUID manager, UUID admin, UUID team) throws SQLException {
+        String draft = "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)";
+        assertNull(jdbc.queryForObject(draft, UUID.class, admin, "ARCHIVE", project, 5L,
+                null, null, null, null, "Denied"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(draft, UUID.class, manager,
+                "ARCHIVE", project, 4L, null, null, null, null, "Stale"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(draft, UUID.class, manager,
+                "ARCHIVE", project, 5L, null, null, null, null, " "));
+        assertEquals(5L, currentVersion(c, project));
+        assertEquals(project, jdbc.queryForObject(draft, UUID.class, manager, "ARCHIVE", project, 5L,
+                null, null, null, null, "Close assigned draft"));
+        assertTrue(flag(c, """
+                SELECT is_archived AND version=6 AND project_manager_user_id IS NULL
+                AND archived_by_user_id=? AND lifecycle_status_code IS NULL
+                FROM public.projects WHERE project_id=?
+                """, manager, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_management_assignments WHERE project_id=?
+                AND ended_at IS NOT NULL AND ended_by_user_id=? AND end_reason='Close assigned draft'
+                """, project, manager));
+        assertTrue(flag(c, """
+                SELECT count(*)=0 FROM public.project_team_participations WHERE project_id=? AND ended_at IS NULL
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_team_participations WHERE project_id=? AND team_id=?
+                AND ended_by_user_id=? AND end_comment='Close assigned draft'
+                """, project, team, manager));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_draft_history WHERE project_id=? AND actor_user_id=?
+                AND operation='ARCHIVE' AND version=6
+                """, project, manager));
+        assertNull(jdbc.queryForObject(draft, UUID.class, manager, "ARCHIVE", project, 6L,
+                null, null, null, null, "Repeat"));
+        assertNull(jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                Long.class, admin, "APPOINT_PM", project, 6L, manager, "Reopen"));
     }
 
     private static UUID changeTeamFixture(Connection c, UUID org, UUID admin, UUID securityAdmin,
