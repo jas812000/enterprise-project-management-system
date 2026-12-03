@@ -829,6 +829,38 @@ class ProjectCommandIntegrationTest {
                 SELECT count(*)=1 FROM public.project_team_participations WHERE project_id=?
                 AND team_id=? AND assigned_by_user_id=? AND team_function_code='DEVELOPMENT'
                 """, project, development, manager));
+        verifySubsequentMembershipConflicts(c, organizationId, teamAdmin, manager, development, reviewTeam, lead,
+                reviewLeader);
+    }
+
+    private static void verifySubsequentMembershipConflicts(Connection c, UUID org, UUID teamAdmin,
+            UUID manager, UUID development, UUID review, UUID developmentLead, UUID reviewLead) throws Exception {
+        TeamCommandRepository teams = new TeamCommandRepository(runtimeJdbc());
+        assertThrows(DataAccessException.class,
+                () -> teams.joinMember(teamAdmin, development, manager, "PM conflict after allocation"));
+        assertThrows(DataAccessException.class,
+                () -> teams.joinMember(teamAdmin, development, reviewLead, "Reviewer conflict after allocation"));
+        assertThrows(DataAccessException.class,
+                () -> teams.joinMember(teamAdmin, review, developmentLead, "Developer conflict after allocation"));
+        UUID candidate = user(c, org, "concurrentIndependenceMember");
+        assertEquals(List.of("23514", "OK"), race(
+                () -> teams.joinMember(teamAdmin, development, candidate, "Concurrent development join"),
+                () -> teams.joinMember(teamAdmin, review, candidate, "Concurrent review join")));
+        UUID membership = id(c, "SELECT team_membership_id FROM public.team_memberships"
+                + " WHERE user_id=? AND left_at IS NULL", candidate);
+        UUID firstTeam = id(c, "SELECT team_id FROM public.team_memberships WHERE team_membership_id=?", membership);
+        UUID secondTeam = firstTeam.equals(development) ? review : development;
+        teams.leaveMember(teamAdmin, firstTeam, membership, "ADMINISTRATIVE", "OTHER", "Resolve conflict");
+        assertNotNull(teams.joinMember(teamAdmin, secondTeam, candidate, "Join after closure"));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.team_memberships WHERE user_id=? AND left_at IS NULL",
+                candidate));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.team_memberships WHERE user_id=? AND left_at IS NOT NULL",
+                candidate));
+        assertTrue(flag(c, """
+                SELECT NOT has_function_privilege('epms_rbac_runtime',
+                    'public.epms_project_conflict_exists(uuid,uuid,uuid)','EXECUTE')
+                AND NOT has_function_privilege('epms_app','public.epms_project_conflict_insert_guard()','EXECUTE')
+                """));
     }
 
     private static UUID acceptanceMember(Connection c, UUID organizationId, String name) throws SQLException {
@@ -1593,12 +1625,17 @@ class ProjectCommandIntegrationTest {
                 JOIN public.team_leadership_assignments l ON l.team_id=p.team_id AND l.ended_at IS NULL
                 WHERE p.project_id=? AND p.team_function_code='REVIEW' AND p.ended_at IS NULL
                 """, project);
-        UUID conflict = teams.joinMember(teamAdmin, development, reviewer, "Conflict fixture");
-        assertTrue(readiness(manager, project).contains("INDEPENDENT_TEAM_MEMBERSHIP_CONFLICT"));
-        assertTrue(readiness(manager, project).contains("INDEPENDENT_REVIEWER_REQUIRED"));
-        assertThrows(DataAccessException.class, () -> runtimeJdbc().queryForObject(PUBLICATION, String.class,
-                manager, "FINALIZE", project, version));
-        teams.leaveMember(teamAdmin, development, conflict, "ADMINISTRATIVE", "OTHER", "Resolve conflict fixture");
+        // V83 rejects the conflicting membership before publication can encounter it.
+        DataAccessException conflict = assertThrows(DataAccessException.class,
+                () -> teams.joinMember(teamAdmin, development, reviewer, "Conflict fixture"));
+        Throwable cause = conflict.getMostSpecificCause();
+        assertTrue(cause instanceof SQLException);
+        assertEquals("23514", ((SQLException) cause).getSQLState());
+        assertTrue(flag(c, """
+                SELECT NOT EXISTS (SELECT 1 FROM public.team_memberships
+                    WHERE team_id=? AND user_id=? AND left_at IS NULL)
+                """, development, reviewer));
+        assertTrue(readiness(manager, project).contains("\"ready\": true"));
         assertEquals(version, currentVersion(c, project));
     }
 
