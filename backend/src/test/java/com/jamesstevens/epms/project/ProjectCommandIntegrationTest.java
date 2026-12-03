@@ -887,10 +887,20 @@ class ProjectCommandIntegrationTest {
                 () -> teams.joinMember(teamAdmin, development, reviewLead, "Reviewer conflict after allocation"));
         assertThrows(DataAccessException.class,
                 () -> teams.joinMember(teamAdmin, review, developmentLead, "Developer conflict after allocation"));
+        assertTrue(flag(c, """
+                SELECT count(*)=3 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation='TEAM_JOIN_PROJECT_CONFLICT'
+                """, teamAdmin));
+        assertThrows(DataAccessException.class, () -> runtimeJdbc().update(
+                "DELETE FROM public.project_governance_denial_history WHERE FALSE"));
         UUID candidate = user(c, org, "concurrentIndependenceMember");
         assertEquals(List.of("23514", "OK"), race(
                 () -> teams.joinMember(teamAdmin, development, candidate, "Concurrent development join"),
                 () -> teams.joinMember(teamAdmin, review, candidate, "Concurrent review join")));
+        assertTrue(flag(c, """
+                SELECT count(*)=4 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation='TEAM_JOIN_PROJECT_CONFLICT'
+                """, teamAdmin));
         UUID membership = id(c, "SELECT team_membership_id FROM public.team_memberships"
                 + " WHERE user_id=? AND left_at IS NULL", candidate);
         UUID firstTeam = id(c, "SELECT team_id FROM public.team_memberships WHERE team_membership_id=?", membership);
@@ -2030,7 +2040,7 @@ class ProjectCommandIntegrationTest {
     }
 
     private static void verifyAssignedDraftArchival(Connection c, JdbcTemplate jdbc, UUID project,
-            UUID manager, UUID admin, UUID team) throws SQLException {
+            UUID manager, UUID admin, UUID team) throws Exception {
         String draft = "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)";
         assertNull(jdbc.queryForObject(draft, UUID.class, admin, "ARCHIVE", project, 5L,
                 null, null, null, null, "Denied"));
@@ -2039,15 +2049,37 @@ class ProjectCommandIntegrationTest {
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(draft, UUID.class, manager,
                 "ARCHIVE", project, 5L, null, null, null, null, " "));
         assertEquals(5L, currentVersion(c, project));
-        assertEquals(project, jdbc.queryForObject(draft, UUID.class, manager, "ARCHIVE", project, 5L,
-                null, null, null, null, "Close assigned draft"));
+        UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", project);
+        UUID alternate = user(c, org, "archiveDormantAlternate");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                """, alternate);
+        assertTrue(designateAlternate(admin, project, "PM", 5L, alternateIncumbent(c, project, "PM"),
+                1, alternate).contains(alternate.toString()));
+        java.util.concurrent.atomic.AtomicInteger successes = new java.util.concurrent.atomic.AtomicInteger();
+        Callable<UUID> archive = () -> {
+            UUID result = jdbc.queryForObject(draft, UUID.class, manager, "ARCHIVE", project, 6L,
+                    null, null, null, null, "Close assigned draft");
+            if (result != null) {
+                successes.incrementAndGet();
+            }
+            return result;
+        };
+        assertEquals(List.of("OK", "OK"), race(archive, archive));
+        assertEquals(1, successes.get());
         assertTrue(flag(c, """
-                SELECT is_archived AND version=6 AND project_manager_user_id IS NULL
+                SELECT count(*)=1 FROM public.project_management_assignments
+                WHERE project_id=? AND user_id=? AND assignment_type='ALTERNATE'
+                AND ended_at IS NOT NULL AND ended_by_user_id=?
+                """, project, alternate, manager));
+        assertTrue(flag(c, """
+                SELECT is_archived AND version=7 AND project_manager_user_id IS NULL
                 AND archived_by_user_id=? AND lifecycle_status_code IS NULL
                 FROM public.projects WHERE project_id=?
                 """, manager, project));
         assertTrue(flag(c, """
-                SELECT count(*)=1 FROM public.project_management_assignments WHERE project_id=?
+                SELECT count(*)=2 FROM public.project_management_assignments WHERE project_id=?
                 AND ended_at IS NOT NULL AND ended_by_user_id=? AND end_reason='Close assigned draft'
                 """, project, manager));
         assertTrue(flag(c, """
@@ -2059,12 +2091,12 @@ class ProjectCommandIntegrationTest {
                 """, project, team, manager));
         assertTrue(flag(c, """
                 SELECT count(*)=1 FROM public.project_draft_history WHERE project_id=? AND actor_user_id=?
-                AND operation='ARCHIVE' AND version=6
+                AND operation='ARCHIVE' AND version=7
                 """, project, manager));
-        assertNull(jdbc.queryForObject(draft, UUID.class, manager, "ARCHIVE", project, 6L,
+        assertNull(jdbc.queryForObject(draft, UUID.class, manager, "ARCHIVE", project, 7L,
                 null, null, null, null, "Repeat"));
         assertNull(jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
-                Long.class, admin, "APPOINT_PM", project, 6L, manager, "Reopen"));
+                Long.class, admin, "APPOINT_PM", project, 7L, manager, "Reopen"));
     }
 
     private static UUID changeTeamFixture(Connection c, UUID org, UUID admin, UUID securityAdmin,

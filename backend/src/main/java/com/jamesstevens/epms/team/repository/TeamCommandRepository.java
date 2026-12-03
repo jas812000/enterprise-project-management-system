@@ -2,10 +2,12 @@ package com.jamesstevens.epms.team.repository;
 
 import com.jamesstevens.epms.team.dto.TeamNameConflict;
 import com.jamesstevens.epms.team.dto.TeamProfile;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Repository;
 
@@ -23,9 +25,15 @@ public class TeamCommandRepository {
     }
 
     public UUID joinMember(UUID actor, UUID team, UUID user, String reason) {
-        return jdbc.queryForObject(
+        UUID membership = jdbc.queryForObject(
                 "SELECT public.epms_team_command_join_member(?, ?, ?, ?)",
                 UUID.class, actor, team, user, reason);
+        if (membership == null) {
+            // The protected command committed the denial before reporting conflict.
+            throw new DataIntegrityViolationException("Team membership conflicts with Project independence",
+                    new SQLException("Project independence conflict", "23514"));
+        }
+        return membership;
     }
 
     public void leaveMember(UUID actor, UUID team, UUID membership, String endType, String reasonCode, String comment) {
