@@ -187,6 +187,7 @@ class ProjectCommandIntegrationTest {
                   AND NOT public.epms_project_transition_allowed('ON_HOLD','DELIVERED','RETURNED')
                   AND NOT public.epms_project_transition_allowed('UNKNOWN','CANCELLED',NULL)
                 """));
+        verifyLifecycleMatrixCoverage(c);
         assertTrue(flag(c, "SELECT count(*)=17 FROM public.project_notification_event_types"));
         assertThrows(SQLException.class, () -> execute(c,
                 "UPDATE public.project_notification_event_types SET description='Changed' WHERE FALSE"));
@@ -197,6 +198,45 @@ class ProjectCommandIntegrationTest {
                 "SELECT public.epms_project_transition_allowed('PLANNED','IN_PROGRESS',NULL)", Boolean.class));
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
                 "SELECT public.epms_project_archive_postcondition()", Object.class));
+    }
+
+    private static void verifyLifecycleMatrixCoverage(Connection c) throws SQLException {
+        assertTrue(flag(c, """
+                WITH states(s) AS (VALUES ('PLANNED'),('IN_PROGRESS'),('IN_REVIEW'),('RETURNED'),
+                  ('DELIVERED'),('COMPLETED'),('ON_HOLD'),('CANCELLED'),('UNKNOWN'),(NULL)),
+                expected(a,b) AS (VALUES ('PLANNED','IN_PROGRESS'),('IN_PROGRESS','IN_REVIEW'),
+                  ('IN_REVIEW','RETURNED'),('IN_REVIEW','DELIVERED'),('RETURNED','IN_PROGRESS'),
+                  ('DELIVERED','COMPLETED')),
+                cases AS (
+                  SELECT a.s AS source,b.s AS target,r.s AS resume,
+                    COALESCE(CASE
+                      WHEN a.s IS NULL THEN b.s='PLANNED' AND r.s IS NULL
+                      WHEN a.s='ON_HOLD' THEN b.s='CANCELLED' OR (b.s=r.s AND r.s IN
+                        ('PLANNED','IN_PROGRESS','IN_REVIEW','RETURNED','DELIVERED'))
+                      WHEN a.s IN ('PLANNED','IN_PROGRESS','IN_REVIEW','RETURNED','DELIVERED') THEN
+                        b.s IN ('ON_HOLD','CANCELLED') OR EXISTS (
+                          SELECT 1 FROM expected e WHERE e.a=a.s AND e.b=b.s)
+                      ELSE false END,false) AS allowed
+                  FROM states a CROSS JOIN states b CROSS JOIN states r
+                  WHERE a.s IS NULL OR a.s='ON_HOLD' OR r.s IS NULL)
+                SELECT count(*)=280 AND bool_and(
+                  public.epms_project_transition_allowed(source,target,resume)=allowed) FROM cases
+                """));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+                WHERE t.tgrelid='public.projects'::regclass AND t.tgname='trg_project_transition_matrix'
+                  AND t.tgenabled='O' AND p.proname='epms_project_transition_matrix_guard'
+                  AND p.prosecdef AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+                """));
+        assertTrue(flag(c, """
+                SELECT bool_and(NOT has_function_privilege(r.rol,
+                  'public.epms_project_transition_allowed(text,text,text)','EXECUTE')
+                  AND NOT has_function_privilege(r.rol,
+                  'public.epms_project_transition_matrix_guard()','EXECUTE')
+                  AND NOT has_column_privilege(r.rol,'public.projects','lifecycle_status_code','UPDATE')
+                  AND NOT has_column_privilege(r.rol,'public.projects','resume_status_code','UPDATE'))
+                FROM (VALUES ('epms_app'),('epms_rbac_runtime'),('epms_bootstrap_runtime')) r(rol)
+                """));
     }
 
     private static void verifyConcurrentGovernance(Connection c, ProjectCommandRepository commands,
@@ -1720,6 +1760,20 @@ class ProjectCommandIntegrationTest {
                 "DELETE FROM public.project_status_history WHERE project_id=?", project));
         assertThrows(SQLException.class, () -> execute(c,
                 "UPDATE public.projects SET lifecycle_status_code='IN_PROGRESS' WHERE project_id=?", project));
+        execute(c, "SET ROLE epms_rbac_function_owner");
+        try {
+            SQLException denied = assertThrows(SQLException.class, () -> execute(c,
+                    "UPDATE public.projects SET lifecycle_status_code='IN_PROGRESS' WHERE project_id=?", project));
+            assertEquals("23514", denied.getSQLState());
+        } finally {
+            execute(c, "RESET ROLE");
+        }
+        assertEquals(version + 1, currentVersion(c, project));
+        assertTrue(flag(c, """
+                SELECT lifecycle_status_code='PLANNED' AND resume_status_code IS NULL
+                FROM public.projects WHERE project_id=?
+                """, project));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.project_status_history WHERE project_id=?", project));
         assertTrue(flag(c, """
                 SELECT has_function_privilege('epms_rbac_runtime','public.epms_project_publish(uuid,text,uuid,bigint)','EXECUTE')
                  AND NOT has_function_privilege('epms_app','public.epms_project_publish(uuid,text,uuid,bigint)','EXECUTE')
