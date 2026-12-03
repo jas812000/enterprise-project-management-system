@@ -224,7 +224,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(TEAMS + "/" + team).session(system)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Platform"));
         verifyProtectedDraftHttp(system);
-        verifyInitialAppointmentHttp(system, orgActor);
+        verifyInitialAppointmentHttp(system, orgActor, systemActor);
     }
 
     private UUID createTeam(MockHttpSession system) throws Exception {
@@ -1313,7 +1313,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 "SELECT count(*) FROM public.project_draft_history WHERE project_id=?", Integer.class, id));
     }
 
-    private void verifyInitialAppointmentHttp(MockHttpSession system, UUID administrator) throws Exception {
+    private void verifyInitialAppointmentHttp(MockHttpSession system, UUID administrator, UUID systemActor)
+            throws Exception {
         String creatorAddress = "b4-appointment-creator@example.invalid";
         String managerAddress = "b4-appointed-manager@example.invalid";
         UUID creatorId = createActor("PROJECT_MANAGER", creatorAddress);
@@ -1346,7 +1347,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyManagerReplacementHttp(system, admin, manager, creator, project, creatorId);
         verifyPadReplacementHttp(system, admin, creator, project, creatorId);
         verifyManagementAlternateHttp(system, admin, creator, project);
-        verifyEmergencySuccessionHttp(system, admin, creator, project, administrator);
+        verifyEmergencySuccessionHttp(system, admin, creator, project, systemActor);
     }
 
     private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
@@ -1823,7 +1824,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     }
 
     private void verifyEmergencySuccessionHttp(MockHttpSession system, MockHttpSession admin,
-            MockHttpSession manager, UUID project, UUID administrator) throws Exception {
+            MockHttpSession manager, UUID project, UUID securityActor) throws Exception {
         String path = "/api/projects/" + project + "/management-alternates/PAD";
         UUID incumbent = fixtures.queryForObject("""
                 SELECT assignment_id FROM public.project_management_assignments
@@ -1849,18 +1850,24 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(post(path + "/activate").session(admin).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isConflict());
         assertEquals(version + 1, publicationVersion(project));
-        assertEquals(1, fixtures.update("""
-                UPDATE public.security_user_roles SET revoked_at=clock_timestamp(),revoked_by_user_id=?
-                WHERE revoked_at IS NULL AND assignment_id=(SELECT role_assignment_id
-                 FROM public.project_pad_role_grant_provenance WHERE management_assignment_id=?)
-                """, administrator, incumbent));
-        mvc.perform(post(path + "/activate").session(admin).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.assignmentType").value("ACTING"))
-                .andExpect(jsonPath("$.userId").value(candidate.toString()))
-                .andExpect(jsonPath("$.version").value(version + 2));
+        UUID grant = fixtures.queryForObject("""
+                SELECT role_assignment_id FROM public.project_pad_role_grant_provenance
+                WHERE management_assignment_id=?
+                """, UUID.class, incumbent);
+        assertNotNull(grant);
+        mvc.perform(post("/api/security/role-assignments/" + grant + "/revoke").session(system).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Verified emergency\"}"))
+                .andExpect(status().isOk());
+        assertEquals(1, fixtures.queryForObject("""
+                SELECT count(*)::integer FROM public.project_management_revocation_history h
+                JOIN public.project_management_succession_history s ON s.incumbent_assignment_id=h.assignment_id
+                JOIN public.project_management_assignments a ON a.assignment_id=s.acting_assignment_id
+                WHERE h.assignment_id=? AND h.actor_user_id=? AND h.outcome='SUCCESSION'
+                AND a.user_id=? AND a.assignment_type='ACTING' AND a.ended_at IS NULL
+                """, Integer.class, incumbent, securityActor, candidate));
         mvc.perform(post(path + "/activate").session(admin).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isConflict());
-        assertEquals(version + 2, publicationVersion(project));
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.incumbentAssignmentId").isNotEmpty());
     }
 }

@@ -147,6 +147,7 @@ class ProjectCommandIntegrationTest {
                     SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
                     """, emergencyAdmin);
             verifyEmergencySuccession(c, org, emergencyAdmin, teamAdmin);
+            verifySecurityVacancies(c, org, emergencyAdmin, teamAdmin);
         }
     }
 
@@ -758,8 +759,10 @@ class ProjectCommandIntegrationTest {
         assertEquals(grant, jdbc.queryForObject("SELECT public.epms_rbac_revoke_role(?,?,?)", UUID.class,
                 securityAdmin, grant, "Revoke incumbent authority"));
         long version = currentVersion(c, project);
-        assertEquals(version + 1, jdbc.queryForObject("SELECT public.epms_project_replace_pad_manager(?,?,?,?,?,?)",
-                Long.class, admin, project, version, assignment, previousUser, "Explicit planned reappointment"));
+        assertTrue(flag(c, "SELECT ended_at IS NOT NULL FROM public.project_management_assignments "
+                + "WHERE assignment_id=?", assignment));
+        assertEquals(version + 1, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                Long.class, admin, "APPOINT_PAD", project, version, previousUser, "Explicit vacancy recovery"));
         assertTrue(flag(c, """
                 SELECT count(*)=1 FROM public.security_role_assignment_history
                 WHERE assignment_id=? AND action='REVOKE'
@@ -1745,18 +1748,23 @@ class ProjectCommandIntegrationTest {
         assertNull(jdbc.queryForObject(EMERGENCY, String.class, second, project, "PM", 3L, incumbent, "Denied"));
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(EMERGENCY, String.class,
                 admin, project, "PM", 3L, incumbent, "Healthy manager"));
+        UUID firstSlot = alternateSlot(c, first);
         revokeManagementRole(c, securityAdmin, first, "PROJECT_MANAGER");
-        revokeManagementRole(c, securityAdmin, manager, "PROJECT_MANAGER");
+        assertTrue(flag(c, "SELECT ended_at IS NOT NULL FROM public.project_management_assignments "
+                + "WHERE assignment_id=?", firstSlot));
         assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", second, project));
-        Callable<String> request = () -> jdbc.queryForObject(EMERGENCY, String.class,
-                admin, project, "PM", 3L, incumbent, "Verified role loss");
-        assertEquals(List.of("40001", "OK"), race(request, request));
+        revokeManagementRole(c, securityAdmin, manager, "PROJECT_MANAGER");
+        assertTrue(flag(c, "SELECT outcome='SUCCESSION' FROM public.project_management_revocation_history "
+                + "WHERE assignment_id=? AND actor_user_id=?", incumbent, securityAdmin));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(EMERGENCY, String.class,
+                admin, project, "PM", 3L, incumbent, "Stale succession"));
         UUID acting = verifyActingHistory(c, project, incumbent, slot, second, 2);
         assertTrue(flag(c, "SELECT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", second, project));
         assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", manager, project));
         assertTrue(readAlternates(admin, project, "PM").contains(acting.toString()));
-        assertEquals(5L, jdbc.queryForObject("SELECT public.epms_project_replace_manager(?,?,?,?,?)",
-                Long.class, admin, project, 4L, second, "Confirm acting manager permanently"));
+        long latest = currentVersion(c, project);
+        assertEquals(latest + 1, jdbc.queryForObject("SELECT public.epms_project_replace_manager(?,?,?,?,?)",
+                Long.class, admin, project, latest, second, "Confirm acting manager permanently"));
         assertTrue(flag(c, """
                 SELECT count(*)=1 FROM public.project_management_assignments WHERE project_id=? AND user_id=?
                  AND assignment_type='PERMANENT' AND ended_at IS NULL
@@ -1812,13 +1820,9 @@ class ProjectCommandIntegrationTest {
         UUID other = jdbc.queryForObject("SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
                 UUID.class, manager, "CREATE", null, null, "Emergency PAD second context", null, null, null, null);
         assertNotNull(other);
-        long otherVersion = currentVersion(c, other);
         revokeManagementRole(c, securityAdmin, previous, "PROJECT_ASSURANCE_DELIVERY_MANAGER");
-        Callable<String> one = () -> jdbc.queryForObject(EMERGENCY, String.class,
-                admin, project, "PAD", version + 1, incumbent, "Verified PAD loss");
-        Callable<String> two = () -> jdbc.queryForObject(EMERGENCY, String.class,
-                admin, other, "PAD", otherVersion, incumbent, "Concurrent PAD loss");
-        assertEquals(List.of("40001", "OK"), race(one, two));
+        assertTrue(flag(c, "SELECT outcome='SUCCESSION' FROM public.project_management_revocation_history "
+                + "WHERE assignment_id=? AND actor_user_id=?", incumbent, securityAdmin));
         UUID context = id(c, """
                 SELECT context_project_id FROM public.project_management_succession_history
                  WHERE incumbent_assignment_id=?
@@ -1840,5 +1844,52 @@ class ProjectCommandIntegrationTest {
                 SELECT count(*)=1 FROM public.project_management_assignments WHERE section_id=? AND user_id=?
                  AND assignment_type='PERMANENT' AND ended_at IS NULL
                 """, section, successor));
+    }
+
+    private static void verifySecurityVacancies(Connection c, UUID org, UUID admin, UUID securityAdmin)
+            throws SQLException {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String draft = "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)";
+        String appoint = "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)";
+        UUID incumbent = user(c, org, "vacancyIncumbent");
+        UUID candidate = user(c, org, "vacancyRecovery");
+        for (UUID actor : List.of(incumbent, candidate)) {
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, actor);
+        }
+        UUID project = jdbc.queryForObject(draft, UUID.class, incumbent, "CREATE", null, null,
+                "Security vacancy fixture", null, null, null, null);
+        assertNotNull(project);
+        assertEquals(1L, jdbc.queryForObject(appoint, Long.class, admin, "APPOINT_PM", project, 0L,
+                incumbent, "Initial appointment"));
+        UUID assignment = alternateIncumbent(c, project, "PM");
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_team_command_disable_account(?,?,?,?)", UUID.class,
+                securityAdmin, incumbent, "ACCOUNT_SECURITY", "Security vacancy"));
+        assertTrue(flag(c, """
+                SELECT NOT u.is_active AND p.project_manager_user_id IS NULL AND p.version=2
+                AND m.ended_at IS NOT NULL AND h.outcome='VACANT' AND h.source_kind='ACCOUNT'
+                FROM public.projects p JOIN public.project_management_assignments m USING(project_id)
+                JOIN public.project_management_revocation_history h USING(assignment_id)
+                JOIN public.users u ON u.user_id=m.user_id WHERE p.project_id=? AND m.assignment_id=?
+                """, project, assignment));
+        execute(c, "UPDATE public.users SET is_active=true WHERE user_id=?", incumbent);
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
+                securityAdmin, incumbent, "PROJECT_MANAGER", "Restore role only"));
+        assertNull(jdbc.queryForObject(draft, UUID.class, incumbent, "READ", project, null,
+                null, null, null, null, null));
+        assertNull(jdbc.queryForObject(SCHEDULE_VERSION, Long.class, incumbent, "READ", project,
+                null, null, null, null, null, null, null));
+        assertNull(jdbc.queryForObject(CRITERIA_VERSION, Long.class, incumbent, "READ", project,
+                null, null, null, null, null));
+        assertEquals(3L, jdbc.queryForObject(appoint, Long.class, admin, "APPOINT_PM", project, 2L,
+                candidate, "Recover vacancy"));
+        assertTrue(flag(c, "SELECT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", candidate, project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject("""
+                SELECT public.epms_project_reconcile_management_security(?,?,?,?,?,?)
+                """, Object.class, securityAdmin, candidate, UUID.randomUUID(), "ACCOUNT", true, "Unauthorized"));
+        assertThrows(SQLException.class, () -> execute(c,
+                "DELETE FROM public.project_management_revocation_history WHERE FALSE"));
     }
 }
