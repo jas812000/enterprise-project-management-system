@@ -1,10 +1,12 @@
 package com.jamesstevens.epms.project.repository;
 
 import com.jamesstevens.epms.project.dto.ProjectDraftView;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.DataClassRowMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -46,8 +48,8 @@ public class ProjectDraftRepository {
     }
 
     public Long replaceManager(UUID actor, UUID project, Long version, UUID target, String reason) {
-        return jdbc.queryForObject("SELECT public.epms_project_replace_manager(?, ?, ?, ?, ?)",
-                Long.class, actor, project, version, target, reason);
+        return checkedManagementVersion(jdbc.queryForObject("SELECT public.epms_project_replace_manager(?, ?, ?, ?, ?)",
+                Long.class, actor, project, version, target, reason));
     }
 
     public String padAppointment(UUID actor, UUID project) {
@@ -57,8 +59,9 @@ public class ProjectDraftRepository {
 
     public Long replacePadManager(UUID actor, UUID project, Long version, UUID expectedAssignment,
                                   UUID target, String reason) {
-        return jdbc.queryForObject("SELECT public.epms_project_replace_pad_manager(?, ?, ?, ?, ?, ?)",
-                Long.class, actor, project, version, expectedAssignment, target, reason);
+        return checkedManagementVersion(jdbc.queryForObject(
+                "SELECT public.epms_project_replace_pad_manager(?, ?, ?, ?, ?, ?)",
+                Long.class, actor, project, version, expectedAssignment, target, reason));
     }
 
     public String acceptanceDecision(UUID actor, String operation, UUID project, Long version,
@@ -92,5 +95,13 @@ public class ProjectDraftRepository {
 
     public String finalizedProject(UUID actor, UUID project) {
         return jdbc.queryForObject("SELECT public.epms_project_finalized_read(?, ?)", String.class, actor, project);
+    }
+
+    private static Long checkedManagementVersion(Long version) {
+        if (Long.valueOf(-1L).equals(version)) {
+            throw new DataIntegrityViolationException("Project management conflict",
+                    new SQLException("Project management rejected", "23514"));
+        }
+        return version;
     }
 }

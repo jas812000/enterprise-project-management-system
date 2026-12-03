@@ -1349,6 +1349,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyManagementAlternateHttp(system, admin, creator, project);
         verifyEmergencySuccessionHttp(system, admin, creator, project, systemActor);
         verifyTeamChangeHttp(system, admin, creator, project);
+        verifyPadDeliveryReplacementHttp(system, admin, creator, administrator, systemActor, project);
     }
 
     private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
@@ -1870,6 +1871,93 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(activation)).andExpect(status().isConflict());
         mvc.perform(get(path).session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.incumbentAssignmentId").isNotEmpty());
+    }
+
+    private void verifyPadDeliveryReplacementHttp(MockHttpSession system, MockHttpSession admin,
+            MockHttpSession manager, UUID administrator, UUID securityActor, UUID project) throws Exception {
+        MockHttpSession pad = loginAddress("b5-acting-pad@example.invalid");
+        UUID oldParticipation = fixtures.queryForObject("""
+                SELECT participation_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DELIVERY' AND ended_at IS NULL
+                """, UUID.class, project);
+        UUID priorVerifier = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                UUID.class, "b4-criteria-delivery@example.invalid");
+        UUID newVerifier = createActor("MEMBER", "b5-replacement-verifier@example.invalid");
+        UUID section = fixtures.queryForObject("""
+                SELECT section_id FROM public.project_organizational_sections
+                WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
+                """, UUID.class);
+        TeamCommandRepository teams = new TeamCommandRepository(restricted);
+        UUID newTeam = teams.create(securityActor, "Replacement Handover Specialists", null, false, "Create Team");
+        UUID membership = teams.joinMember(securityActor, newTeam, newVerifier, "Join Team");
+        teams.assignPermanent(securityActor, newTeam, membership, "Appoint lead");
+        teams.transition(securityActor, newTeam, "ACTIVE", "Activate Team");
+        governanceCommands.classifyTeam(administrator, newTeam, section, "DELIVERY", -1, "Classify Team");
+        String resource = "/api/projects/" + project;
+        String path = resource + "/team-allocations/replace";
+        long version = publicationVersion(project);
+        UUID verification = fixtures.queryForObject("""
+                SELECT event_id FROM public.project_acceptance_decision_history
+                WHERE project_id=? AND actor_user_id=? AND decision_type='VERIFICATION'
+                ORDER BY project_version DESC LIMIT 1
+                """, UUID.class, project, priorVerifier);
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject(
+                "SELECT public.epms_project_acceptance_decision_current(?)", Boolean.class, verification)));
+        Integer evidenceCount = fixtures.queryForObject("""
+                SELECT count(*)::integer FROM public.project_external_acceptance_evidence WHERE project_id=?
+                """, Integer.class, project);
+        String body = """
+                {"version":%d,"participationId":"%s","targetTeamId":"%s",
+                 "reasonCode":"REASSIGNMENT","reason":"Replace Delivery Team"}
+                """.formatted(version, oldParticipation, newTeam);
+        mvc.perform(post(path).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(pad).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace(oldParticipation.toString(), UUID.randomUUID().toString())))
+                .andExpect(status().isForbidden());
+        assertEquals(version, publicationVersion(project));
+        mvc.perform(post(path).session(pad).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 1));
+        verifyDeliveryReplacementContinuity(manager, project, verification, newTeam, oldParticipation, evidenceCount);
+    }
+
+    private void verifyDeliveryReplacementContinuity(MockHttpSession manager, UUID project, UUID verification,
+            UUID newTeam, UUID prior, Integer evidenceCount) throws Exception {
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT NOT public.epms_project_acceptance_decision_current(?) AND EXISTS (
+                    SELECT 1 FROM public.project_acceptance_invalidation_history
+                    WHERE decision_event_id=? AND cause='DELIVERY_VERIFIER_ELIGIBILITY_LOST')
+                """, Boolean.class, verification, verification)));
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM public.project_team_change_history h
+                  JOIN public.project_team_participations a ON a.participation_id=h.previous_participation_id
+                  JOIN public.project_team_participations b ON b.participation_id=h.replacement_participation_id
+                  WHERE h.project_id=? AND a.participation_id=? AND b.team_id=? AND a.ended_at=b.assigned_at
+                  AND b.ended_at IS NULL)
+                """, Boolean.class, project, prior, newTeam)));
+        assertEquals(evidenceCount, fixtures.queryForObject("""
+                SELECT count(*)::integer FROM public.project_external_acceptance_evidence WHERE project_id=?
+                """, Integer.class, project));
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT (public.epms_project_acceptance_snapshot(project_id,version)->'items'->0
+                        ->>'agreementStatus')='AGREED'
+                   AND (public.epms_project_acceptance_snapshot(project_id,version)->'items'->0
+                        ->>'verificationStatus')='PENDING'
+                FROM public.projects WHERE project_id=?
+                """, Boolean.class, project)));
+        UUID criterion = fixtures.queryForObject("""
+                SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?
+                """, UUID.class, project);
+        String evidencePath = "/api/projects/" + project + "/criteria/" + criterion + "/external-evidence";
+        mvc.perform(get(evidencePath).session(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(evidencePath).session(loginAddress("b4-criteria-delivery@example.invalid")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(evidencePath).session(loginAddress("b5-replacement-verifier@example.invalid")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isNotEmpty());
     }
 
     private void verifyTeamChangeHttp(MockHttpSession system, MockHttpSession admin,
