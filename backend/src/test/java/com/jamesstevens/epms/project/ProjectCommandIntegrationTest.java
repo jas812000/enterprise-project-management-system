@@ -150,7 +150,52 @@ class ProjectCommandIntegrationTest {
             verifyTeamChanges(c, org, emergencyAdmin, teamAdmin);
             verifyTemporalManagement(c, org, emergencyAdmin);
             verifySecurityVacancies(c, org, emergencyAdmin, teamAdmin);
+            verifyBatchFoundations(c);
         }
+    }
+
+    private static void verifyBatchFoundations(Connection c) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT NOT EXISTS (SELECT 1 FROM public.projects d WHERE d.is_archived AND
+                  (d.project_manager_user_id IS NOT NULL OR EXISTS (
+                    SELECT 1 FROM public.project_management_assignments m
+                    WHERE m.project_id=d.project_id AND m.ended_at IS NULL) OR EXISTS (
+                    SELECT 1 FROM public.project_team_participations p
+                    WHERE p.project_id=d.project_id AND p.ended_at IS NULL)))
+                """));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM pg_trigger WHERE tgname='trg_project_archive_postcondition'
+                  AND tgenabled='O' AND tgrelid='public.projects'::regclass
+                """));
+        assertTrue(flag(c, """
+                WITH states(s) AS (VALUES ('PLANNED'),('IN_PROGRESS'),('IN_REVIEW'),('RETURNED'),
+                  ('DELIVERED'),('COMPLETED'),('ON_HOLD'),('CANCELLED')),
+                expected(a,b) AS (VALUES ('PLANNED','IN_PROGRESS'),('IN_PROGRESS','IN_REVIEW'),
+                  ('IN_REVIEW','RETURNED'),('IN_REVIEW','DELIVERED'),('RETURNED','IN_PROGRESS'),
+                  ('DELIVERED','COMPLETED'))
+                SELECT bool_and(public.epms_project_transition_allowed(a.s,b.s,'IN_PROGRESS') =
+                  (EXISTS (SELECT 1 FROM expected e WHERE e.a=a.s AND e.b=b.s)
+                   OR (a.s IN ('PLANNED','IN_PROGRESS','IN_REVIEW','RETURNED','DELIVERED')
+                       AND b.s IN ('ON_HOLD','CANCELLED'))
+                   OR (a.s='ON_HOLD' AND b.s IN ('IN_PROGRESS','CANCELLED'))))
+                FROM states a CROSS JOIN states b
+                """));
+        assertTrue(flag(c, """
+                SELECT public.epms_project_transition_allowed(NULL,'PLANNED',NULL)
+                  AND NOT public.epms_project_transition_allowed(NULL,'DELIVERED',NULL)
+                  AND NOT public.epms_project_transition_allowed('ON_HOLD','DELIVERED','RETURNED')
+                  AND NOT public.epms_project_transition_allowed('UNKNOWN','CANCELLED',NULL)
+                """));
+        assertTrue(flag(c, "SELECT count(*)=17 FROM public.project_notification_event_types"));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_notification_event_types SET description='Changed' WHERE FALSE"));
+        JdbcTemplate jdbc = runtimeJdbc();
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT count(*) FROM public.project_notification_event_types", Long.class));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT public.epms_project_transition_allowed('PLANNED','IN_PROGRESS',NULL)", Boolean.class));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT public.epms_project_archive_postcondition()", Object.class));
     }
 
     private static void verifyConcurrentGovernance(Connection c, ProjectCommandRepository commands,
