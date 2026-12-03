@@ -408,5 +408,11 @@
       "epms_rbac_function_owner"
     ],
     "sha256": "ae740b23d0f4f6218996f7a3137fd2b7e9f0b962fb20640bb620e6a25f5636c4"
+  },
+  "82": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "714c0741f20c84a6a5003637812c5ceefa09cbeee9e39acb1e446aec90d45923"
   }
 }

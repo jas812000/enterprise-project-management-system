@@ -316,6 +316,7 @@ class TeamPhysicalSchemaIntegrationTest {
             connection.setAutoCommit(false);
             sql.execute("SET LOCAL ROLE epms_rbac_function_owner");
             assertEquals(1, sql.executeUpdate(close));
+            verifyParticipationTemporalGuard(sql, participation);
             connection.commit();
         } finally {
             if (!connection.getAutoCommit()) {
@@ -334,6 +335,33 @@ class TeamPhysicalSchemaIntegrationTest {
         assertTrue(value(sql, "SELECT c.ended_at IS NOT NULL AND c.team_function_code='DEVELOPMENT' "
                 + "FROM public.project_team_participations p JOIN public.project_team_classifications c "
                 + "ON c.classification_id=p.classification_id WHERE p.classification_id='" + first + "'"));
+    }
+
+    private static void verifyParticipationTemporalGuard(Statement sql, UUID participation) throws SQLException {
+        Connection connection = sql.getConnection();
+        String prefix = "INSERT INTO public.project_team_participations(organization_id,project_id,team_id,"
+                + "team_function_code,classification_id,assigned_by_user_id,assigned_at) SELECT organization_id,"
+                + "project_id,team_id,team_function_code,classification_id,assigned_by_user_id,";
+        String from = " FROM public.project_team_participations WHERE participation_id='" + participation + "'";
+        java.sql.Savepoint rejected = connection.setSavepoint();
+        try {
+            assertEquals("23514", assertThrows(SQLException.class, () -> sql.execute(
+                    prefix + "assigned_at" + from)).getSQLState());
+        } finally {
+            connection.rollback(rejected);
+            connection.releaseSavepoint(rejected);
+        }
+        java.sql.Savepoint adjacent = connection.setSavepoint();
+        try {
+            UUID next = id(sql, prefix + "ended_at" + from + " RETURNING participation_id");
+            assertNotEquals(participation, next);
+            assertTrue(value(sql, "SELECT count(*)=1 FROM public.project_team_participations"
+                    + " WHERE participation_id='" + next + "' AND ended_at IS NULL"));
+        } finally {
+            // Keep the surrounding classification test's closed-participation fixture intact.
+            connection.rollback(adjacent);
+            connection.releaseSavepoint(adjacent);
+        }
     }
 
     private static boolean padAuthority(Statement sql, UUID user, UUID section) throws SQLException {
@@ -385,7 +413,21 @@ class TeamPhysicalSchemaIntegrationTest {
             assertFalse(padAuthority(sql, alternate, pad));
             assertFalse(value(sql, "SELECT public.epms_project_pad_has_authority('" + permanent + "','"
                     + pad + "','PAD_MANAGER_APPOINT')"));
+            java.sql.Savepoint overlap = connection.setSavepoint();
+            try {
+                assertEquals("23514", assertThrows(SQLException.class, () ->
+                        padAppointmentFixture(sql, org, pad, acting, admin, "ACTING", "NULL")).getSQLState());
+            } finally {
+                connection.rollback(overlap);
+                connection.releaseSavepoint(overlap);
+            }
+            // Legacy V53 predicate fixture only: exercise defensive behavior for an impossible
+            // simultaneous incumbent state. All changes, including this DDL, are rolled back.
+            sql.execute("ALTER TABLE public.project_management_assignments "
+                    + "DISABLE TRIGGER trg_project_management_temporal_insert");
             padAppointmentFixture(sql, org, pad, acting, admin, "ACTING", "NULL");
+            sql.execute("ALTER TABLE public.project_management_assignments "
+                    + "ENABLE TRIGGER trg_project_management_temporal_insert");
             assertTrue(padAuthority(sql, acting, pad));
             assertTrue(padProfileVisible(sql, acting, review));
             verifyPadAccountLifecycle(sql, admin, acting, pad);

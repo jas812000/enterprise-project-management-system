@@ -148,6 +148,7 @@ class ProjectCommandIntegrationTest {
                     """, emergencyAdmin);
             verifyEmergencySuccession(c, org, emergencyAdmin, teamAdmin);
             verifyTeamChanges(c, org, emergencyAdmin, teamAdmin);
+            verifyTemporalManagement(c, org, emergencyAdmin);
             verifySecurityVacancies(c, org, emergencyAdmin, teamAdmin);
         }
     }
@@ -1953,5 +1954,98 @@ class ProjectCommandIntegrationTest {
         teams.transition(securityAdmin, team, "ACTIVE", "Activate Team");
         new ProjectCommandRepository(runtimeJdbc()).classifyTeam(admin, team, section, "DEVELOPMENT", -1, "Classify Team");
         return team;
+    }
+
+    private static void verifyTemporalManagement(Connection c, UUID org, UUID admin) throws Exception {
+        UUID creator = user(c, org, "temporalCreator");
+        execute(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id)
+                SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                """, creator);
+        UUID project = runtimeJdbc().queryForObject(
+                "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)", UUID.class,
+                creator, "CREATE", null, null, "Temporal management fixture", null, null, null, null);
+        UUID first = user(c, org, "temporalPermanent");
+        UUID second = user(c, org, "temporalActing");
+        assertEquals(List.of("23514", "OK"), race(
+                () -> insertTemporalAppointment(org, project, admin, first, "PERMANENT"),
+                () -> insertTemporalAppointment(org, project, admin, second, "ACTING")));
+        UUID appointment = id(c, """
+                SELECT assignment_id FROM public.project_management_assignments
+                WHERE project_id=? AND ended_at IS NULL
+                """, project);
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_management_assignments WHERE project_id=? AND ended_at IS NULL
+                """, project));
+        verifyClosedManagementPeriod(c, appointment, admin);
+        assertTrue(flag(c, """
+                SELECT NOT has_function_privilege('epms_rbac_runtime',
+                    'public.epms_project_management_temporal_insert()','EXECUTE')
+                AND NOT has_function_privilege('epms_app',
+                    'public.epms_project_participation_temporal_insert()','EXECUTE')
+                """));
+    }
+
+    private static Object insertTemporalAppointment(UUID org, UUID project, UUID actor, UUID target, String type) {
+        String command = """
+                INSERT INTO public.project_management_assignments(organization_id,project_id,
+                    operational_function_code,user_id,assignment_type,appointed_by_user_id)
+                VALUES (?,?,'PROJECT_MANAGEMENT',?,?,?)
+                """;
+        // Test-only owner identity, not a new runtime appointment path.
+        try (Connection connection = connect()) {
+            connection.setAutoCommit(false);
+            execute(connection, "SET LOCAL ROLE epms_rbac_function_owner");
+            execute(connection, command, org, project, target, type, actor);
+            connection.commit();
+            return null;
+        } catch (SQLException exception) {
+            throw new org.springframework.jdbc.UncategorizedSQLException("Temporal fixture", command, exception);
+        }
+    }
+
+    private static void verifyClosedManagementPeriod(Connection c, UUID appointment, UUID admin) throws SQLException {
+        c.setAutoCommit(false);
+        try {
+            execute(c, "SET LOCAL ROLE epms_rbac_function_owner");
+            execute(c, """
+                    UPDATE public.project_management_assignments SET ended_at=clock_timestamp(),
+                        ended_by_user_id=?,end_reason='Temporal fixture closed' WHERE assignment_id=?
+                    """, admin, appointment);
+            String prefix = """
+                    INSERT INTO public.project_management_assignments(organization_id,project_id,
+                        operational_function_code,user_id,assignment_type,appointed_by_user_id,appointed_at)
+                    SELECT organization_id,project_id,operational_function_code,user_id,assignment_type,
+                        appointed_by_user_id,
+                    """;
+            String suffix = " FROM public.project_management_assignments WHERE assignment_id=?";
+            java.sql.Savepoint rejected = c.setSavepoint();
+            try {
+                assertEquals("23514", assertThrows(SQLException.class, () ->
+                        execute(c, prefix + "appointed_at" + suffix, appointment)).getSQLState());
+            } finally {
+                c.rollback(rejected);
+                c.releaseSavepoint(rejected);
+            }
+            UUID adjacent = id(c, prefix + "ended_at" + suffix + " RETURNING assignment_id", appointment);
+            assertNotEquals(appointment, adjacent);
+            assertTrue(flag(c, """
+                    SELECT a.ended_at=b.appointed_at FROM public.project_management_assignments a
+                    CROSS JOIN public.project_management_assignments b WHERE a.assignment_id=? AND b.assignment_id=?
+                    """, appointment, adjacent));
+            java.sql.Savepoint reopen = c.setSavepoint();
+            try {
+                assertEquals("42501", assertThrows(SQLException.class, () -> execute(c, """
+                        UPDATE public.project_management_assignments SET ended_at=NULL,ended_by_user_id=NULL,
+                            end_reason=NULL WHERE assignment_id=?
+                        """, appointment)).getSQLState());
+            } finally {
+                c.rollback(reopen);
+                c.releaseSavepoint(reopen);
+            }
+        } finally {
+            c.rollback();
+            c.setAutoCommit(true);
+        }
     }
 }
