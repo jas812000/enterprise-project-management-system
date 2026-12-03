@@ -2009,8 +2009,16 @@ class ProjectCommandIntegrationTest {
         String change = "SELECT public.epms_project_change_team(?,?,?,?,?,?,?,?)";
         assertNull(jdbc.queryForObject(change, Long.class, admin, project, "REMOVE_TEAM", 2L, prior,
                 null, "OTHER", "Denied"));
-        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(change, Long.class, manager, project,
+        assertEquals(-1L, jdbc.queryForObject(change, Long.class, manager, project,
                 "REPLACE_TEAM", 2L, prior, first, "REASSIGNMENT", "Same Team"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation='REPLACE_TEAM'
+                """, manager));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_team_participations
+                WHERE project_id=? AND participation_id=? AND ended_at IS NULL
+                """, project, prior));
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(change, Long.class, manager, project,
                 "REMOVE_TEAM", 2L, prior, null, "OTHER", " "));
         assertEquals(2L, currentVersion(c, project));
@@ -2133,12 +2141,36 @@ class ProjectCommandIntegrationTest {
                 SELECT count(*)=1 FROM public.project_management_assignments WHERE project_id=? AND ended_at IS NULL
                 """, project));
         verifyClosedManagementPeriod(c, appointment, admin);
+        verifySnapshotIsolationRejected(org, project, admin, first);
         assertTrue(flag(c, """
                 SELECT NOT has_function_privilege('epms_rbac_runtime',
                     'public.epms_project_management_temporal_insert()','EXECUTE')
                 AND NOT has_function_privilege('epms_app',
                     'public.epms_project_participation_temporal_insert()','EXECUTE')
                 """));
+    }
+
+    private static void verifySnapshotIsolationRejected(UUID org, UUID project, UUID actor, UUID target)
+            throws SQLException {
+        for (int isolation : List.of(Connection.TRANSACTION_REPEATABLE_READ,
+                Connection.TRANSACTION_SERIALIZABLE)) {
+            try (Connection connection = connect()) {
+                connection.setTransactionIsolation(isolation);
+                connection.setAutoCommit(false);
+                try {
+                    execute(connection, "SET LOCAL ROLE epms_rbac_function_owner");
+                    SQLException denied = assertThrows(SQLException.class, () -> execute(connection, """
+                            INSERT INTO public.project_management_assignments(organization_id,project_id,
+                                operational_function_code,user_id,assignment_type,appointed_by_user_id)
+                            VALUES (?,?,'PROJECT_MANAGEMENT',?,'PERMANENT',?)
+                            """, org, project, target, actor));
+                    assertEquals("23514", denied.getSQLState());
+                    assertTrue(denied.getMessage().contains("requires Read Committed isolation"));
+                } finally {
+                    connection.rollback();
+                }
+            }
+        }
     }
 
     private static Object insertTemporalAppointment(UUID org, UUID project, UUID actor, UUID target, String type) {
