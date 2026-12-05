@@ -18,6 +18,27 @@ class ProjectNativeExportsTest {
             """;
 
     @Test
+    void taskReportsContainScopedTeamAndWorkMinutes() throws Exception {
+        String page = """
+                [{"projectId":"task-1","name":"=1+1","status":"IN_PROGRESS",
+                  "startDate":"2027-03-01","endDate":"2027-03-31","team":"Development","workMinutes":90}]
+                """;
+        try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(
+                ProjectNativeExports.renderTasks(page, "XLSX")))) {
+            var sheet = workbook.getSheetAt(0);
+            assertEquals("Task ID", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals(CellType.STRING, sheet.getRow(1).getCell(1).getCellType());
+            assertEquals("Development", sheet.getRow(1).getCell(5).getStringCellValue());
+            assertEquals(90.0, sheet.getRow(1).getCell(6).getNumericCellValue());
+        }
+        try (var document = Loader.loadPDF(ProjectNativeExports.renderTasks(page, "PDF"))) {
+            String text = new PDFTextStripper().getText(document);
+            assertTrue(text.contains("Task: task-1"));
+            assertTrue(text.contains("Visible work minutes: 90"));
+        }
+    }
+
+    @Test
     void excelUsesLiteralTextAndNativeDate() throws Exception {
         byte[] bytes = ProjectNativeExports.render(PAGE, "XLSX");
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {

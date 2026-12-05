@@ -85,6 +85,13 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private static final int RECOVERY_ATTEMPTS = 3;
     private static final UUID HUMAN = UUID.fromString("0199a000-0000-7000-8000-000000000001");
     private static final String PASSWORD = "Test-Only-Project-Password-123!";
+    private static final String ATTACHMENT_FILE_PARAM = "file";
+    private static final String ATTACHMENT_TEXT_MEDIA = "text/plain";
+    private static final String TASK_EVIDENCE_FILENAME = "task-evidence.txt";
+    private static final String ATTACHMENT_QUARANTINED = "QUARANTINED";
+    private static final String SECOND_TASK_TITLE = "HTTP Task two";
+    private static final String REVISED_TASK_TITLE = "HTTP Task revised";
+    private static final String ATTACHMENT_DOWNLOAD_ROOT = "/api/project-attachments/";
     private static final String ROOT = "/api/project-governance";
     private static final String SECTIONS = ROOT + "/sections";
     private static final String CLASSIFICATION = "/classification";
@@ -1779,6 +1786,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .content("{\"version\":" + (version + 1) + "}")).andExpect(status().isConflict());
         assertEquals(1, fixtures.queryForObject("SELECT count(*) FROM public.project_finalization_history WHERE project_id=?",
                 Integer.class, project));
+        verifyTaskCommandsHttp(system, manager, project);
         verifyLifecycleHttp(system, manager, formerCreator, project);
         version = publicationVersion(project) - 1;
         mvc.perform(get(resource + "/schedule").session(manager)).andExpect(status().isOk())
@@ -1810,6 +1818,289 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         return "{\"version\":" + version + ",\"reasonCode\":\"OTHER\",\"reason\":\"Lifecycle acceptance\"}";
     }
 
+    private void verifyTaskCommandsHttp(MockHttpSession system, MockHttpSession manager, UUID project)
+            throws Exception {
+        UUID participation = fixtures.queryForObject("""
+                SELECT participation_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DEVELOPMENT' AND ended_at IS NULL
+                """, UUID.class, project);
+        assertNotNull(participation);
+        MockHttpSession lead = loginAddress("publication-development@example.invalid");
+        String path = "/api/projects/" + project + "/tasks";
+        String body = """
+                {"participationId":"%s","title":"HTTP Task one","startDate":"2027-03-01","dueDate":"2027-03-31"}
+                """.formatted(participation);
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("}", ",\"actorUserId\":\"" + UUID.randomUUID() + "\"}")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(path).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.priority_code").value("MEDIUM"));
+        UUID task = fixtures.queryForObject("SELECT task_id FROM public.tasks WHERE project_id=? AND title=?",
+                UUID.class, project, "HTTP Task one");
+        assertNotNull(task);
+        mvc.perform(post(path).session(lead).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("HTTP Task one", SECOND_TASK_TITLE).replace("2027-03-01", "2027-03-02")))
+                .andExpect(status().isCreated());
+        UUID prerequisite = fixtures.queryForObject("SELECT task_id FROM public.tasks WHERE project_id=? AND title=?",
+                UUID.class, project, SECOND_TASK_TITLE);
+        assertNotNull(prerequisite);
+        verifyTaskDefinitionHttp(manager, system, path, task);
+        verifyTaskAssignmentHttp(manager, lead, system, path, task, prerequisite);
+        verifyTaskReassignmentHttp(manager, project, path, task);
+        verifyTaskReviewerHttp(lead, system, path, participation);
+        verifyTaskSupportingHttp(manager, system, project, task);
+        verifyTaskReportingHttp(manager, system, path);
+        verifyTaskLifecycleHttp(manager, system, path, task, prerequisite);
+        verifyTaskBoardHttp(manager, system, path, task);
+    }
+
+    private void verifyTaskReportingHttp(MockHttpSession manager, MockHttpSession outsider, String path)
+            throws Exception {
+        String reports = path + "/reports";
+        mvc.perform(get(reports + "/metrics").session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(reports + "/metrics").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.outstanding").value(2));
+        verifyTaskSortModes(manager, path);
+        mvc.perform(get(reports + "/export").session(manager)).andExpect(status().isOk());
+        mvc.perform(get(reports + "/export/xlsx").session(manager)).andExpect(status().isOk());
+        mvc.perform(get(reports + "/export/pdf").session(manager)).andExpect(status().isOk());
+    }
+
+    private void verifyTaskSortModes(MockHttpSession manager, String path) throws Exception {
+        String board = path + "/board";
+        String sort = "sort";
+        String title = "$.cards[0].title";
+        mvc.perform(get(board).param(sort, "PRIORITY").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cards[0].priority_code").value("HIGH"));
+        mvc.perform(get(board).param(sort, "DUE").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath(title).value(SECOND_TASK_TITLE));
+        mvc.perform(get(board).param(sort, "START").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cards[0].start_date").value("2027-03-01"));
+        mvc.perform(get(board).param(sort, "TITLE").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath(title).value(REVISED_TASK_TITLE));
+        mvc.perform(get(board).param(sort, "UPDATED").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath(title).value(REVISED_TASK_TITLE));
+        mvc.perform(get(board).param(sort, "INVALID").session(manager)).andExpect(status().isBadRequest());
+    }
+
+    private void verifyTaskSupportingHttp(MockHttpSession manager, MockHttpSession outsider, UUID project, UUID task)
+            throws Exception {
+        MockHttpSession member = loginAddress("task-http-member@example.invalid");
+        String time = "/api/projects/" + project + "/tasks/" + task + "/time-entries";
+        mvc.perform(get(time).session(member)).andExpect(status().isOk());
+        mvc.perform(get(time).session(outsider)).andExpect(status().isForbidden());
+        String body = "{\"workDate\":\"2027-03-01\",\"durationMinutes\":60}";
+        mvc.perform(post(time).session(member).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(time).session(member).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        verifyTaskAttachmentHttp(manager, outsider, project, task);
+    }
+
+    private void verifyTaskAttachmentHttp(MockHttpSession manager, MockHttpSession outsider, UUID project, UUID task)
+            throws Exception {
+        String path = "/api/project-attachments/projects/" + project + "/tasks/" + task;
+        var file = new org.springframework.mock.web.MockMultipartFile(
+                ATTACHMENT_FILE_PARAM, TASK_EVIDENCE_FILENAME, ATTACHMENT_TEXT_MEDIA,
+                "Task evidence".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(path)
+                .file(file).session(manager).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(ATTACHMENT_QUARANTINED));
+        mvc.perform(get(path).session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].filename").value(TASK_EVIDENCE_FILENAME));
+        String port = System.getProperty("epms.test.clamav.port");
+        if (port != null) {
+            verifyLiveTaskAttachmentHttp(manager, outsider, path, task, port);
+        }
+    }
+
+    private void verifyLiveTaskAttachmentHttp(MockHttpSession manager, MockHttpSession outsider,
+            String path, UUID task, String port) throws Exception {
+        UUID clean = taskAttachmentId(task, TASK_EVIDENCE_FILENAME);
+        String signature = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+        String filename = "task-antivirus-test.txt";
+        var infectedFile = new org.springframework.mock.web.MockMultipartFile(
+                ATTACHMENT_FILE_PARAM, filename, ATTACHMENT_TEXT_MEDIA,
+                signature.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(path)
+                .file(infectedFile).session(manager).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(ATTACHMENT_QUARANTINED));
+        UUID infected = taskAttachmentId(task, filename);
+        String cleanPath = ATTACHMENT_DOWNLOAD_ROOT + clean;
+        String infectedPath = ATTACHMENT_DOWNLOAD_ROOT + infected;
+        mvc.perform(get(cleanPath).session(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(infectedPath).session(manager)).andExpect(status().isForbidden());
+        scanTaskAttachments(clean, infected, port);
+        var downloaded = mvc.perform(get(cleanPath).session(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertTrue(java.util.Arrays.equals("Task evidence".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                downloaded));
+        mvc.perform(get(cleanPath).session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(infectedPath).session(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(infectedPath).session(outsider)).andExpect(status().isForbidden());
+    }
+
+    private UUID taskAttachmentId(UUID task, String filename) {
+        return fixtures.queryForObject("SELECT attachment_id FROM public.project_attachments "
+                + "WHERE task_id=? AND filename=?", UUID.class, task, filename);
+    }
+
+    private void scanTaskAttachments(UUID clean, UUID infected, String port) throws InterruptedException {
+        try (var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(
+                    "task-scanner-test", java.util.Map.of("epms.project.attachments.scanner.enabled", "true",
+                            "epms.project.attachments.scanner.jdbc-url", postgres.getJdbcUrl(),
+                            "epms.project.attachments.scanner.username", "epms_attachment_scanner",
+                            "epms.project.attachments.scanner.password", "scanner-test-only-local-container-password",
+                            "epms.project.attachments.scanner.port", port,
+                            "epms.project.attachments.scanner.delay-ms", "100")));
+            context.register(com.jamesstevens.epms.project.service.ProjectAttachmentScannerAutomation.class);
+            context.refresh();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+            while (System.nanoTime() < deadline && !taskScansFinished(clean, infected)) {
+                Thread.sleep(100);
+            }
+            assertTrue(taskScansFinished(clean, infected));
+        }
+    }
+
+    private boolean taskScansFinished(UUID clean, UUID infected) {
+        return Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT public.epms_project_attachment_effective_status(?)='CLEAN'
+                AND public.epms_project_attachment_effective_status(?)='INFECTED'
+                AND NOT EXISTS(SELECT 1 FROM public.project_attachment_scan_leases WHERE attachment_id IN (?,?))
+                """, Boolean.class, clean, infected, clean, infected));
+    }
+
+    private void verifyTaskReviewerHttp(MockHttpSession lead, MockHttpSession outsider, String path,
+            UUID participation) throws Exception {
+        UUID reviewer = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                UUID.class, "task-http-member@example.invalid");
+        String body = """
+                {"participationId":"%s","reviewerId":"%s","operation":"GRANT","reason":"Review work"}
+                """.formatted(participation, reviewer);
+        mvc.perform(post(path + "/reviewers").session(outsider).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/reviewers").session(lead).contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/reviewers").session(lead).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.operation_code").value("GRANT"));
+        mvc.perform(post(path + "/reviewers").session(lead).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body.replace("GRANT", "REVOKE")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operation_code").value("REVOKE"));
+    }
+
+    private void verifyTaskBoardHttp(MockHttpSession manager, MockHttpSession outsider, String path, UUID task)
+            throws Exception {
+        mvc.perform(get(path + "/board").session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/board").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(path + "/board").param("includeCancelled", "true").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.statusCounts.CANCELLED").value(2));
+        mvc.perform(get(path + "/" + task + "/history").session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/" + task + "/history").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.taskId").value(task.toString()));
+    }
+
+    private void verifyTaskLifecycleHttp(MockHttpSession manager, MockHttpSession outsider, String path,
+            UUID task, UUID prerequisite) throws Exception {
+        String command = path + "/" + task + "/lifecycle";
+        String hold = "{\"version\":4,\"operation\":\"HOLD\",\"reasonCode\":\"OTHER\",\"comment\":\"Pause\"}";
+        postWorkflow(command, outsider, hold, 403);
+        mvc.perform(post(command).session(manager).contentType(MediaType.APPLICATION_JSON).content(hold))
+                .andExpect(status().isForbidden());
+        postWorkflow(command, manager, hold, 200);
+        postWorkflow(command, manager, hold, 409);
+        mvc.perform(get(path + "/" + task).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lifecycle_status_code").value("ON_HOLD"))
+                .andExpect(jsonPath("$.resume_status_code").value("TO_DO"));
+        postWorkflow(command, manager, "{\"version\":5,\"operation\":\"RESUME\"}", 200);
+        String cancel = "{\"version\":6,\"operation\":\"CANCEL\",\"reasonCode\":\"OTHER\","
+                + "\"comment\":\"Close fixture\"}";
+        postWorkflow(command, manager, cancel, 200);
+        postWorkflow(path + "/" + prerequisite + "/lifecycle", manager, cancel.replace("6,", "1,"), 200);
+        mvc.perform(get(path + "/" + task).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lifecycle_status_code").value("CANCELLED"));
+    }
+
+    private void verifyTaskDefinitionHttp(MockHttpSession manager, MockHttpSession outsider, String path, UUID task)
+            throws Exception {
+        String resource = path + "/" + task;
+        mvc.perform(get(resource).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.task_id").value(task.toString()));
+        mvc.perform(get(resource).session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/projects/" + UUID.randomUUID() + "/tasks/" + task).session(manager))
+                .andExpect(status().isForbidden());
+        String body = """
+                {"version":0,"title":"HTTP Task revised","priorityCode":"HIGH",
+                 "startDate":"2027-03-01","dueDate":"2027-04-01"}
+                """;
+        mvc.perform(put(resource).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("2027-04-01", "2028-04-01"))).andExpect(status().isBadRequest());
+        mvc.perform(put(resource).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put(resource).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+    }
+
+    private void verifyTaskAssignmentHttp(MockHttpSession manager, MockHttpSession lead, MockHttpSession outsider,
+            String path, UUID task, UUID prerequisite) throws Exception {
+        String resource = path + "/" + task;
+        UUID leadId = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?", UUID.class,
+                "publication-development@example.invalid");
+        String select = "{\"version\":1}";
+        mvc.perform(post(resource + "/select").session(outsider).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(select)).andExpect(status().isForbidden());
+        mvc.perform(post(resource + "/select").session(lead).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(select)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.user_id").value(leadId.toString()));
+        mvc.perform(post(resource + "/select").session(lead).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(select)).andExpect(status().isConflict());
+        String dependency = "{\"version\":2,\"prerequisiteId\":\"" + prerequisite + "\"}";
+        mvc.perform(post(resource + "/dependencies").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(dependency)).andExpect(status().isCreated());
+        String assign = "{\"version\":0,\"assigneeId\":\"" + leadId + "\"}";
+        assertEquals(List.of(200, 409), raceDifferentWorkflowHttp(path + "/" + prerequisite + "/assign",
+                manager, assign, path + "/" + prerequisite + "/select", lead, "{\"version\":0}"));
+        assertEquals(1, fixtures.queryForObject("""
+                SELECT count(*) FROM public.task_assignments WHERE task_id=? AND unassigned_at IS NULL
+                """, Integer.class, prerequisite));
+        String cycle = "{\"version\":1,\"prerequisiteId\":\"" + task + "\"}";
+        mvc.perform(post(path + "/" + prerequisite + "/dependencies").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(cycle)).andExpect(status().isConflict());
+    }
+
+    private void verifyTaskReassignmentHttp(MockHttpSession manager, UUID project, String path, UUID task)
+            throws Exception {
+        UUID member = createActor("MEMBER", "task-http-member@example.invalid");
+        UUID team = fixtures.queryForObject("""
+                SELECT team_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DEVELOPMENT' AND ended_at IS NULL
+                """, UUID.class, project);
+        UUID securityActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                UUID.class, email("SYSTEM_ADMIN"));
+        new TeamCommandRepository(restricted).joinMember(securityActor, team, member, "Task HTTP fixture");
+        String body = """
+                {"version":3,"assigneeId":"%s","reason":"Transfer Task"}
+                """.formatted(member);
+        mvc.perform(post(path + "/" + task + "/reassign").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.user_id").value(member.toString()));
+        assertEquals(2, fixtures.queryForObject("SELECT count(*) FROM public.task_assignments WHERE task_id=?",
+                Integer.class, task));
+        assertEquals(1, fixtures.queryForObject("""
+                SELECT count(*) FROM public.task_assignments WHERE task_id=? AND unassigned_at IS NULL
+                """, Integer.class, task));
+    }
+
     private void verifyLifecycleHttp(MockHttpSession system, MockHttpSession manager,
             MockHttpSession outsider, UUID project) throws Exception {
         String resource = "/api/projects/" + project;
@@ -1831,12 +2122,58 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(version + 1));
         mvc.perform(post(start).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isConflict());
+        verifyPositiveTaskTimeHttp(manager, outsider, project);
         verifyInterimReviewHttp(manager, outsider, project);
         verifyHoldResumeHttp(manager, outsider, project);
         verifyOperationalWorkflowHttp(manager, outsider, project);
         verifyFinalAssuranceHttp(manager, outsider, project);
         mvc.perform(get(resource + "/operational").session(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.lifecycleStatus").value("IN_PROGRESS"));
+    }
+
+    private void verifyPositiveTaskTimeHttp(MockHttpSession manager, MockHttpSession outsider, UUID project)
+            throws Exception {
+        UUID participation = fixtures.queryForObject("""
+                SELECT participation_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DEVELOPMENT' AND ended_at IS NULL
+                """, UUID.class, project);
+        String path = "/api/projects/" + project + "/tasks";
+        String body = """
+                {"participationId":"%s","title":"HTTP actual work","startDate":"2027-03-01","dueDate":"2027-03-31"}
+                """.formatted(participation);
+        postWorkflow(path, manager, body, 201);
+        UUID task = fixtures.queryForObject("SELECT task_id FROM public.tasks WHERE project_id=? AND title=?",
+                UUID.class, project, "HTTP actual work");
+        MockHttpSession member = loginAddress("task-http-member@example.invalid");
+        String resource = path + "/" + task;
+        postWorkflow(resource + "/select", member, "{\"version\":0}", 200);
+        postWorkflow(resource + "/lifecycle", member, "{\"version\":1,\"operation\":\"START\"}", 200);
+        verifyPositiveTimeMutation(manager, outsider, project, task, resource, member);
+        postWorkflow(resource + "/lifecycle", member, "{\"version\":2,\"operation\":\"SUBMIT\"}", 200);
+        MockHttpSession lead = loginAddress("publication-development@example.invalid");
+        postWorkflow(resource + "/lifecycle", lead, "{\"version\":3,\"operation\":\"APPROVE\"}", 200);
+    }
+
+    private void verifyPositiveTimeMutation(MockHttpSession manager, MockHttpSession outsider, UUID project,
+            UUID task, String resource, MockHttpSession member) throws Exception {
+        java.time.LocalDate date = fixtures.queryForObject("""
+                SELECT (clock_timestamp() AT TIME ZONE coalesce((SELECT h.zone_name
+                FROM public.project_calendar_timezone_history h JOIN public.projects d USING(organization_id)
+                WHERE d.project_id=? ORDER BY h.revision DESC LIMIT 1),'UTC'))::date
+                """, java.time.LocalDate.class, project);
+        String path = resource + "/time-entries";
+        String body = "{\"workDate\":\"" + date + "\",\"durationMinutes\":60}";
+        postWorkflow(path, member, body, 201);
+        UUID entry = fixtures.queryForObject("SELECT time_entry_id FROM public.time_entries WHERE task_id=?",
+                UUID.class, task);
+        String update = "{\"version\":0,\"workDate\":\"" + date + "\",\"durationMinutes\":90}";
+        mvc.perform(put(path + "/" + entry).session(member).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(update)).andExpect(status().isOk()).andExpect(jsonPath("$.duration_minutes").value(90));
+        mvc.perform(put(path + "/" + entry).session(member).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(update)).andExpect(status().isConflict());
+        mvc.perform(get(path).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].duration_minutes").value(90));
+        mvc.perform(get(path).session(outsider)).andExpect(status().isForbidden());
     }
 
     private void verifyFinalAssuranceHttp(MockHttpSession manager, MockHttpSession outsider, UUID project)
@@ -2423,20 +2760,21 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         postWorkflow(path, recipient, revision, 403);
         assertEquals(List.of(200, 409), raceWorkflowHttp(path, manager, assuranceManagerSession(project), revision));
         String filePath = "/api/project-attachments/events/" + event;
-        var file = new org.springframework.mock.web.MockMultipartFile("file", "evidence.txt", "text/plain",
+        var file = new org.springframework.mock.web.MockMultipartFile(
+                ATTACHMENT_FILE_PARAM, "evidence.txt", ATTACHMENT_TEXT_MEDIA,
                 "Private attachment".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(filePath)
                 .file(file).session(manager).with(csrf())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("QUARANTINED"));
+                .andExpect(jsonPath("$.status").value(ATTACHMENT_QUARANTINED));
         UUID attachment = fixtures.queryForObject(
                 "SELECT attachment_id FROM public.project_attachments WHERE event_id=?",
                 UUID.class, event);
         mvc.perform(get(filePath).session(recipient)).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("QUARANTINED"));
-        mvc.perform(get("/api/project-attachments/" + attachment).session(recipient))
+                .andExpect(jsonPath("$[0].status").value(ATTACHMENT_QUARANTINED));
+        mvc.perform(get(ATTACHMENT_DOWNLOAD_ROOT + attachment).session(recipient))
                 .andExpect(status().isForbidden());
         mvc.perform(get(filePath).session(outsider)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/project-attachments/" + attachment).session(outsider))
+        mvc.perform(get(ATTACHMENT_DOWNLOAD_ROOT + attachment).session(outsider))
                 .andExpect(status().isForbidden());
         verifyIndependentMessageHttp(manager, recipient, outsider, recipientId);
         verifyPortfolioHttp(manager, outsider, project);

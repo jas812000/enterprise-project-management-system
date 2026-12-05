@@ -184,6 +184,34 @@ Completed tasks are considered finished and cannot subsequently be placed On Hol
 - **Completed** — The task has been successfully finished and no further work is required.
 - **Cancelled** — The task will not be completed and no further work is expected.
 
+
+### Phase 14 — Approved Task policy (TB01–TB14)
+
+- TB01: Each Task is owned by exactly one participating Development Team, including unassigned Tasks.
+- TB02: Project Managers and authorized Development Team Leads create Tasks within their scope.
+- TB03: Project Managers assign within their Project; Team Leads assign within their Team.
+- TB04: Eligible active HUMAN Team members may atomically self-select unassigned Tasks in their Team.
+- TB05: Authorized reassignment preserves temporal history and requires an explanatory reason.
+- TB06: PMs and scoped Team Leads manage Task definitions, priorities and schedules; members update their assigned work.
+- TB07: Eligible Team Leads or authorized Team reviewers review Tasks; no self-approval.
+- TB08: Planning and assignment are permitted in PLANNED; normal execution in IN_PROGRESS; corrective work only in RETURNED.
+  No Task creation, assignment or work in Pending Setup, IN_REVIEW, DELIVERED, COMPLETED or CANCELLED.
+  ON_HOLD suspends Task work; authorized reassignment for eligibility or operational resolution may be permitted.
+  Security revocation, authorized administrative resolution and historical access remain distinct from performing work.
+- TB09: Eligibility loss immediately revokes assignment authority, preserves history, alerts leadership and requires reassignment.
+- TB10: Dependencies are within one Project, acyclic, and prerequisites must be completed before dependent work begins.
+- TB11: Corrective Tasks link to existing Project deficiency records; Task completion never replaces independent Returned Team verification.
+- TB12: Outstanding Development Tasks must be completed or legitimately cancelled before final Project review.
+- TB13: Members record their own actual Task work; attribution and authorized access are preserved.
+- TB14: The single Task Board maps unassigned TO_DO to Awaiting assignment/selection, assigned TO_DO to Selected/Assigned,
+  IN_PROGRESS and RETURNED to In progress (with Returned indicator), IN_REVIEW to In review, COMPLETED to Completed.
+  ON_HOLD maps to the previous applicable column with an On Hold indicator. CANCELLED is excluded by default but filterable.
+  Overdue is calculated, not a lifecycle status. Group by Team changes presentation only.
+
+V128 establishes closed persistence only. Protected operations, current eligibility, cross-resource schedule and lifecycle guards,
+sequential nonoverlapping assignment periods, dependency cycle checks, corrective Task integration, time entries and supporting
+capabilities must be implemented and tested before enabling Task writes. Phase 15 owns labels and Task-label relationships.
+
 ## 7. Labels
 
 Labels provide a way to categorize and organize tasks within a project.

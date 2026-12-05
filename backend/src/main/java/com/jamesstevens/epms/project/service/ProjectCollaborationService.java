@@ -81,6 +81,17 @@ public class ProjectCollaborationService {
         return ProjectServiceSupport.execute(() -> repository.generalAttachments(actor, project, item));
     }
 
+    public String uploadTask(UUID project, UUID task, String filename, String media, byte[] content) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.uploadTask(actor, project, task,
+                filename, media, content));
+    }
+
+    public String taskAttachments(UUID project, UUID task) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.taskAttachments(actor, project, task));
+    }
+
     public String retention(UUID attachment, String action, String reason) {
         UUID actor = actor();
         return ProjectServiceSupport.execute(() -> repository.retention(actor, attachment, action, reason));
