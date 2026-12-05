@@ -298,6 +298,7 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "team_id,team_function_code,classification_id,assigned_by_user_id) VALUES ('" + org + "','"
                     + project + "','" + team + "','DEVELOPMENT','" + first + "','" + admin
                     + "') RETURNING participation_id");
+            sql.execute("SET CONSTRAINTS public.trg_alt_eligibility_project_team_participations IMMEDIATE");
             sql.execute("ALTER TABLE public.project_team_participations ENABLE TRIGGER trg_project_participation_closed");
             connection.commit();
             connection.setAutoCommit(true);
@@ -423,6 +424,8 @@ class TeamPhysicalSchemaIntegrationTest {
             }
             // Legacy V53 predicate fixture only: exercise defensive behavior for an impossible
             // simultaneous incumbent state. All changes, including this DDL, are rolled back.
+            sql.execute("SET CONSTRAINTS "
+                    + "public.trg_alt_eligibility_project_management_assignments IMMEDIATE");
             sql.execute("ALTER TABLE public.project_management_assignments "
                     + "DISABLE TRIGGER trg_project_management_temporal_insert");
             padAppointmentFixture(sql, org, pad, acting, admin, "ACTING", "NULL");

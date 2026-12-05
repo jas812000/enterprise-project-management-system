@@ -50,6 +50,18 @@
 
 	<dependencies>
 
+		<!-- Native report exports; review transitive dependency security and licenses before release. -->
+		<dependency>
+			<groupId>org.apache.poi</groupId>
+			<artifactId>poi-ooxml</artifactId>
+			<version>6.0.0</version>
+		</dependency>
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>3.0.8</version>
+		</dependency>
+
 		<!-- Static analysis annotations for narrowly justified constructor injection findings. -->
 		<dependency>
 			<groupId>com.github.spotbugs</groupId>

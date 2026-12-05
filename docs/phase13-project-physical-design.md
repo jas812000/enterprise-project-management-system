@@ -476,3 +476,234 @@ Policy review: the conservative existing behavior is retained without silently g
 B6.1 adds regression coverage for the existing transition predicate (280 input combinations, including all saved-state resumptions, null and unknown inputs, terminal states, and cancellation), enabled trigger and restricted runtime privilege checks. The V71 finalization history test additionally attempts a matrix-legal PLANNED to IN_PROGRESS update as the protected function owner and requires rejection with SQLSTATE 23514, unchanged version/state and unchanged status history. No new migration or runtime authority is introduced. Acceptance is pending the focused/full disposable database tests and strict Quality Gates.
 
 B6.2/B6.3/B6.6 must introduce protected execution, interim review and hold/resume/cancel commands together with command-specific authorization, locking, optimistic versions, history and explicit saved-state immutability while on hold. V86 alone does not prevent changing the saved resume state in an unchanged ON_HOLD row; operational HOLD remains unreachable under V71. B6.4/B6.5/B6.7 then add final review, returned deficiencies and transition security; B6.8 reconciles the complete lifecycle. Delivery and completion business gates remain B7. No direct runtime mutation or history insertion is authorized by this batch.
+
+
+### B6.2/B6.3/B6.6 candidate — operational lifecycle, interim review and recovery (V91–V93)
+
+V91 extends existing append-only Project status history with the previous and resulting version, operation and saved resume state for operational events. Publication history is unchanged. An operational transition requires a matching history event, current authority, the V86 adjacency predicate, exact allowed field changes and optimistic version. The private writer is not executable by runtime roles. The new command cannot set a client-supplied target status. Cancellation metadata and HOLD resume state cannot be edited independently of a transition. START/RESUME recheck the current execution-stage PM, Development Team allocation/classification/leadership, and independence conditions. Finalization prerequisites were already evaluated at publication; future-stage eligibility and recipient evidence remain stage-specific rather than global execution gates. Read Committed is required for new runtime commands. Final review, Returned correction, Delivery and completion transitions remain closed.
+
+V92 records immutable interim review REQUEST, ASSIGN and COMPLETE events. PM requests, current PAD Manager allocates or reassigns an incomplete review to an eligible independent Review Team, and a currently eligible member of the latest assigned Team records findings and recommendations. The requester, coordinating manager and Development Team members cannot complete the review. All mutations are versioned and require IN_PROGRESS, without changing lifecycle state. Read is restricted to the current PM, effective PAD Manager and eligible members of the latest assigned Team; former authority alone is insufficient. Team Lead individual Task allocation belongs to Phase 14; this is Team-level allocation and consolidated interim findings, not a final acceptance decision. No review can be completed twice or reassigned after completion. No client-supplied actor or audit metadata. Exact review assignment/report authority is a candidate interpretation of 13.12 and must be confirmed.
+
+V93 enables the restricted lifecycle command and extends existing B5 management replacement, alternate, recovery, succession and Team replacement operations to nonterminal finalized Projects, without editing V1–V90. Immediate PM security revocation still closes authority; eligible emergency succession is attempted, otherwise the verified V80 vacancy path clears the pointer and places the Project on HOLD. An eligible replacement can be appointed while ON_HOLD, but explicit resume is required. Verified Team ACTIVE-to-INACTIVE events place affected IN_PROGRESS Projects on HOLD if a current Development allocation is no longer eligible. Each Project is checked separately under the shared lock. The selected conservative execution gate requires all open Development allocations to be eligible. Reactivation does not automatically resume. Future-stage Review/Returned/Delivery Team losses do not automatically halt development; operations requiring those functions are blocked and later notification/operational integration remains B6.7/B8/B11. Terminal lifecycle states are not reopened. Management and Team records remain historical; cancellation does not archive or delete them.
+
+Candidate policy requiring explicit ratification before persistent deployment (13.03): current effective PM starts, holds and resumes; current ORG_ADMIN with existing PROJECT_READ may cancel, with no SYSTEM_ADMIN business authority and no PM cancellation authority. This uses a command-specific role predicate, not new generic permissions. Existing hold/cancellation reason catalogs are used with mandatory comments. Resume from PLANNED or IN_PROGRESS requires current execution eligibility and explicit reason; future-state resumption must be opened only with the corresponding B6.4/B6.5/B7 stage-specific gates. Resolution of manually reported blockers is attested by the authorized PM's reason; a separately modeled blocker register and broader security-loss reconciliation are not implemented. The automatic Development Team loss trigger observes protected lifecycle changes; comprehensive role expiry, other eligibility loss and repeated return cycles remain B6.7/B6.8/B11. Notification routing and delivery remain B8. No new Maven dependencies, broad runtime DML, or direct history access.
+
+Acceptance additions: race HOLD and reject stale version; check immutable saved state even under protected owner; execute START and independent review request/assignment/completion; deny self-review, wrong scope and actor injection; check real HTTP/CSRF; verified Team loss, blocked resume, Team recovery and explicit resume; security vacancy, eligible manager appointment and explicit resume; terminal cancellation, history and metadata; existing B5 HTTP regressions exercise operational states. Require disposable PostgreSQL focused/full Maven and strict local Quality Gates before acceptance. Policy ratification, persistent upgrade/validation and actual local test results remain required; no claim that candidate has already passed them.
+
+### B6 expanded candidate — partial implementation (V94–V96)
+
+V94 expands HOLD/resume authority to ORG_ADMIN, requires a current independent Review Team leadership appointment for interim completion, and allows execution with at least one eligible Development Team subject to existing independence checks. V95 records system-verifiable blocker episodes for automatic HOLD and verifies eligibility on resolution at explicit resume. V96 persists transactional lifecycle and interim review events without notification delivery. All new history is confidential and append-only.
+
+Outstanding: full eligibility-loss reconciliation across mutation paths; dormant alternate eligibility warnings and designation retention; review clarification, findings revision and completed-review amendments; HOLD/cancel request workflows; manual blocker register and independent evidence verification; comprehensive stage-specific gate framework; alert escalation/deduplication/restoration; HTTP and concurrency coverage for new operations. Do not deploy or mark B6.2/B6.3/B6.6 accepted until these requirements are implemented and tested. Future-stage business gates and notification delivery remain in their approved later workstreams.
+
+### V97 — Dormant management alternate eligibility alerts (B6.2 partial)
+
+Direct account/role eligibility loss retains dormant Project/PAD management alternate designations; existing activation rechecks remain mandatory. Deferred reconciliation observes final transaction state after account, role, membership and participation/management assignment writes. Confidential append-only events record ineligibility, coverage changes and restoration, with HIGH or CRITICAL severity and source-row provenance; repeated unchanged conditions are suppressed. The new event history is not yet routed through B8. Existing vacancy-driven slot closure, time-only eligibility expiry, broader role/catalog changes, Team Lead alternate alerts and comprehensive Development Team eligibility reconciliation remain outstanding. No automatic resume or activation is introduced. V97 is a partial candidate, not complete B6 acceptance.
+
+### V98 — Management vacancy and dormant alternate retention (B6.2-A candidate)
+
+Security-driven vacancy preserves unused dormant PM/PAD alternate periods, including ineligible slots. Existing emergency selection consumes only the eligible selected slot and retains priority ordering, role checks, history, locks and no-self-activation checks. A vacant scope can be recovered through the existing ORG_ADMIN appointment operation with an eligible candidate who has no open slot in that scope. Appointing a retained alternate through the normal workflow requires explicit slot removal after an incumbent exists; direct appointment of an existing slot is not enabled by this migration. V97 alerts remain confidential. No automatic resume is introduced. PM integration coverage checks priority-two succession, critical coverage after selection, vacancy with no eligible successor, and independent recovery without deleting the retained slot. PAD-specific vacancy regression, temporal reconciliation, Team leadership and broader execution eligibility remain outstanding.
+
+### V99 — Deferred Development Team eligibility reconciliation
+
+V99 adds a private, resource-scoped eligibility-loss reconciler. Existing V97 deferred
+triggers are reused for attributed account, role, membership and participation losses;
+additional deferred triggers cover leadership closure, classification closure and Team
+lifecycle loss. The existing immediate Team lifecycle guard remains intact. Final-state
+checks use the V94 Development Team predicate and invoke the existing protected
+TEAM_HOLD writer only when no eligible Development Team remains. Lifecycle versioning,
+blocker history and CRITICAL event creation remain transactional and deduplicated by
+the state transition. No automatic resume is introduced.
+
+Candidate coverage: deferred Team loss, protected function privileges, blocker/event
+recording and rollback; full regression required locally. Additional direct tests for
+each mutation path, replacement concurrency, temporal expiration, actorless reconciliation,
+Team Lead alternate alerts, restoration before resume and remaining succession requirements
+are not complete in this migration. Existing immediate Team-loss semantics are unchanged.
+
+### V100 — Temporal eligibility observation
+
+The protected system sweep observes elapsed PM, PAD and Team Lead role grants and records immutable role-expiration events and affected management, leadership and executing Project relationships. V97 alternate eligibility is reevaluated on every sweep. The existing current-time permission predicates remain authoritative even before the sweep. No role or relationship is revoked by the observer. The opt-in Spring scheduler uses the existing RBAC runtime connection and accepts no user or actor identity. Enable `epms.project.eligibility.automatic.enabled=true` together with `epms.rbac.enabled=true`; initial and fixed delays default to 30000 ms.
+
+Automatic vacancy remediation and HOLD on clock-only loss remain open: existing lifecycle and management history require an attributable actor, so V100 records SYSTEM observations rather than impersonating one. The protected human remediation paths remain unchanged. Notification delivery remains B8.
+
+### V101–V102: Team alternate coverage and temporal system reconciliation
+
+V101 records confidential, immutable Team alternate coverage snapshots, with HIGH for one eligible alternate and CRITICAL for zero. Dormant emergency-deactivation designations remain historical/live slots but ended memberships cannot convey authority. V102 extends the V100 opt-in reconciliation sweep with protected SYSTEM-attributed PM succession, vacancy HOLD and execution eligibility observations. No synthetic human actor is used; expiration provenance links automatic management changes to observed expired grants. A recovered Project still requires an explicit authorized resume. Existing appointment-linked PAD and Team Lead roles are indefinite; their security-driven command paths remain in effect. The scheduler must be explicitly enabled for continuous observation. Deferred mutation triggers and periodic sweeps observe coverage changes; actual notification routing/delivery belongs to B8.
+
+Candidate acceptance includes retained alternate priority, temporal vacancy HOLD, system attribution, explicit resume, confidential Team coverage, restoration, idempotency and transaction rollback. Dedicated concurrent succession races, PAD recovery acceptance and operational scheduler deployment remain to be verified.
+
+## B6.2 — V102 consolidated execution acceptance candidate
+
+Acceptance-only batch: retain V1–V102 unchanged. Extend the existing Project integration fixture to cover PAD vacancy with two ineligible dormant designations, reject ineligible appointment, restore one designation and race two authorized recovery requests. Verify one permanent appointment, one linked grant, retained unused slot and original history. Exercise protected atomic final Team Lead replacement while a Project executes, flush deferred constraints and verify unchanged lifecycle/version and no blocker. Race two independent runtime expiration sweeps against a committed PM vacancy fixture; verify exactly one acting successor and retained unused alternate. Exercise the actual opt-in Spring scheduler against disposable PostgreSQL using the restricted RBAC JDBC connection and verify disabled startup, repeated scheduled expiration observations and SYSTEM provenance.
+
+The scheduler remains opt-in for persistent environments; enable only as part of approved deployment using `epms.rbac.enabled=true` and `epms.project.eligibility.automatic.enabled=true`. Full Maven and strict Quality Gates are required in this batch. Local disposable acceptance is distinct from persistent deployment and final B6 acceptance. No new migration or runtime grants.
+
+### B6.2 acceptance correction R1
+
+The first consolidated run exposed cross-test fixture contamination: a committed concurrent-sweep test created the single organization before other methods attempted to create theirs. Each Project command test now uses a separate database cloned from the fully migrated, empty Testcontainers template. Privileged fixture connections and restricted runtime connections, including scheduler and worker threads, use the same per-method database. Test methods run sequentially; explicit concurrent worker operations are unchanged. All databases are disposable and removed with the container. The production single-organization constraint, security functions, migrations and assertions remain unchanged.
+
+
+### B6.3 / B6.6 coordinated candidate — V103–V105
+
+- V103: independent interim follow-up histories, clarification response, draft finding revisions, completed-review
+  amendment proposal and lead decision, and management escalation with ORG_ADMIN acknowledgment. Effective findings
+  remain unchanged until approval. Interim lifecycle remains IN_PROGRESS; direct completion cannot bypass recorded draft revisions.
+- V104: PAD/assigned Team Lead HOLD requests and PM/PAD cancellation requests. PM or ORG_ADMIN decides HOLD;
+  ORG_ADMIN decides cancellation. The protected lifecycle writer executes approvals atomically; rejection does not transition.
+- V105: scoped manual blocker reporting, assignment/reassignment, resolution and evidence, verification/rejection,
+  append-only history and applicable-stage blocking. Security, financial and CRITICAL verification must be independent.
+  Existing eligibility blockers are not editable by manual commands. Resume remains explicit; unsupported future stages fail closed.
+- All new operations reuse the global advisory lock, Project optimistic version, role predicates, denial auditing and
+  transactional notification recording. Runtime has EXECUTE on protected entry points, not direct history table access.
+- Manual blocker reporting and responsibility are limited to eligible PM, PAD, ORG_ADMIN or assigned Team Leads;
+  verification is PM/PAD/ORG_ADMIN. Lead may approve a completed-review amendment they proposed, since the approved
+  policy requires independent review authority and formal lead approval, not a second Review Team Lead. No external delivery yet.
+- B6.4/B6.5/B6.7 will implement and test IN_REVIEW/RETURNED transition and resume gates; DELIVERED gates belong to B7.
+  This is a candidate, not evidence of acceptance. Dedicated concurrent new-command and scheduler/persistent deployment
+  acceptance must be verified before formal closure. B8 owns external notification delivery and recipient routing.
+
+### V103–V105 correction R1
+
+The first focused run exposed a PL/pgSQL identifier collision in V103: the follow-up history row variable `r` shadowed the security grant alias `r`, causing SQLSTATE 42703 when evaluating `r.role_id`. Rename the row variable to `v_reference` and the grant alias to `grant_row`; preserve the complete authorization predicate and the existing denial tests. V103 is not persistently applied (persistent schema remains V90); update only its candidate checksum. V104 and V105 are unchanged. Local focused retest remains required.
+
+### V103-V105 consolidated local acceptance candidate
+
+The corrected V103 migration and the unchanged V104/V105 migrations passed focused local validation (22/22, reported by the developer). This batch adds acceptance tests without changing production source or migration checksums. The existing authenticated HTTP fixture now checks concurrent clarification responses, competing HOLD approvals and competing independent blocker verification, plus amendment approval, cancellation request rejection, denial and explicit resume. The existing database fixture checks rollback of all three workflow histories and their notification events. Full Maven verification and strict Quality Gates are required for this candidate. Future-stage resume gates and persistent deployment remain deferred to the established checkpoints.
+
+### B6.4/B6.5/B6.7 candidate — final review, Returned correction and transition security (V106–V108)
+
+V106 adds a separate immutable final-review cycle. An effective PM requests final review during execution; current PAD assigns an eligible independent Review Team. The first assignment enters IN_REVIEW atomically; a pending request alone does not leave IN_PROGRESS. Members of the assigned Review Team record findings and recommendations; the actual eligible Review Team Lead records APPROVE or RETURN, requiring findings after the latest assignment. APPROVE is not delivery or recipient acceptance and leaves IN_REVIEW for B7. Reassignment with a mandatory reason preserves earlier findings/decisions but invalidates their effectiveness and requires fresh independent findings. A returned review cycle cannot be reused. A new cycle can begin after verified correction restarts execution.
+
+V107 records Returned Team assignments, distinct deficiencies, mandatory corrective action, developer/PM evidence submissions and independent Returned Team Lead verification or rejection. The PM may restart only to IN_PROGRESS after at least one deficiency and verification of every recorded deficiency, current correction eligibility and cleared applicable blockers. The originating evidence and decisions remain immutable. A lead cannot verify their own submission. Assignments and history are scoped to the Project and current independent team authority. Current PM, PAD, ORG_ADMIN and appropriate assigned Team personnel can read within scope; historical read access does not grant authority to modify. Team-level responsibility is established; individual Task assignment remains Phase 14.
+
+V108 extends the existing guarded status writer, history constraint, transition evidence, denial audit, notification events and eligibility reconciliation. The new lifecycle transitions require matching immutable workflow evidence at the exact next Project version, with current actor, source/target and prerequisites. The ordinary lifecycle endpoint still allows only START/HOLD/RESUME/CANCEL. Final review and Returned stages have distinct eligibility predicates and applicable manual blocker gates; a Returned resume requires an assigned eligible assessment Team. Deficiencies are required to restart rather than to resume an early-stage assessment. Current-stage eligibility losses trigger SYSTEM-attributed HOLD through the existing deferred mutation paths and scheduled reconciliation, with a durable blocker and critical notification event; restoration never auto-resumes. Clock-only PM expiry reconciliation now includes IN_REVIEW and RETURNED. The original actor remains recorded in the underlying source mutation; automated HOLD is attributed to SYSTEM, not an invented administrator. Entry into RETURNED with unavailable Development eligibility records the return and immediately holds in the same transaction, retaining the saved RETURNED state. DELIVERED/COMPLETED transitions and DELIVERED resume gates remain closed until B7.
+
+Candidate coverage: database review/return/restart/re-review, favorable decision without delivery, role denial, scoped history privileges, review-stage eligibility loss/HOLD/restore/resume, Returned HOLD/resume, rejection/resubmission/verification and rollback of workflow/event records. HTTP tests cover concurrent request and restart, unauthorized actions, prerequisite rejection and scoped reads. Full Maven regression, strict gates and complete requirements reconciliation remain required before B6.8 acceptance; focused plus strict gates are provided for this batch. Dedicated concurrent review reassignment/decision and multi-deficiency verification races, broader mutation-path coverage, audit source traceability for each automatic stage-loss event, and persistent runtime verification remain consolidated acceptance items. No persistent deployment, Git changes or external notification delivery is performed by the installer.
+
+
+### B6.8 consolidated lifecycle acceptance candidate
+
+No new migration is introduced: V1–V108 and their checksums remain unchanged. This batch extends the existing disposable PostgreSQL and authenticated HTTP tests. A second independent Review Team is allocated during setup; competing PAD reassignment and prior lead approval at one Project version must produce one successful event. Fresh independent findings are required after reassignment, and the prior Team loses current review access. Two Returned deficiencies are separately submitted and verified; competing verification commands serialize and an unverified deficiency blocks restart. The database scenario also covers reviewer account deactivation, Returned Team loss, SYSTEM-attributed HOLD, matching blocker and critical event history, explicit resume after restoration, rollback, direct transition rejection without workflow evidence, and protected history immutability. Full Maven verification and strict Quality Gates are required in one acceptance run. Persistent database V90 remains untouched; V91–V108 deployment and scheduler activation/runtime verification are separate authorized operations. DELIVERED/COMPLETED, delivery evidence and DELIVERED resume gates remain B7; notification routing/delivery remain B8. The tests correlate automatic HOLD evidence by Project/version, not an independent source-event foreign key. Final completion depends on local results and the authorized persistent checkpoint.
+
+
+## B7 coordinated delivery and closeout candidate (V109–V111)
+
+Operational delivery evidence is separate from setup-time acceptance decisions. V109 binds records to the current approved final review, Delivery Team assignment, recipient designation and criterion revision. Training and handover require acknowledgement. Criterion verification requires current agreement and new evidence; acceptance is by the designated recipient or recorded external evidence with independent Delivery review. Re-verification invalidates older operational acceptance. AAR requires scoped attendance, recorded lessons and independent PAD verification before completion. V110 preserves schedule revisions and cancellations, enforcing project date bounds. V111 extends protected lifecycle gates, automatic eligibility HOLD, explicit resume, terminal completion, and transactional notification records. The existing V1–V108 migrations remain unchanged.
+
+Candidate authority decisions for review: PAD assigns Delivery and records DELIVERED; assigned Delivery members record training, verify criteria and record external evidence; the actual Delivery lead records handover; designated recipient acknowledges and accepts or rejects; a separate eligible assigned Delivery member decides external evidence; PM records AAR and completes, PAD verifies AAR. These are proposed mappings to existing scoped permissions, not newly approved policy. AAR attendance requires active PM, PAD, Development lead, Review representative, Delivery representative, and Return Assessment representative when a return occurred. Calendar changes are restricted to current PM or applicable PAD authority. Evidence references are text; attachment storage remains B9; notification routing and delivery remain B8. Calendar does not synchronize an external calendar. Persistent deployment and scheduler enablement are deferred.
+
+Acceptance candidate: database lifecycle through COMPLETED with internal and external evidence, rejection and renewed verification, eligibility HOLD and explicit resume in delivery/closeout, mandatory AAR and rollback; authenticated HTTP Delivery flow and concurrent scheduling. Run full Maven and strict Quality Gates locally; these are not yet executed for this candidate. Additional edge cases may be identified by acceptance.
+
+### B7 R1 criteria authority regression correction
+
+V111 originally extended V68 rather than the later V80 criteria function and thereby dropped the historical management assignment check. Restore the V80 check for never-assigned draft creators, explicitly limit that fallback to PENDING_SETUP, and retain the new operational read stages and scoped recipient/Delivery authority. A restored PM role without a current appointment does not restore Project authority. The existing vacancy test now verifies denied reads, denied writes, preserved project version, unchanged criteria, denial audit and authorized replacement reads. V111 is not persistently applied; V1–V110 are unchanged.
+
+The original full test run also reported an independent PostgreSQL Testcontainers JDBC startup timeout in RbacLastAdministratorConcurrencyIntegrationTest. Do not weaken that test or treat infrastructure failure as a pass. The R1 validator runs both failed classes first and proceeds to full regression and strict Quality Gates only after both pass.
+
+
+## B8 consolidated Project notification candidate (V112–V113)
+
+V112 reconciles the immutable Project notification catalog (29 event identifiers) and committed lifecycle, finalization, archival, management replacement, succession/vacancy, participation, and eligibility histories into a protected, read-only source view. V113 adds append-only notification delivery attempts, recipient inboxes, READ/ACKNOWLEDGE receipts, and bounded two-stage critical escalation. Acknowledgment does not resolve a blocker or restore eligibility. The existing authoritative business histories retain resolution evidence; successful notification delivery never mutates Project state. Failures roll back recipient inserts within a separate delivery subtransaction while recording an attempt; retry after 30 seconds uses bounded exponential backoff (maximum five automatic attempts; authorized ORG_ADMIN can explicitly retry). Source and recipient identities form a uniqueness boundary, so concurrent dispatch/retry is serialized with the shared security lock.
+
+Candidate routing policy: current, event-time eligible ORG_ADMIN, current effective PM/PAD for applicable scope, actual eligible participating Team Leads (function-filtered for assurance events), and designated eligible recipients for delivery events. Dormant identities, actor identities, security reasons, evidence, and private comments are never placed in the inbox. Management alternate metadata is restricted to the relevant management scope and ORG_ADMIN. SYSTEM_ADMIN has no implicit Project business read. New appointees do not receive historical notices merely by inheriting a role. Former or ineligible recipients lose inbox/receipt access; immutable delivery history stays protected. Routing is deliberately conservative and requires business review before persistent enablement, particularly notice recipients on assignment removal and delivery-specific subevents. Project in-app delivery is not external email/SMS/push; those transports would need explicit channel/provider requirements. The opt-in scheduler uses the trusted restricted RBAC connection and never a human identity. Default acknowledgement/unresolved escalation thresholds are 15/60 minutes; no automatic resolution. Timing and routing defaults are candidate implementation decisions, not newly approved policy.
+
+B9 communication/attachment persistence is not inherently dependent on B8; integrated communication notifications should use this single protected delivery boundary. Do not invent a second delivery system. B9 retains its existing storage, access, file security and audit requirements. Persistent deployment, scheduler activation, notification payload/recipient policy review, broader event-specific confidentiality and recovery testing, and B9 integration remain separate acceptance requirements. V1–V111 are unchanged.
+
+
+## B9–B10 coordinated candidate (V114–V117)
+
+V114 records immutable comments and messages with explicit historical audience, replies and reasoned author-only corrections. Every read and new write rechecks current project scope; prior participation alone is insufficient. Existing project versions and lifecycle states are not changed by communications. A correction cannot replace its audience. V116 integrates normal, body-free communication notices into the existing V113 dispatch, inbox and receipt functions through source-aware recipient checks, excluding nonparticipants and message authors. Existing B8 sources retain their previous routing.
+
+V115 is a **proposed** bounded private PostgreSQL quarantine, using immutable metadata and separate bytea content, size and MIME/signature validation, SHA-256, per-event/project quotas, append-only scan and download history, owner-only scanner attestation, fail-closed download, and opt-in attachment HTTP endpoints. Approval is required before installation because persistent storage and retention are policy-sensitive. The 1 MiB file / 10-file event / 100 MiB project limits are proposed. The candidate does NOT include a live malware scanner, scanner service role, retention/purge mechanism, filesystem or object storage, or arbitrary card/calendar-event attachment linkage. Scanner integration and retention policy are outstanding; never enable attachment upload in persistent runtime until approved and scanner service verified. Test-only scan attestations are not actual malware scans.
+
+V117 adds scoped project metadata search, status/date/team filters, stable bounded pages, management-only portfolio summaries and assurance counts, calendar projections, team project counts and audited CSV with spreadsheet-formula escaping. It deliberately excludes private communication/attachment content, security reasons and sensitive evidence. CSV is a bounded page, not an unlimited organization export. Native XLSX and PDF formats, broader authorized reporting matrix, task-dependent reporting, realistic performance and concurrency acceptance remain outstanding. No new third-party storage, scanning or document-generation library is silently added. This is a coordinated implementation candidate, not formal B9/B10 acceptance.
+
+## V118 — Notification escalation eligibility and retry acceptance
+
+Unacknowledged escalation considers only currently eligible initial recipients, using the V116 source-specific scope; unresolved escalation remains based on the open operational condition, independent of acknowledgment. Existing thresholds, authorization boundaries and immutable histories remain unchanged. Acceptance extends the failed-delivery scenario to five attempts, exhausted automatic retry, concurrent manual recovery, role revocation/regrant and historical receipt preservation; a rollback-isolated stale-recipient fixture verifies that only unresolved escalation remains. Local validation is required. Full recipient matrix and other remaining B9/B10 requirements are not closed by this migration.
+
+## V119 — Coordinated B8–B11 hardening and integrated acceptance
+
+Communication participation and notification source selection now explicitly require a currently active HUMAN with a current active RBAC role, consistent with V113 entry-point authentication. Existing historical audience rows, assignment checks, event timing, retry limits, and escalation policies are not rewritten. Attachment metadata and retrieval use the same effective status: an INFECTED result is permanent for the existing immutable blob; later CLEAN attestations cannot hide it. Missing, size-mismatched or digest-mismatched clean bytes fail closed. A private status helper has no runtime execute grant. Reporting retains V117 authorization and adds aggregate-only history counts for interim review, returned correction and delivery evidence, without exposing evidence text or private communications. New indexes support bounded communication pages and project quota calculations; no performance benchmark is claimed.
+
+Acceptance adds historical due/not-due retry fixtures with real automatic dispatch and production backoff calculation, attachment infection precedence, scoped date/team filtering, expanded report totals, and Department scope plus protected account/Team eligibility changes across communication, notification, attachment and portfolio surfaces. All fixtures are disposable or rollback-isolated. Local Maven and strict Quality Gates must pass before V119 deployment. Scanner integration, retention policy, general card/event attachment target model, notification preferences/reminders, full native XLSX/PDF exports, representative-scale performance, complete requirement traceability, persistent runtime, and backup restoration rehearsal are not closed by this migration. No new dependencies or external services are selected without approval.
+
+## V120 — Routine communication notification preferences
+
+Self-service preferences are actor-scoped, default enabled, and append-only. Only NORMAL COMMUNICATION dispatch honors the preference; all lifecycle, management, high and critical notices remain mandatory. Existing notices and audience membership are unchanged. All eligible recipients opting out is a terminal SUPPRESSED attempt, not a delivery error. Mixed audiences receive notices only when opted in. No-recipient and failure retries retain the existing schedule. Re-enabling does not replay suppressed history. Authenticated endpoints GET and POST /api/project-notifications/preferences use the current session actor, and POST requires CSRF. The database serialization boundary coordinates preference updates with dispatch. No change to notification scope or historical receipt access. Additional rollback-isolated tests cover per-file size and per-event quota bounds, hash attestation mismatch, uploader scope, deterministic portfolio pages and invalid query bounds, and preference denial after account revocation. Local regression, strict scanners and complete Maven verification are required. Calendar dates do not encode times; calendar reminders, external malware scanner, retention/hold/purge, general attachment targets, native XLSX/PDF and full cross-module acceptance remain outstanding.
+
+### V121–V126 coordinated collaboration extension (candidate; acceptance required)
+
+* V121 uses a separate `epms_attachment_scanner` LOGIN role. Only the scanner claim and
+  completion functions are exposed to it. Claims are bounded to one attachment, expire after
+  two minutes and bind completion to a token and the stored content hash. ERROR stays
+  quarantined and retries no sooner than one minute. The existing owner-only fixture
+  attestation is not granted to the scanner or application runtime.
+* V122 extends the existing attachment table with Project and operational-calendar scope;
+  private communication attachments retain their original historical audience. The existing
+  size/type limits and aggregate Project quota apply. Calendar attachments follow existing
+  event-specific visibility and become inaccessible when the event is cancelled.
+* V123 retains metadata, immutable holds and permanent deletion evidence when content is
+  purged. Retention starts at the recorded Project terminal timestamp for CLEAN content and
+  the first INFECTED attestation for infected content. An ORG_ADMIN with existing PROJECT_READ
+  authority must explicitly authorize every hold/release/purge with a reason. No automatic
+  purge is enabled. Existing database backups are managed separately from live content purge.
+* V124 keeps immutable calendar revisions. An authorized organizational administrator
+  configures an IANA timezone through `/api/project-calendar-settings`. The timestamp must
+  match the event's date in that zone. Untimed events have no reminders. Timed events default
+  to 1440 and 60 minutes before the event; an explicit empty list disables reminders.
+  Explicit offsets identify instants across daylight-saving changes. Timezone changes are
+  prospective; existing revisions retain their original zone/instant. Only current event
+  revisions are eligible for pending reminders; the existing notification dispatch and
+  deduplication mechanism is reused. A cancelled event does not deliver pending reminders.
+* V125 creates native portfolio page exports via Apache POI and Apache PDFBox; the SQL
+  authorization is the existing reporting scope, not the wider search scope. Export
+  history records authorized export-data requests, not successful HTTP delivery.
+* V126 asserts restricted scanner access to database objects and rechecks that boundary
+  before claim/completion. No existing applied migration was modified.
+
+#### Operator configuration (review before activation)
+
+Provision the scanner role as administrator, separately from Flyway, using the existing
+restricted-role procedure and a unique password entered interactively. The scanner must
+not be a member of any other role. Configure a private loopback-only clamd endpoint on
+127.0.0.1:3310, verify current signature data and EICAR detection before enabling scanning.
+Do not expose clamd TCP to the network. The opt-in Spring properties are:
+
+- `epms.project.attachments.scanner.enabled=true`
+- `epms.project.attachments.scanner.jdbc-url` (the existing local EPMS database)
+- `epms.project.attachments.scanner.username=epms_attachment_scanner`
+- `epms.project.attachments.scanner.password` (from the protected environment, never Git)
+- `epms.project.attachments.scanner.port=3310`
+- `epms.project.attachments.scanner.delay-ms=5000`
+
+Retain the existing attachment and notification automation enablement settings. Existing
+content remains quarantined unless attested clean. The scanner uses the same Spring
+scheduling pattern as existing protected automation, with a separate dedicated connection.
+Before enabling native exports, review resolved direct/transitive dependencies, Apache
+LICENSE/NOTICE and the PDFBox bundled font license. The candidate versions are POI 6.0.0
+and PDFBox 3.0.8. PDFs fail rather than silently substitute an unsupported glyph.
+The local test package requires actual scanner checks, strict quality gates, regression,
+and dependency review. Do not mark B8–B11 complete merely because source installation passes.
+
+
+## Phase 13 final candidate (V127)
+
+V127 closes the remaining communication and portfolio implementation gaps. Historical Project discussions and message
+records remain immutable. New contextual comments cannot reply to another comment; corrections retain their original
+resource and audience. Context routes are `/api/projects/{id}/communications/comments/{context}/{targetId}`.
+Independent internal messaging uses `/api/messages`, supporting explicit individual/group recipients, current Team
+membership and ORG_ADMIN broadcasts. Replies cannot enlarge the original audience. Read/unread and archive/restore
+are personal state, not message deletion. Independent messages do not add a new attachment storage scope.
+The existing attachment storage and scan controls remain restricted to Project resources. Portfolio count and autocomplete
+reuse search authorization, while metrics and exports reuse reporting authorization. All outputs are bounded by existing
+page limits. No new service, database role or runtime library is introduced by V127.
+
+The pre-existing ClamAV service must be available locally on port 3310. Enable the existing notification scheduler and
+scanner in the private environment (`EPMS_PROJECT_NOTIFICATIONS_AUTOMATIC_ENABLED=true`,
+`EPMS_PROJECT_ATTACHMENTS_SCANNER_ENABLED=true`, and `EPMS_PROJECT_ATTACHMENTS_SCANNER_PASSWORD` supplied by the
+operator). The scanner URL and username default to the existing local database and restricted scanner role. Never commit
+credentials. Configure the organizational calendar timezone through the existing administrator endpoint before scheduling
+a timed event. Local validation uses disposable PostgreSQL instances; the persistent database migration uses the existing
+migration utility with a backup. Final acceptance is recorded only after execution succeeds.

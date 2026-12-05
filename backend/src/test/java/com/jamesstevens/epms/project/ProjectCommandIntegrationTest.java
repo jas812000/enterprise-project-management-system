@@ -1,6 +1,7 @@
 package com.jamesstevens.epms.project;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -9,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jamesstevens.epms.project.dto.GovernanceDenialView;
 import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
+import com.jamesstevens.epms.project.service.ProjectNotificationAutomation;
+import com.jamesstevens.epms.project.service.ProjectTemporalEligibilityAutomation;
 import com.jamesstevens.epms.team.repository.TeamCommandRepository;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -25,8 +28,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.junit.jupiter.Container;
@@ -34,11 +43,26 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
+@Execution(ExecutionMode.SAME_THREAD)
 class ProjectCommandIntegrationTest {
 
     private static final String B4_RECORD = "SELECT public.epms_project_record_external_evidence(?,?,?,?,?,?,?)";
     private static final String B4_ACTION = "SELECT public.epms_project_external_evidence_action(?,?,?,?,?,?,?,?,?,?)";
 
+    private static final String NOTICE_RETRY = "SELECT public.epms_project_notification_retry(?,?,?)";
+    private static final String NOTICE_ESCALATE = "SELECT public.epms_project_system_escalate_notifications(?,?,?)";
+    private static final String NOTICE_DISPATCH = "SELECT public.epms_project_system_dispatch_notifications(?)";
+    private static final String NOTICE_INBOX = "SELECT public.epms_project_notification_inbox(?,?,?)";
+    private static final String NOTICE_RECEIPT = "SELECT public.epms_project_notification_receipt(?,?,?)";
+    private static final String LIFECYCLE = "SELECT public.epms_project_lifecycle(?,?,?,?,?,?)";
+    private static final String INTERIM = "SELECT public.epms_project_interim_review(?,?,?,?,?,?,?,?)";
+    private static final String FOLLOWUP = "SELECT public.epms_project_interim_followup(?,?,?,?,?,?,?,?,?)";
+    private static final String REQUEST = "SELECT public.epms_project_lifecycle_request(?,?,?,?,?,?,?,?)";
+    private static final String BLOCKER = "SELECT public.epms_project_operational_blocker(?,?,?,?,?,?,?,?,?,?,?,?,?)";
+    private static final String FINAL_REVIEW = "SELECT public.epms_project_final_review(?,?,?,?,?,?,?,?,?)";
+    private static final String RETURNED = "SELECT public.epms_project_returned_workflow(?,?,?,?,?,?,?,?,?,?)";
+    private static final String LIFECYCLE_STATE =
+            "SELECT lifecycle_status_code=? FROM public.projects WHERE project_id=?";
     private static final String PUBLICATION = "SELECT public.epms_project_publish(?, ?, ?, ?)";
     private static final String ACCEPTANCE = "SELECT (public.epms_project_acceptance_decision(?, ?, ?, ?, ?, ?, ?, ?)"
             + "::jsonb->>'version')::bigint";
@@ -52,6 +76,7 @@ class ProjectCommandIntegrationTest {
             .withInitScript("rbac-test-db-init.sql");
 
     private static String runtimePassword;
+    private static String testJdbcUrl;
 
     @BeforeAll
     static void migrate() throws SQLException {
@@ -67,14 +92,103 @@ class ProjectCommandIntegrationTest {
         flyway.migrate();
         flyway.validate();
         runtimePassword = UUID.randomUUID().toString();
-        try (Connection c = connect()) {
+        try (Connection c = DriverManager.getConnection(postgres.getJdbcUrl(),
+                postgres.getUsername(), postgres.getPassword())) {
             execute(c, "ALTER ROLE epms_rbac_runtime PASSWORD '" + runtimePassword + "'");
         }
     }
 
+    @BeforeEach
+    void isolateDatabase() throws SQLException {
+        // Clone the migrated database, not another test's committed organization.
+        String database = "epms_case_" + UUID.randomUUID().toString().replace("-", "");
+        String template = postgres.getDatabaseName();
+        assertTrue(template.matches("[a-zA-Z0-9_]+"));
+        try (Connection admin = DriverManager.getConnection(databaseUrl("postgres"),
+                postgres.getUsername(), postgres.getPassword())) {
+            execute(admin, "CREATE DATABASE " + database + " TEMPLATE " + template);
+        }
+        testJdbcUrl = databaseUrl(database);
+        try (Connection c = connect()) {
+            assertEquals(database, scalar(c, "SELECT current_database()"));
+            assertTrue(flag(c, "SELECT count(*)=0 FROM public.organizations"));
+        }
+        // The Testcontainers instance owns all clones and removes them when it stops.
+    }
+
+    private static String databaseUrl(String database) {
+        String original = postgres.getJdbcUrl();
+        String path = "/" + postgres.getDatabaseName();
+        String result = original.replaceFirst(java.util.regex.Pattern.quote(path) + "(?=\\?|$)", "/" + database);
+        assertNotEquals(original, result);
+        return result;
+    }
+
     private static JdbcTemplate runtimeJdbc() {
-        return new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl() + "&socketTimeout=20",
+        return new JdbcTemplate(new DriverManagerDataSource(testJdbcUrl + "&socketTimeout=20",
                 "epms_rbac_runtime", runtimePassword));
+    }
+
+    @Test
+    void scannerConnectionHasOnlyProtectedOperations() throws SQLException {
+        try (Connection owner = connect()) {
+            assertTrue(flag(owner, "SELECT public.epms_project_scanner_boundary_valid()"));
+        }
+        try (Connection scanner = DriverManager.getConnection(testJdbcUrl, "epms_attachment_scanner",
+                "scanner-test-only-local-container-password")) {
+            assertEquals("epms_attachment_scanner", scalar(scanner, "SELECT session_user"));
+            assertTrue(flag(scanner, "SELECT count(*)=0 FROM public.epms_project_scanner_claim()"));
+            assertThrows(SQLException.class, () -> scalar(scanner,
+                    "SELECT count(*) FROM public.project_attachment_quarantine"));
+            assertThrows(SQLException.class, () -> scalar(scanner,
+                    "SELECT public.epms_project_attachment_record_scan(?,?,?,?)",
+                    UUID.randomUUID(), "0".repeat(64), "CLEAN", "Unauthorized direct scan"));
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "epms.test.clamav.port", matches = "[0-9]+")
+    void scheduledScannerPersistsCleanAndInfectedResults() throws Exception {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Scanner fixture') RETURNING organization_id");
+            UUID manager = user(c, org, "scanManager");
+            grantNotificationTestRole(c, manager, "PROJECT_MANAGER");
+            UUID project = archivedNotificationProject(manager, "Scanner fixture project");
+            UUID clean = queuedScanFixture(c, org, project, manager, "EPMS clean fixture");
+            String testSignature = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+            UUID infected = queuedScanFixture(c, org, project, manager, testSignature);
+            try (var context = new AnnotationConfigApplicationContext()) {
+                context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("scanner-test",
+                        java.util.Map.of("epms.project.attachments.scanner.enabled", "true",
+                                "epms.project.attachments.scanner.jdbc-url", testJdbcUrl,
+                                "epms.project.attachments.scanner.username", "epms_attachment_scanner",
+                                "epms.project.attachments.scanner.password", "scanner-test-only-local-container-password",
+                                "epms.project.attachments.scanner.port", System.getProperty("epms.test.clamav.port"),
+                                "epms.project.attachments.scanner.delay-ms", "100")));
+                context.register(com.jamesstevens.epms.project.service.ProjectAttachmentScannerAutomation.class);
+                context.refresh();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                while (!flag(c, "SELECT count(*)=2 FROM public.project_attachment_scan_history "
+                        + "WHERE attachment_id IN (?,?)", clean, infected) && System.nanoTime() < deadline) {
+                    Thread.sleep(100);
+                }
+                assertEquals("CLEAN", scalar(c, "SELECT public.epms_project_attachment_effective_status(?)", clean));
+                assertEquals("INFECTED", scalar(c, "SELECT public.epms_project_attachment_effective_status(?)", infected));
+                assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_attachment_scan_leases"));
+            }
+        }
+    }
+
+    private static UUID queuedScanFixture(Connection c, UUID org, UUID project, UUID manager, String content)
+            throws SQLException {
+        byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        UUID id = id(c, """
+                INSERT INTO public.project_attachments(organization_id,project_id,uploader_user_id,filename,
+                media_type,content_sha256,content_size) VALUES(?,?,?,'fixture.txt','text/plain',
+                encode(sha256(?),'hex'),?) RETURNING attachment_id
+                """, org, project, manager, bytes, bytes.length);
+        execute(c, "INSERT INTO public.project_attachment_quarantine(attachment_id,content) VALUES(?,?)", id, bytes);
+        return id;
     }
 
     @Test
@@ -188,7 +302,21 @@ class ProjectCommandIntegrationTest {
                   AND NOT public.epms_project_transition_allowed('UNKNOWN','CANCELLED',NULL)
                 """));
         verifyLifecycleMatrixCoverage(c);
-        assertTrue(flag(c, "SELECT count(*)=17 FROM public.project_notification_event_types"));
+        assertTrue(flag(c, "SELECT count(*)=31 FROM public.project_notification_event_types"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_notification_event_types
+                WHERE code='PROJECT_CALENDAR_REMINDER' AND category='PARTICIPATION'
+                """));
+        assertTrue(flag(c, """
+                SELECT count(*)=3 FROM public.project_notification_event_types
+                WHERE (code, category) IN (('FINAL_REVIEW_RECORDED', 'ASSURANCE'),
+                    ('RETURNED_CORRECTION_RECORDED', 'ASSURANCE'),
+                    ('PROJECT_EXECUTION_RESTARTED', 'LIFECYCLE'))
+                """));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_notification_event_types
+                WHERE code IN ('DELIVERY_WORKFLOW_RECORDED','PROJECT_CALENDAR_RECORDED')
+                """));
         assertThrows(SQLException.class, () -> execute(c,
                 "UPDATE public.project_notification_event_types SET description='Changed' WHERE FALSE"));
         JdbcTemplate jdbc = runtimeJdbc();
@@ -319,7 +447,7 @@ class ProjectCommandIntegrationTest {
         long before = ((Number) scalar(c,
                 "SELECT version FROM public.project_organizational_sections WHERE section_id=?", section)).longValue();
         List<String> results = race(
-                () -> runtimeJdbc().queryForObject("SELECT public.epms_team_command_disable_account(?,?,?,?)",
+                () -> runtimeJdbc().queryForObject(DISABLE_ACCOUNT,
                         UUID.class, securityAdmin, actor, "ACCOUNT_SECURITY", "Concurrent deactivation"),
                 () -> commands.updateTerminology(actor, section, before, "Independent Services", "Services Lead",
                         null, false, false, null));
@@ -416,8 +544,427 @@ class ProjectCommandIntegrationTest {
                 """));
     }
 
+    @Test
+    void temporalEligibilityObservationIsClockDrivenAndProtected() throws SQLException {
+        try (Connection c = connect()) {
+            c.setAutoCommit(false);
+            try {
+                UUID org = id(c, """
+                        INSERT INTO public.organizations(name) VALUES ('Temporal eligibility test')
+                        RETURNING organization_id
+                        """);
+                UUID manager = user(c, org, "temporalManager");
+                UUID future = user(c, org, "temporalFuture");
+                UUID expired = id(c, """
+                        INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
+                        SELECT ?,role_id,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '2 seconds'
+                        FROM public.security_roles WHERE code='PROJECT_MANAGER' RETURNING assignment_id
+                        """, manager);
+                UUID current = id(c, """
+                        INSERT INTO public.security_user_roles(user_id,role_id,valid_until)
+                        SELECT ?,role_id,clock_timestamp()+interval '1 day'
+                        FROM public.security_roles WHERE code='PROJECT_MANAGER' RETURNING assignment_id
+                        """, future);
+                String authority = "SELECT public.epms_project_role_allowed(?,?,'PROJECT_MANAGER','PROJECT_UPDATE')";
+                String sweep = "SELECT public.epms_project_system_observe_expirations()";
+                assertTrue(flag(c, authority, manager, org));
+                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                scalar(c, sweep);
+                execute(c, "RESET ROLE");
+                assertTrue(flag(c, """
+                        SELECT count(*)=0 FROM public.project_temporal_role_expiration_events
+                        WHERE assignment_id IN (?,?)
+                        """, expired, current));
+                execute(c, "SELECT pg_sleep(2.1)");
+                assertTrue(flag(c, "SELECT NOT public.epms_project_role_allowed(?,?,'PROJECT_MANAGER',"
+                        + "'PROJECT_UPDATE')", manager, org));
+                assertTrue(flag(c, authority, future, org));
+                java.sql.Savepoint checkpoint = c.setSavepoint();
+                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                scalar(c, sweep);
+                scalar(c, sweep);
+                execute(c, "RESET ROLE");
+                assertTrue(flag(c, """
+                        SELECT count(*)=1 FROM public.project_temporal_role_expiration_events
+                        WHERE assignment_id=? AND processor_kind='SYSTEM' AND observed_at>=expired_at
+                        """, expired));
+                assertTrue(flag(c, """
+                        SELECT count(*)=0 FROM public.project_temporal_role_expiration_events WHERE assignment_id=?
+                        """, current));
+                assertTrue(flag(c, """
+                        SELECT NOT has_table_privilege('epms_rbac_runtime',
+                         'public.project_temporal_role_expiration_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                         AND NOT has_table_privilege('epms_rbac_runtime',
+                         'public.project_temporal_eligibility_impacts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                         AND NOT has_function_privilege('epms_app',
+                         'public.epms_project_system_observe_expirations()','EXECUTE')
+                        """));
+                c.rollback(checkpoint);
+                c.releaseSavepoint(checkpoint);
+                assertTrue(flag(c, """
+                        SELECT count(*)=0 FROM public.project_temporal_role_expiration_events WHERE assignment_id=?
+                        """, expired));
+            } finally {
+                c.rollback();
+            }
+        }
+    }
+
+    @Test
+    void temporalSuccessionRetainsSkippedAlternateAndRecordsSystemActor() throws SQLException {
+        try (Connection c = connect()) {
+            c.setAutoCommit(false);
+            try {
+                UUID org = id(c, """
+                        INSERT INTO public.organizations(name) VALUES ('Temporal succession test')
+                        RETURNING organization_id
+                        """);
+                UUID admin = user(c, org, "temporalSuccessionAdmin");
+                UUID incumbent = user(c, org, "temporalSuccessionIncumbent");
+                UUID first = user(c, org, "temporalSuccessionFirst");
+                UUID second = user(c, org, "temporalSuccessionSecond");
+                execute(c, """
+                        INSERT INTO public.security_user_roles(user_id,role_id)
+                        SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
+                        """, admin);
+                for (UUID target : List.of(incumbent, first)) {
+                    execute(c, """
+                            INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
+                            SELECT ?,role_id,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '5 seconds'
+                            FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                            """, target);
+                }
+                execute(c, """
+                        INSERT INTO public.security_user_roles(user_id,role_id)
+                        SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                        """, second);
+                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                UUID project = id(c, "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
+                        incumbent, "CREATE", null, null, "Temporal succession fixture", null, null, null, null);
+                assertEquals(1L, scalar(c, "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                        admin, "APPOINT_PM", project, 0L, incumbent, "Initial"));
+                execute(c, "RESET ROLE");
+                UUID appointment = alternateIncumbent(c, project, "PM");
+                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                assertNotNull(scalar(c, ALTERNATES, admin, project, "PM", "DESIGNATE", 1L, appointment,
+                        1, first, null, "First"));
+                assertNotNull(scalar(c, ALTERNATES, admin, project, "PM", "DESIGNATE", 2L, appointment,
+                        2, second, null, "Second"));
+                execute(c, "RESET ROLE");
+                assertTrue(flag(c, "SELECT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')",
+                        incumbent, project));
+                execute(c, "SELECT pg_sleep(5.1)");
+                assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')",
+                        incumbent, project));
+                java.sql.Savepoint checkpoint = c.setSavepoint();
+                try {
+                    execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                    scalar(c, "SELECT public.epms_project_system_observe_expirations()");
+                    scalar(c, "SELECT public.epms_project_system_observe_expirations()");
+                    execute(c, "RESET ROLE");
+                    assertTrue(flag(c, """
+                            SELECT project_manager_user_id=? AND version=4 AND updated_by_user_id IS NULL
+                            FROM public.projects WHERE project_id=?
+                            """, second, project));
+                    assertTrue(flag(c, """
+                            SELECT count(*)=1 FROM public.project_management_assignments
+                            WHERE project_id=? AND user_id=? AND assignment_type='ALTERNATE' AND ended_at IS NULL
+                            """, project, first));
+                    assertTrue(flag(c, """
+                            SELECT count(*)=1 FROM public.project_management_succession_history
+                            WHERE context_project_id=? AND alternate_priority=2 AND actor_user_id IS NULL
+                            AND processor_kind='SYSTEM'
+                            """, project));
+                    assertTrue(flag(c, """
+                            SELECT count(*)=1 FROM public.project_temporal_management_actions
+                            WHERE project_id=? AND outcome='SUCCESSION' AND processor_kind='SYSTEM'
+                            """, project));
+                    assertTrue(flag(c, "SELECT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')",
+                            second, project));
+                    assertTrue(flag(c, """
+                            SELECT NOT has_function_privilege('epms_rbac_runtime',
+                              'public.epms_project_reconcile_expired_pm()','EXECUTE')
+                            AND NOT has_table_privilege('epms_rbac_runtime',
+                              'public.project_temporal_management_actions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                            """));
+                } finally {
+                    c.rollback(checkpoint);
+                    c.releaseSavepoint(checkpoint);
+                    execute(c, "RESET ROLE");
+                }
+                assertTrue(flag(c, "SELECT project_manager_user_id=? AND version=3 FROM public.projects "
+                        + "WHERE project_id=?", incumbent, project));
+                assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_temporal_management_actions "
+                        + "WHERE project_id=?", project));
+            } finally {
+                c.rollback();
+            }
+        }
+    }
+
+    @Test
+    void teamAlternateCoverageRecordsLossAndRestorationWithoutAuthority() throws SQLException {
+        try (Connection c = connect()) {
+            c.setAutoCommit(false);
+            try {
+                UUID org = id(c, """
+                        INSERT INTO public.organizations(name) VALUES ('Team alternate coverage test')
+                        RETURNING organization_id
+                        """);
+                UUID admin = user(c, org, "coverageAdmin");
+                UUID leader = user(c, org, "coverageLeader");
+                UUID first = user(c, org, "coverageFirst");
+                UUID second = user(c, org, "coverageSecond");
+                execute(c, """
+                        INSERT INTO public.security_user_roles(user_id,role_id)
+                        SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'
+                        """, admin);
+                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                UUID team = id(c, "SELECT public.epms_team_command_create(?,?,?,?,?)",
+                        admin, "Coverage Team", null, false, "Create");
+                String join = "SELECT public.epms_team_command_join_member(?,?,?,?)";
+                UUID leadMembership = id(c, join, admin, team, leader, "Join leader");
+                UUID firstMembership = id(c, join, admin, team, first, "Join first");
+                UUID secondMembership = id(c, join, admin, team, second, "Join second");
+                assertNotNull(scalar(c, "SELECT public.epms_team_command_assign_permanent(?,?,?,?)",
+                        admin, team, leadMembership, "Lead"));
+                assertNotNull(scalar(c, TEAM_TRANSITION,
+                        admin, team, "ACTIVE", "Activate"));
+                String designate = "SELECT public.epms_team_command_designate_alternate(?,?,?,?::smallint,?)";
+                UUID firstSlot = id(c, designate, admin, team, firstMembership, 1, "First");
+                UUID secondSlot = id(c, designate, admin, team, secondMembership, 2, "Second");
+                execute(c, "RESET ROLE");
+                execute(c, "SET CONSTRAINTS public.trg_team_alt_coverage_designation IMMEDIATE");
+                assertTrue(flag(c, """
+                        SELECT eligible_count=2 AND severity='NORMAL' FROM public.team_alternate_eligibility_events
+                        WHERE team_id=? ORDER BY occurred_at DESC,event_id DESC LIMIT 1
+                        """, team));
+                // Give the alternate a conflicting role without changing the dormant designation.
+                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                UUID auditor = id(c, "SELECT public.epms_rbac_assign_role(?,?,?,?)",
+                        admin, first, "AUDITOR", "Conflicting role");
+                execute(c, "RESET ROLE");
+                execute(c, "SET CONSTRAINTS public.trg_alt_eligibility_security_user_roles IMMEDIATE");
+                assertTrue(flag(c, """
+                        SELECT eligible_count=1 AND severity='HIGH' AND ?=ANY(ineligible_alternate_ids)
+                        FROM public.team_alternate_eligibility_events WHERE team_id=?
+                        ORDER BY occurred_at DESC,event_id DESC LIMIT 1
+                        """, firstSlot, team));
+                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+                assertEquals(auditor, scalar(c, "SELECT public.epms_rbac_revoke_role(?,?,?)",
+                        admin, auditor, "Remove conflict"));
+                execute(c, "RESET ROLE");
+                assertTrue(flag(c, """
+                        SELECT eligible_count=2 AND event_code='RESTORED' AND severity='NORMAL'
+                        FROM public.team_alternate_eligibility_events WHERE team_id=?
+                        ORDER BY occurred_at DESC,event_id DESC LIMIT 1
+                        """, team));
+                assertTrue(flag(c, """
+                        SELECT count(*)=2 FROM public.team_leadership_alternates
+                        WHERE team_leadership_alternate_id IN (?,?) AND revoked_at IS NULL
+                        """, firstSlot, secondSlot));
+                assertTrue(flag(c, """
+                        SELECT NOT EXISTS (SELECT 1 FROM public.team_leadership_assignments
+                         WHERE user_id IN (?,?) AND ended_at IS NULL)
+                        AND NOT has_table_privilege('epms_rbac_runtime',
+                         'public.team_alternate_eligibility_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                        """, first, second));
+            } finally {
+                c.rollback();
+            }
+        }
+    }
+
+    private static void verifySystemExpirationHold(Connection c, UUID project, UUID admin,
+            UUID recovery, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", project);
+            UUID expiring = user(c, org, "systemHoldManager");
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
+                    SELECT ?,role_id,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '5 seconds'
+                    FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, expiring);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertEquals(version + 1, scalar(c, "SELECT public.epms_project_replace_manager(?,?,?,?,?)",
+                    admin, project, version, expiring, "Expiring replacement"));
+            assertEquals(version + 2, scalar(c, LIFECYCLE, expiring, project, "START", version + 1,
+                    null, "Start before expiration"));
+            execute(c, "RESET ROLE");
+            execute(c, "SELECT pg_sleep(5.1)");
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            scalar(c, "SELECT public.epms_project_system_observe_expirations()");
+            scalar(c, "SELECT public.epms_project_system_observe_expirations()");
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT lifecycle_status_code='ON_HOLD' AND resume_status_code='IN_PROGRESS'
+                    AND project_manager_user_id IS NULL AND version=? AND updated_by_user_id IS NULL
+                    FROM public.projects WHERE project_id=?
+                    """, version + 4, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_status_history WHERE project_id=?
+                    AND project_version=? AND operation_code='SECURITY_HOLD' AND processor_kind='SYSTEM'
+                    AND changed_by_user_id IS NULL
+                    """, project, version + 4));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_eligibility_blocker_history WHERE project_id=?
+                    AND project_version=? AND operation_code='OPEN' AND processor_kind='SYSTEM'
+                    """, project, version + 4));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_lifecycle_notification_events WHERE project_id=?
+                    AND project_version=? AND event_code='PROJECT_HELD' AND severity='CRITICAL'
+                    AND processor_kind='SYSTEM'
+                    """, project, version + 4));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertEquals(version + 5, scalar(c, "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                    admin, "APPOINT_PM", project, version + 4, recovery, "Explicit recovery"));
+            scalar(c, "SELECT public.epms_project_system_observe_expirations()");
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, LIFECYCLE_STATE, "ON_HOLD", project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_execution_eligibility_events
+                    WHERE project_id=? AND blocker_code='MANAGEMENT_VACANCY' AND operation_code='RESTORED'
+                    """, project));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertEquals(version + 6, scalar(c, LIFECYCLE, recovery, project, "RESUME", version + 5,
+                    null, "Explicit resume"));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertTrue(flag(c, "SELECT version=? AND lifecycle_status_code='PLANNED' FROM public.projects "
+                + "WHERE project_id=?", version, project));
+    }
+
+    @Test
+    void concurrentTemporalSweepsActivateOnlyOneSuccessor() throws Exception {
+        try (Connection c = connect()) {
+            UUID org = id(c, """
+                    INSERT INTO public.organizations(name) VALUES ('Concurrent eligibility test')
+                    RETURNING organization_id
+                    """);
+            UUID admin = user(c, org, "sweepAdmin");
+            UUID incumbent = user(c, org, "sweepIncumbent");
+            UUID first = user(c, org, "sweepFirst");
+            UUID second = user(c, org, "sweepSecond");
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id)
+                    SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
+                    """, admin);
+            execute(c, """
+                    INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
+                    SELECT ?,role_id,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '8 seconds'
+                    FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                    """, incumbent);
+            for (UUID target : List.of(first, second)) {
+                execute(c, """
+                        INSERT INTO public.security_user_roles(user_id,role_id)
+                        SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
+                        """, target);
+            }
+            JdbcTemplate jdbc = runtimeJdbc();
+            UUID project = jdbc.queryForObject("SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
+                    UUID.class, incumbent, "CREATE", null, null, "Concurrent sweep fixture", null, null, null, null);
+            assertNotNull(project);
+            assertEquals(1L, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                    Long.class, admin, "APPOINT_PM", project, 0L, incumbent, "Initial"));
+            UUID appointment = alternateIncumbent(c, project, "PM");
+            assertNotNull(designateAlternate(admin, project, "PM", 1L, appointment, 1, first));
+            assertNotNull(designateAlternate(admin, project, "PM", 2L, appointment, 2, second));
+            execute(c, "SELECT pg_sleep(8.1)");
+            Callable<Integer> sweep = () -> jdbc.queryForObject(
+                    "SELECT public.epms_project_system_observe_expirations()", Integer.class);
+            assertEquals(List.of("OK", "OK"), race(sweep, sweep));
+            assertTrue(flag(c, """
+                    SELECT project_manager_user_id=? AND version=4 FROM public.projects WHERE project_id=?
+                    """, first, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_management_succession_history
+                    WHERE context_project_id=? AND processor_kind='SYSTEM' AND alternate_priority=1
+                    """, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_temporal_management_actions
+                    WHERE project_id=? AND outcome='SUCCESSION'
+                    """, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_management_assignments
+                    WHERE project_id=? AND user_id=? AND assignment_type='ALTERNATE' AND ended_at IS NULL
+                    """, project, second));
+        }
+    }
+
+    @Test
+    void scheduledEligibilityReconciliationRunsWithRestrictedDatabaseConnection() throws Exception {
+        try (Connection c = connect()) {
+            UUID org = id(c, """
+                    INSERT INTO public.organizations(name) VALUES ('Scheduled eligibility test')
+                    RETURNING organization_id
+                    """);
+            UUID first = expiredSchedulerRole(c, org);
+            try (var disabled = eligibilityContext(false)) {
+                assertTrue(disabled.getBeansOfType(ProjectTemporalEligibilityAutomation.class).isEmpty());
+                assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_temporal_role_expiration_events "
+                        + "WHERE assignment_id=?", first));
+            }
+            try (var enabled = eligibilityContext(true)) {
+                assertEquals(1, enabled.getBeansOfType(ProjectTemporalEligibilityAutomation.class).size());
+                awaitExpirationEvent(c, first);
+                UUID second = expiredSchedulerRole(c, org);
+                awaitExpirationEvent(c, second);
+                assertTrue(flag(c, """
+                        SELECT count(*)=2 FROM public.project_temporal_role_expiration_events
+                        WHERE assignment_id IN (?,?) AND processor_kind='SYSTEM'
+                        """, first, second));
+            }
+        }
+    }
+
+    private static AnnotationConfigApplicationContext eligibilityContext(boolean enabled) {
+        var context = new AnnotationConfigApplicationContext();
+        try {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("eligibility-test",
+                    java.util.Map.of("epms.rbac.enabled", "true",
+                            "epms.project.eligibility.automatic.enabled", Boolean.toString(enabled),
+                            "epms.project.eligibility.automatic.initial-delay-ms", "10",
+                            "epms.project.eligibility.automatic.fixed-delay-ms", "100")));
+            context.registerBean("rbacJdbcTemplate", JdbcOperations.class,
+                    ProjectCommandIntegrationTest::runtimeJdbc);
+            context.register(ProjectTemporalEligibilityAutomation.class);
+            context.refresh();
+            return context;
+        } catch (RuntimeException exception) {
+            context.close();
+            throw exception;
+        }
+    }
+
+    private static UUID expiredSchedulerRole(Connection c, UUID org) throws SQLException {
+        UUID target = user(c, org, "scheduledExpiration");
+        return id(c, """
+                INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
+                SELECT ?,role_id,clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour'
+                FROM public.security_roles WHERE code='PROJECT_MANAGER' RETURNING assignment_id
+                """, target);
+    }
+
+    private static void awaitExpirationEvent(Connection c, UUID assignment) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        do {
+            if (flag(c, "SELECT count(*)=1 FROM public.project_temporal_role_expiration_events "
+                    + "WHERE assignment_id=? AND processor_kind='SYSTEM'", assignment)) {
+                return;
+            }
+            TimeUnit.MILLISECONDS.sleep(100);
+        } while (System.nanoTime() < deadline);
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.project_temporal_role_expiration_events "
+                + "WHERE assignment_id=? AND processor_kind='SYSTEM'", assignment),
+                "Scheduled reconciliation did not record expiration within 15 seconds");
+    }
+
     private static Connection connect() throws SQLException {
-        return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        return DriverManager.getConnection(testJdbcUrl, postgres.getUsername(), postgres.getPassword());
     }
 
     private static UUID user(Connection c, UUID org, String name) throws SQLException {
@@ -836,23 +1383,63 @@ class ProjectCommandIntegrationTest {
     }
 
     private static void verifyRevokedPadReplacement(Connection c, UUID admin, UUID securityAdmin,
-            UUID previousUser, UUID winner, UUID section, UUID project) throws SQLException {
+            UUID previousUser, UUID winner, UUID section, UUID project) throws Exception {
         JdbcTemplate jdbc = runtimeJdbc();
-        UUID assignment = id(c, """
-                SELECT assignment_id FROM public.project_management_assignments
-                WHERE section_id=? AND user_id=? AND ended_at IS NULL
-                """, section, winner);
+        UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", project);
+        UUID assignment = alternateIncumbent(c, section, "PAD");
         UUID grant = id(c, """
                 SELECT role_assignment_id FROM public.project_pad_role_grant_provenance
                 WHERE management_assignment_id=?
                 """, assignment);
+        UUID second = user(c, org, "padVacancySecond");
+        assertNotNull(designateAlternate(admin, project, "PAD", currentVersion(c, project),
+                assignment, 1, previousUser));
+        assertNotNull(designateAlternate(admin, project, "PAD", currentVersion(c, project),
+                assignment, 2, second));
+        UUID firstSlot = alternateSlot(c, previousUser);
+        UUID secondSlot = alternateSlot(c, second);
+        UUID firstConflict = jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
+                securityAdmin, previousUser, "AUDITOR", "Temporary PAD conflict");
+        assertNotNull(firstConflict);
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
+                securityAdmin, second, "AUDITOR", "Second PAD conflict"));
         assertEquals(grant, jdbc.queryForObject("SELECT public.epms_rbac_revoke_role(?,?,?)", UUID.class,
                 securityAdmin, grant, "Revoke incumbent authority"));
         long version = currentVersion(c, project);
-        assertTrue(flag(c, "SELECT ended_at IS NOT NULL FROM public.project_management_assignments "
-                + "WHERE assignment_id=?", assignment));
-        assertEquals(version + 1, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
-                Long.class, admin, "APPOINT_PAD", project, version, previousUser, "Explicit vacancy recovery"));
+        assertTrue(flag(c, """
+                SELECT count(*)=0 FROM public.project_management_assignments
+                WHERE section_id=? AND ended_at IS NULL AND assignment_type IN ('ACTING','PERMANENT')
+                """, section));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_management_assignments
+                WHERE assignment_id IN (?,?) AND ended_at IS NULL
+                """, firstSlot, secondSlot));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_management_revocation_history
+                WHERE assignment_id=? AND outcome='VACANT'
+                """, assignment));
+        String appoint = "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)";
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(appoint, Long.class,
+                admin, "APPOINT_PAD", project, version, previousUser, "Ineligible retained alternate"));
+        assertEquals(version, currentVersion(c, project));
+        assertEquals(firstConflict, jdbc.queryForObject("SELECT public.epms_rbac_revoke_role(?,?,?)", UUID.class,
+                securityAdmin, firstConflict, "Restore alternate eligibility"));
+        assertTrue(flag(c, "SELECT NOT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')",
+                previousUser, section));
+        Callable<Long> recover = () -> jdbc.queryForObject(appoint, Long.class,
+                admin, "APPOINT_PAD", project, version, previousUser, "Explicit vacancy recovery");
+        assertEquals(List.of("40001", "OK"), race(recover, recover));
+        assertEquals(version + 1, currentVersion(c, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_management_assignments a
+                JOIN public.project_pad_role_grant_provenance g ON g.management_assignment_id=a.assignment_id
+                JOIN public.security_user_roles r ON r.assignment_id=g.role_assignment_id
+                JOIN public.project_management_assignments old ON old.assignment_id=?
+                WHERE a.section_id=? AND a.user_id=? AND a.assignment_type='PERMANENT' AND a.ended_at IS NULL
+                AND r.revoked_at IS NULL AND old.ended_at=a.appointed_at AND old.ended_by_user_id=?
+                """, firstSlot, section, previousUser, admin));
+        assertTrue(flag(c, "SELECT ended_at IS NULL FROM public.project_management_assignments "
+                + "WHERE assignment_id=?", secondSlot));
         assertTrue(flag(c, """
                 SELECT count(*)=1 FROM public.security_role_assignment_history
                 WHERE assignment_id=? AND action='REVOKE'
@@ -861,6 +1448,9 @@ class ProjectCommandIntegrationTest {
                 SELECT NOT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
                  AND public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')
                 """, winner, section, previousUser, section));
+        UUID current = alternateIncumbent(c, section, "PAD");
+        assertTrue(removeAlternate(admin, project, "PAD", currentVersion(c, project), current, 2, secondSlot)
+                .contains("[]"));
     }
 
     private static void verifyPadReplacementPrivileges(Connection c) throws SQLException {
@@ -1069,7 +1659,7 @@ class ProjectCommandIntegrationTest {
         assertEquals("REJECTED/PENDING", criterionStatus(replacement, project));
         assertEquals(16L, jdbc.queryForObject(ACCEPTANCE, Long.class, replacement, "AGREEMENT", project,
                 15L, criterion, 2L, true, "Agreement now recorded"));
-        assertNotNull(jdbc.queryForObject("SELECT public.epms_team_command_disable_account(?,?,?,?)", UUID.class,
+        assertNotNull(jdbc.queryForObject(DISABLE_ACCOUNT, UUID.class,
                 securityAdmin, replacement, "ACCOUNT_SECURITY", "Recipient security loss"));
         assertNull(jdbc.queryForObject(ACCEPTANCE, Long.class, replacement, "AGREEMENT", project,
                 16L, criterion, 2L, true, "Disabled recipient denied"));
@@ -1438,19 +2028,2019 @@ class ProjectCommandIntegrationTest {
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(PUBLICATION, String.class,
                 manager, "FINALIZE", project, version + 1));
         assertTrue(readiness(manager, project).contains("NOT_PENDING_SETUP"));
+        verifyLifecycleCommands(c, project, manager, assurance, admin, teamAdmin, formerCreator);
+        long operationalVersion = currentVersion(c, project);
         // Exercise the V69 operational scheduling route on a genuinely finalized Project.
         UUID objective = id(c, """
                 SELECT item_id FROM public.project_schedule_items WHERE project_id=? AND kind='OBJECTIVE'
                 AND removed_at IS NULL
                 """, project);
-        assertEquals(version + 2, jdbc.queryForObject(SCHEDULE_VERSION, Long.class, manager, "REMOVE", project,
-                version + 1, objective, null, null, "Operational removal", null, null));
+        assertEquals(operationalVersion + 1, jdbc.queryForObject(SCHEDULE_VERSION, Long.class,
+                manager, "REMOVE", project, operationalVersion, objective, null, null,
+                "Operational removal", null, null));
         assertTrue(flag(c, "SELECT lifecycle_status_code='PLANNED' FROM public.projects WHERE project_id=?", project));
         assertTrue(flag(c, "SELECT removed_at IS NOT NULL FROM public.project_schedule_items WHERE item_id=?", objective));
-        verifyOperationalEvidence(c, manager, formerCreator, project, version + 2);
+        verifyOperationalEvidence(c, manager, formerCreator, project, operationalVersion + 1);
         verifyEvidenceRaces(c, organizationId, teamAdmin, project);
         verifyManagerReplacement(c, organizationId, admin, teamAdmin, manager, formerCreator, project);
 
+    }
+
+    private static void verifyLifecycleCommands(Connection c, UUID project, UUID manager, UUID pad,
+            UUID admin, UUID securityAdmin, UUID recovery) throws Exception {
+        JdbcTemplate jdbc = runtimeJdbc();
+        long version = currentVersion(c, project);
+        assertNull(jdbc.queryForObject(LIFECYCLE, Long.class, securityAdmin, project,
+                "START", version, null, "Denied"));
+        assertNull(jdbc.queryForObject(LIFECYCLE, Long.class, manager, project,
+                "CANCEL", version, "OTHER", "Denied"));
+        assertTrue(flag(c, """
+                SELECT count(*)>=1 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation='LIFECYCLE_START'
+                """, securityAdmin));
+        Callable<Long> hold = () -> jdbc.queryForObject(LIFECYCLE, Long.class, manager, project,
+                "HOLD", version, "OTHER", "Concurrent hold");
+        assertEquals(List.of("40001", "OK"), race(hold, hold));
+        assertTrue(flag(c, """
+                SELECT lifecycle_status_code='ON_HOLD' AND resume_status_code='PLANNED'
+                FROM public.projects WHERE project_id=?
+                """, project));
+        verifySavedStateBoundary(c, jdbc, project);
+        assertEquals(version + 2, jdbc.queryForObject(LIFECYCLE, Long.class, manager, project,
+                "RESUME", version + 1, null, "Resolved"));
+        assertTrue(flag(c, LIFECYCLE_STATE, "PLANNED", project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT public.epms_project_write_lifecycle(?,?,?,?,?,?)", Long.class,
+                manager, project, "START", version + 2, null, "Direct writer"));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT count(*) FROM public.project_interim_review_history", Long.class));
+        verifyLifecycleScenario(c, project, manager, pad, admin, securityAdmin, recovery);
+        verifyWorkflowRollback(c, project);
+        assertEquals(version + 2, currentVersion(c, project));
+        assertTrue(flag(c, LIFECYCLE_STATE, "PLANNED", project));
+    }
+
+    private static void verifyWorkflowRollback(Connection c, UUID project) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT NOT EXISTS (SELECT 1 FROM public.project_interim_followup_history WHERE project_id=?)
+                   AND NOT EXISTS (SELECT 1 FROM public.project_lifecycle_request_history WHERE project_id=?)
+                   AND NOT EXISTS (SELECT 1 FROM public.project_operational_blocker_history WHERE project_id=?)
+                   AND NOT EXISTS (SELECT 1 FROM public.project_lifecycle_notification_events WHERE project_id=?
+                    AND event_code IN ('INTERIM_REVIEW_FOLLOWUP','LIFECYCLE_REQUEST_RECORDED',
+                                       'OPERATIONAL_BLOCKER_RECORDED'))
+                """, project, project, project, project));
+    }
+
+    private static void verifySavedStateBoundary(Connection c, JdbcTemplate jdbc, UUID project) throws SQLException {
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "UPDATE public.projects SET resume_status_code='IN_PROGRESS' WHERE project_id=?", project));
+        execute(c, "SET ROLE epms_rbac_function_owner");
+        try {
+            SQLException denied = assertThrows(SQLException.class, () -> execute(c,
+                    "UPDATE public.projects SET resume_status_code='IN_PROGRESS' WHERE project_id=?", project));
+            assertEquals("23514", denied.getSQLState());
+        } finally {
+            execute(c, "RESET ROLE");
+        }
+    }
+
+    private static void verifyLifecycleScenario(Connection c, UUID project, UUID manager, UUID pad,
+            UUID admin, UUID securityAdmin, UUID recovery) throws SQLException {
+        UUID participation = id(c, """
+                SELECT participation_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='REVIEW' AND ended_at IS NULL
+                """, project);
+        UUID reviewer = id(c, """
+                SELECT m.user_id FROM public.project_team_participations p
+                JOIN public.team_memberships m ON m.team_id=p.team_id AND m.left_at IS NULL
+                WHERE p.participation_id=? AND public.epms_project_interim_lead(m.user_id,p.project_id,?)
+                ORDER BY m.user_id LIMIT 1
+                """, participation, participation);
+        UUID development = id(c, """
+                SELECT team_id FROM public.project_team_participations WHERE project_id=?
+                AND team_function_code='DEVELOPMENT' AND ended_at IS NULL
+                """, project);
+        long version = currentVersion(c, project);
+        c.setAutoCommit(false);
+        try {
+            verifySystemExpirationHold(c, project, admin, recovery, version);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertEquals(version + 1, scalar(c, LIFECYCLE, manager, project, "START", version, null, "Start"));
+            long reviewed = verifyInterimScenario(c, project, manager, pad, reviewer, participation, version + 1);
+            verifyFollowupWorkflow(c, project, manager, pad, reviewer, admin, reviewed);
+            verifyRequestAndBlockerWorkflow(c, project, manager, pad, admin, reviewer, reviewed);
+            verifyFinalAssuranceScenario(c, project, manager, pad, reviewer, participation, securityAdmin, reviewed);
+            verifyExecutingLeadershipReplacement(c, project, securityAdmin, development, reviewed);
+            long resumed = verifyTeamLossScenario(c, project, manager, securityAdmin, development, reviewed);
+            long recovered = verifyOperationalManagementVacancy(c, project, manager, admin,
+                    securityAdmin, recovery, resumed);
+            assertEquals(recovered + 1, scalar(c, LIFECYCLE, admin, project, "CANCEL", recovered, "OTHER", "Close"));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT lifecycle_status_code='CANCELLED' AND resume_status_code IS NULL
+                      AND cancelled_by_user_id=? AND cancellation_comment='Close'
+                    FROM public.projects WHERE project_id=?
+                    """, admin, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_status_history WHERE project_id=?
+                    AND operation_code='CANCEL' AND project_version=? AND changed_by_user_id=?
+                    """, project, recovered + 1, admin));
+            verifyExpandedLifecycleHistory(c, project);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            expectLifecycleConflict(c, recovery, project, "START", recovered + 1, null);
+        } finally {
+            c.rollback();
+            c.setAutoCommit(true);
+        }
+    }
+
+    private static void verifyFinalAssuranceScenario(Connection c, UUID project, UUID manager, UUID pad,
+            UUID reviewer, UUID participation, UUID securityAdmin, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, "RESET ROLE");
+            UUID returned = id(c, """
+                    SELECT participation_id FROM public.project_team_participations
+                    WHERE project_id=? AND team_function_code='RETURN_ASSESSMENT' AND ended_at IS NULL
+                    """, project);
+            UUID assessor = id(c, """
+                    SELECT m.user_id FROM public.project_team_participations p
+                    JOIN public.team_memberships m ON m.team_id=p.team_id AND m.left_at IS NULL
+                    WHERE p.participation_id=? AND public.epms_project_stage_lead(
+                        m.user_id,p.project_id,p.participation_id,'RETURN_ASSESSMENT')
+                    LIMIT 1
+                    """, returned);
+            UUID team = id(c, PARTICIPATION_TEAM,
+                    participation);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            UUID review = beginFinalReview(c, project, manager, pad, reviewer, participation, version);
+            verifyReviewLeadershipLoss(c, project, reviewer, securityAdmin, version + 2);
+            long resumed = verifyFinalReviewHold(c, project, manager, securityAdmin, team, version + 2);
+            long returnedVersion = returnFinalReview(c, project, review, manager, reviewer, resumed);
+            verifyReturnedCorrections(c, project, review, manager, pad, assessor, returned, securityAdmin,
+                    returnedVersion);
+            verifyAssuranceHistoryImmutability(c, project);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, LIFECYCLE_STATE, "IN_PROGRESS", project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=3 FROM public.project_status_history WHERE project_id=?
+                    AND operation_code IN ('FINAL_REVIEW_ENTER','FINAL_REVIEW_RETURN','RETURNED_RESTART')
+                    """, project));
+            assertTrue(flag(c, """
+                    SELECT NOT has_table_privilege('epms_rbac_runtime','public.project_final_review_history',
+                        'SELECT,INSERT,UPDATE,DELETE')
+                    AND NOT has_table_privilege('epms_rbac_runtime','public.project_returned_history',
+                        'SELECT,INSERT,UPDATE,DELETE')
+                    AND NOT has_function_privilege('epms_rbac_runtime',
+                        'public.epms_project_stage_transition_evidence(uuid,uuid,text,text)','EXECUTE')
+                    """));
+            long nextVersion = currentVersion(c, project);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            UUID nextReview = beginFinalReview(c, project, manager, pad, reviewer, participation, nextVersion);
+            assertNotEquals(review, nextReview);
+            assertNotNull(scalar(c, FINAL_REVIEW, reviewer, project, "FINDINGS", nextVersion + 2,
+                    nextReview, null, "New assessment", "Corrections complete", "Approve review"));
+            assertNotNull(scalar(c, FINAL_REVIEW, reviewer, project, "APPROVE", nextVersion + 3,
+                    nextReview, null, "Independent approval", null, null));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, LIFECYCLE_STATE, "IN_REVIEW", project));
+            assertTrue(flag(c, "SELECT public.epms_project_final_review_approved(?)", project));
+            verifyDeliveryAndCloseout(c, project, manager, pad, reviewer, assessor, securityAdmin, nextVersion + 4);
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT NOT EXISTS(SELECT 1 FROM public.project_final_review_history WHERE project_id=?)
+                    AND NOT EXISTS(SELECT 1 FROM public.project_returned_history WHERE project_id=?)
+                    AND NOT EXISTS(SELECT 1 FROM public.project_delivery_history WHERE project_id=?)
+                    AND NOT EXISTS(SELECT 1 FROM public.project_operational_calendar_history WHERE project_id=?)
+                    AND NOT EXISTS(SELECT 1 FROM public.project_lifecycle_notification_events WHERE project_id=?
+                        AND event_code IN ('FINAL_REVIEW_REQUESTED','FINAL_REVIEW_RECORDED','PROJECT_RETURNED',
+                            'RETURNED_CORRECTION_RECORDED','PROJECT_EXECUTION_RESTARTED','PROJECT_DELIVERED',
+                            'PROJECT_COMPLETED','DELIVERY_WORKFLOW_RECORDED','PROJECT_CALENDAR_RECORDED'))
+                    """, project, project, project, project, project));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static final String DELIVERY_COMMAND = "SELECT public.epms_project_delivery(?,?,?,?,?,?,?,?,?,?,?,?)";
+    private static final String CALENDAR_COMMAND = "SELECT public.epms_project_operational_calendar(?,?,?,?,?,?,?,?,?)";
+
+    private record DeliveryActors(UUID project, UUID manager, UUID pad, UUID reviewer, UUID assessor,
+                                  UUID lead, UUID verifier, UUID recipient, UUID development, UUID participation,
+                                  UUID criterion, long revision) { }
+
+    private static DeliveryActors deliveryActors(Connection c, UUID project, UUID manager, UUID pad,
+            UUID reviewer, UUID assessor) throws SQLException {
+        UUID participation = id(c, """
+                SELECT participation_id FROM public.project_team_participations
+                WHERE project_id=? AND team_function_code='DELIVERY' AND ended_at IS NULL
+                """, project);
+        UUID lead = id(c, """
+                SELECT l.user_id FROM public.project_team_participations p
+                JOIN public.team_leadership_assignments l ON l.team_id=p.team_id AND l.ended_at IS NULL
+                WHERE p.participation_id=? ORDER BY l.user_id LIMIT 1
+                """, participation);
+        UUID verifier = id(c, """
+                SELECT m.user_id FROM public.project_team_participations p
+                JOIN public.team_memberships m ON m.team_id=p.team_id AND m.left_at IS NULL
+                WHERE p.participation_id=? AND m.user_id<>?
+                AND public.epms_project_delivery_member(m.user_id,p.project_id,p.participation_id)
+                ORDER BY m.user_id LIMIT 1
+                """, participation, lead);
+        UUID recipient = id(c, """
+                SELECT recipient_user_id FROM public.project_acceptance_recipient_history WHERE project_id=?
+                ORDER BY project_version DESC LIMIT 1
+                """, project);
+        UUID development = id(c, """
+                SELECT l.user_id FROM public.project_team_participations p
+                JOIN public.team_leadership_assignments l ON l.team_id=p.team_id AND l.ended_at IS NULL
+                WHERE p.project_id=? AND p.team_function_code='DEVELOPMENT' AND p.ended_at IS NULL
+                AND public.epms_project_stage_lead(l.user_id,p.project_id,p.participation_id,'DEVELOPMENT')
+                ORDER BY l.user_id LIMIT 1
+                """, project);
+        UUID criterion = id(c, "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?",
+                project);
+        long revision = ((Number) scalar(c, "SELECT revision FROM public.project_acceptance_criteria WHERE criterion_id=?",
+                criterion)).longValue();
+        return new DeliveryActors(project, manager, pad, reviewer, assessor, lead, verifier, recipient,
+                development, participation, criterion, revision);
+    }
+
+    private static void verifyDeliveryAndCloseout(Connection c, UUID project, UUID manager, UUID pad,
+            UUID reviewer, UUID assessor, UUID securityAdmin, long version) throws SQLException {
+        DeliveryActors a = deliveryActors(c, project, manager, pad, reviewer, assessor);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        long scheduled = verifyOperationalCalendar(c, a, version);
+        assertNull(scalar(c, DELIVERY_COMMAND, manager, project, "ASSIGN", scheduled, a.participation(),
+                null, null, null, "Unauthorized assignment", null, null, null));
+        assertNotNull(scalar(c, DELIVERY_COMMAND, pad, project, "ASSIGN", scheduled, a.participation(),
+                null, null, null, "Assign delivery", null, null, null));
+        long assigned = scheduled + 1;
+        verifyMissingStageTransitionEvidence(c, pad, project, "DELIVER", assigned);
+        verifyDeliveryEligibilityHold(c, a, securityAdmin, "IN_REVIEW", assigned);
+        expectDeliveryConflict(c, pad, project, "DELIVER", assigned);
+        long accepted = verifyDeliveryEvidence(c, a, assigned);
+        assertNotNull(scalar(c, DELIVERY_COMMAND, pad, project, "DELIVER", accepted,
+                null, null, null, null, "Record delivery", null, null, null));
+        long delivered = accepted + 1;
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, LIFECYCLE_STATE, "DELIVERED", project));
+        assertTrue(flag(c, "SELECT public.epms_project_closeout_ready(?)", project));
+        verifyDeliveryNotifications(c, a);
+        verifyCollaborationAndPortfolio(c, a, securityAdmin);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        verifyMissingStageTransitionEvidence(c, manager, project, "COMPLETE", delivered);
+        verifyDeliveryEligibilityHold(c, a, securityAdmin, "DELIVERED", delivered);
+        UUID retained = workflowId(c, (String) scalar(c,
+                "SELECT public.epms_project_general_attachment_upload(?,?,?,?,?,?)", manager, project, null,
+                "closeout.txt", PLAIN_TEXT, "Closeout fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "attachmentId");
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, FILE_SCAN, retained, scalar(c, FILE_HASH, retained), CLEAN_SCAN, SCAN_FIXTURE));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        verifyDeliveryAar(c, a, delivered);
+        assertTrue(flag(c, """
+                SELECT public.epms_project_attachment_retention_due(?)=completed_at+interval '8760 hours'
+                FROM public.projects WHERE project_id=?
+                """, retained, project));
+    }
+
+    private static long verifyOperationalCalendar(Connection c, DeliveryActors a, long version) throws SQLException {
+        java.time.LocalDate day = java.time.LocalDate.of(2027, 3, 15);
+        verifyTimedCalendar(c, a, version, day);
+        assertNull(scalar(c, CALENDAR_COMMAND, a.recipient(), a.project(), "SCHEDULE", version,
+                null, "TRAINING", "Training", day, "Unauthorized scheduling"));
+        UUID item = workflowId(c, (String) scalar(c, CALENDAR_COMMAND, a.manager(), a.project(), "SCHEDULE",
+                version, null, "TRAINING", "Training", day, "Training schedule"), "itemId");
+        assertNotNull(scalar(c, CALENDAR_COMMAND, a.pad(), a.project(), "SCHEDULE", version + 1,
+                item, "TRAINING", "Revised training", day.plusDays(1), "Reschedule"));
+        assertNotNull(scalar(c, CALENDAR_COMMAND, a.manager(), a.project(), "CANCEL", version + 2,
+                item, null, null, null, "Cancel training appointment"));
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, """
+                SELECT count(*)=3 AND count(*) FILTER (WHERE operation_code='CANCEL')=1
+                FROM public.project_operational_calendar_history WHERE project_id=? AND item_id=?
+                """, a.project(), item));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        return version + 3;
+    }
+
+    private static void verifyTimedCalendar(Connection c, DeliveryActors a, long version,
+            java.time.LocalDate day) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        String calendar = "SELECT public.epms_project_operational_calendar(?,?,?,?,?,?,?,?,?,?,?)";
+        String timezone = "SELECT public.epms_project_calendar_timezone(?,?)";
+        try {
+            execute(c, "RESET ROLE");
+            UUID admin = id(c, """
+                    SELECT ur.user_id FROM public.security_user_roles ur JOIN public.security_roles r USING(role_id)
+                    JOIN public.users u USING(user_id) WHERE r.code='ORG_ADMIN' AND u.is_active
+                    AND ur.revoked_at IS NULL ORDER BY ur.user_id LIMIT 1
+                    """);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            expectCollaborationState(c, "42501", timezone, a.recipient(), "America/Chicago");
+            assertNotNull(scalar(c, timezone, admin, "America/Chicago"));
+            java.time.OffsetDateTime at = day.atTime(12, 0).atZone(
+                    java.time.ZoneId.of("America/Chicago")).toOffsetDateTime();
+            UUID item = workflowId(c, (String) scalar(c, calendar, a.manager(), a.project(), "SCHEDULE", version,
+                    null, "TRAINING", "Timed training", day, "Schedule timed event", at, null), "itemId");
+            String upload = "SELECT public.epms_project_general_attachment_upload(?,?,?,?,?,?)";
+            byte[] payload = "Calendar file".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            UUID attachment = workflowId(c, (String) scalar(c, upload, a.manager(), a.project(), item,
+                    "calendar.txt", PLAIN_TEXT, payload), "attachmentId");
+            expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.recipient(), attachment);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT count(*)=2 AND min(r.minutes_before)=60 AND max(r.minutes_before)=1440
+                    FROM public.project_calendar_reminder_sources r JOIN public.project_operational_calendar_history h
+                    USING(event_id) WHERE h.item_id=?
+                    """, item));
+            assertTrue(flag(c, """
+                    SELECT bool_and(h.zone_name='America/Chicago' AND r.due_at=h.scheduled_at-
+                        make_interval(mins=>r.minutes_before))
+                    FROM public.project_calendar_reminder_sources r JOIN public.project_operational_calendar_history h
+                    USING(event_id) WHERE h.item_id=?
+                    """, item));
+            verifyDueCalendarReminder(c, a, item, version);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertNotNull(scalar(c, timezone, admin, "America/New_York"));
+            expectCollaborationState(c, "22023", calendar, a.manager(), a.project(), "SCHEDULE", version + 1,
+                    item, "TRAINING", "Invalid reminders", day, "Duplicate reminders", at, "60,60");
+            assertNotNull(scalar(c, calendar, a.manager(), a.project(), "SCHEDULE", version + 1,
+                    item, "TRAINING", "Configured training", day, "Change reminders", at, "30,90"));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT count(*)=2 AND min(r.minutes_before)=30 AND max(r.minutes_before)=90
+                    FROM public.project_calendar_reminder_sources r JOIN public.project_operational_calendar_history h
+                    USING(event_id) WHERE h.item_id=? AND h.project_version=?
+                    """, item, version + 2));
+            assertTrue(flag(c, """
+                    SELECT count(*) FILTER(WHERE zone_name='America/Chicago')=1
+                    AND count(*) FILTER(WHERE zone_name='America/New_York')=1
+                    FROM public.project_operational_calendar_history WHERE item_id=?
+                    """, item));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertNotNull(scalar(c, calendar, a.manager(), a.project(), "SCHEDULE", version + 2,
+                    item, "TRAINING", "No reminders", day, "Disable reminders", at, ""));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT count(*)=0 FROM public.project_calendar_reminder_sources r
+                    JOIN public.project_operational_calendar_history h USING(event_id)
+                    WHERE h.item_id=? AND h.project_version=?
+                    """, item, version + 3));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertNotNull(scalar(c, calendar, a.manager(), a.project(), "SCHEDULE", version + 3,
+                    item, "TRAINING", "Untimed training", day, "Remove time", null, null));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT scheduled_at IS NULL FROM public.project_operational_calendar_history
+                    WHERE item_id=? ORDER BY project_version DESC LIMIT 1
+                    """, item));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertNotNull(scalar(c, calendar, a.manager(), a.project(), "CANCEL", version + 4,
+                    item, null, null, null, "Cancel calendar item", null, null));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT operation_code='CANCEL' FROM public.project_operational_calendar_history
+                    WHERE item_id=? ORDER BY project_version DESC LIMIT 1
+                    """, item));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static void verifyDueCalendarReminder(Connection c, DeliveryActors a, UUID item, long version)
+            throws SQLException {
+        // This disposable fixture isolates wall-clock dispatch from the fixed Project schedule dates.
+        UUID event = id(c, """
+                INSERT INTO public.project_operational_calendar_history(item_id,organization_id,project_id,
+                project_version,actor_user_id,operation_code,kind,title,scheduled_on,reason,scheduled_at,
+                zone_name,reminder_minutes)
+                SELECT uuidv7(),organization_id,project_id,?,actor_user_id,'SCHEDULE',kind,'Due reminder fixture',
+                ((clock_timestamp()+interval '10 minutes') AT TIME ZONE zone_name)::date,'Clock fixture',
+                clock_timestamp()+interval '10 minutes',zone_name,ARRAY[30]
+                FROM public.project_operational_calendar_history WHERE item_id=? ORDER BY project_version DESC LIMIT 1
+                RETURNING event_id
+                """, version + 100000, item);
+        UUID reminder = id(c, """
+                INSERT INTO public.project_calendar_reminder_sources(event_id,minutes_before,due_at)
+                SELECT event_id,30,scheduled_at-interval '30 minutes'
+                FROM public.project_operational_calendar_history WHERE event_id=? RETURNING reminder_id
+                """, event);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        drainProjectNotifications(c);
+        drainProjectNotifications(c);
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_notifications
+                WHERE source_kind='CALENDAR_REMINDER' AND source_id=? AND recipient_user_id=?
+                """, reminder, a.recipient()));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_notification_attempts
+                WHERE source_kind='CALENDAR_REMINDER' AND source_id=? AND outcome='DELIVERED'
+                """, reminder));
+    }
+
+    private static void verifyDeliveryEligibilityHold(Connection c, DeliveryActors a, UUID securityAdmin,
+            String stage, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, "RESET ROLE");
+            UUID team = id(c, PARTICIPATION_TEAM,
+                    a.participation());
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            String transition = TEAM_TRANSITION;
+            assertNotNull(scalar(c, transition, securityAdmin, team, "INACTIVE", "Delivery eligibility loss"));
+            execute(c, "RESET ROLE");
+            execute(c, "SET CONSTRAINTS ALL IMMEDIATE");
+            verifyStageHoldEvidence(c, a.project(), stage, version + 1);
+            verifyCriticalNotificationEscalation(c, a, version + 1);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            expectLifecycleConflict(c, a.manager(), a.project(), "RESUME", version + 1, null);
+            assertNotNull(scalar(c, transition, securityAdmin, team, "ACTIVE", "Restore Delivery Team"));
+            verifyRestoredStageResume(c, a.project(), a.manager(), stage, version + 1);
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertEquals(version, currentVersion(c, a.project()));
+        assertTrue(flag(c, LIFECYCLE_STATE, stage, a.project()));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static UUID deliveryEvidence(Connection c, DeliveryActors a, UUID actor, String operation,
+            long version, boolean criterion, UUID reference, String evidence, String external, String attendance)
+            throws SQLException {
+        return workflowId(c, (String) scalar(c, DELIVERY_COMMAND, actor, a.project(), operation, version,
+                null, criterion ? a.criterion() : null, criterion ? a.revision() : null, reference,
+                "Operational evidence", evidence, external, attendance), "eventId");
+    }
+
+    private static long verifyDeliveryEvidence(Connection c, DeliveryActors a, long version) throws SQLException {
+        UUID training = deliveryEvidence(c, a, a.lead(), "TRAIN", version, false, null,
+                "Training completed", null, null);
+        assertNull(scalar(c, DELIVERY_COMMAND, a.lead(), a.project(), "TRAIN_ACK", version + 1,
+                null, null, null, training, "Unauthorized acknowledgement", null, null, null));
+        deliveryEvidence(c, a, a.recipient(), "TRAIN_ACK", version + 1, false, training, null, null, null);
+        UUID handover = deliveryEvidence(c, a, a.lead(), "HANDOVER", version + 2, false, null,
+                "Handover completed", null, null);
+        deliveryEvidence(c, a, a.recipient(), "HANDOVER_ACK", version + 3, false, handover, null, null, null);
+        UUID verified = deliveryEvidence(c, a, a.lead(), "VERIFY_CRITERION", version + 4, true, null,
+                "Operational criterion verified", null, null);
+        deliveryEvidence(c, a, a.recipient(), "REJECT_CRITERION", version + 5, true, verified, null, null, null);
+        expectDeliveryConflict(c, a.pad(), a.project(), "DELIVER", version + 6);
+        deliveryEvidence(c, a, a.recipient(), "ACCEPT_CRITERION", version + 6, true, verified, null, null, null);
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, "SELECT public.epms_project_delivery_ready(?)", a.project()));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        UUID renewed = deliveryEvidence(c, a, a.lead(), "VERIFY_CRITERION", version + 7, true, null,
+                "Renewed operational verification", null, null);
+        expectDeliveryConflict(c, a.pad(), a.project(), "DELIVER", version + 8);
+        UUID external = deliveryEvidence(c, a, a.lead(), "RECORD_EXTERNAL", version + 8, true, renewed,
+                "Signed acceptance reference", "External customer", null);
+        assertNull(scalar(c, DELIVERY_COMMAND, a.lead(), a.project(), "APPROVE_EXTERNAL", version + 9,
+                null, a.criterion(), a.revision(), external, "Unauthorized self-review", null, null, null));
+        expectDeliveryConflict(c, a.pad(), a.project(), "DELIVER", version + 9);
+        deliveryEvidence(c, a, a.verifier(), "APPROVE_EXTERNAL", version + 9, true, external, null, null, null);
+        return version + 10;
+    }
+
+    private static void expectDeliveryConflict(Connection c, UUID actor, UUID project, String operation,
+            long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            SQLException conflict = assertThrows(SQLException.class, () -> scalar(c, DELIVERY_COMMAND,
+                    actor, project, operation, version, null, null, null, null, "Missing evidence", null, null, null));
+            assertEquals("23514", conflict.getSQLState());
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+        }
+    }
+
+    private static void verifyDeliveryAar(Connection c, DeliveryActors a, long version) throws SQLException {
+        expectDeliveryConflict(c, a.manager(), a.project(), "COMPLETE", version);
+        String attendees = String.join(",", List.of(a.manager(), a.pad(), a.development(), a.reviewer(),
+                a.assessor(), a.lead()).stream().distinct().map(UUID::toString).toList());
+        UUID aar = deliveryEvidence(c, a, a.manager(), "AAR_RECORD", version, false, null,
+                "Lessons and assigned follow-up actions", null, attendees);
+        assertNull(scalar(c, DELIVERY_COMMAND, a.manager(), a.project(), "AAR_VERIFY", version + 1,
+                null, null, null, aar, "Unauthorized verification", null, null, null));
+        expectDeliveryConflict(c, a.manager(), a.project(), "COMPLETE", version + 1);
+        deliveryEvidence(c, a, a.pad(), "AAR_VERIFY", version + 1, false, aar, null, null, null);
+        assertNotNull(scalar(c, DELIVERY_COMMAND, a.manager(), a.project(), "COMPLETE", version + 2,
+                null, null, null, null, "Complete closeout", null, null, null));
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, """
+                SELECT p.lifecycle_status_code='COMPLETED' AND p.completed_at=h.changed_at AND p.version=?
+                FROM public.projects p JOIN public.project_status_history h USING(project_id)
+                WHERE p.project_id=? AND h.operation_code='COMPLETE'
+                """, version + 3, a.project()));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_lifecycle_notification_events WHERE project_id=?
+                AND event_code IN ('PROJECT_DELIVERED','PROJECT_COMPLETED')
+                """, a.project()));
+        assertTrue(flag(c, """
+                SELECT NOT has_table_privilege('epms_rbac_runtime','public.project_delivery_history','SELECT,INSERT,UPDATE,DELETE')
+                AND NOT has_table_privilege('epms_rbac_runtime','public.project_operational_calendar_history','SELECT,INSERT,UPDATE,DELETE')
+                """));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        expectLifecycleConflict(c, a.manager(), a.project(), "HOLD", version + 3, "OTHER");
+        execute(c, "RESET ROLE");
+    }
+
+    @Test
+    void notificationDispatchRetriesAndSerializesWithoutChangingBusinessHistory() throws Exception {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Notification test') "
+                    + "RETURNING organization_id");
+            UUID admin = user(c, org, "noticeAdmin");
+            UUID manager = user(c, org, "noticeManager");
+            UUID outsider = user(c, org, "noticeOutsider");
+            grantNotificationTestRole(c, admin, "ORG_ADMIN");
+            grantNotificationTestRole(c, manager, "PROJECT_MANAGER");
+            grantNotificationTestRole(c, outsider, "SYSTEM_ADMIN");
+            UUID project = archivedNotificationProject(manager, "Retry fixture");
+            UUID source = id(c, "SELECT source_id FROM public.project_notification_sources WHERE project_id=? "
+                    + "AND source_kind='ARCHIVAL'", project);
+            UUID laterAdmin = user(c, org, "noticeLaterAdmin");
+            grantNotificationTestRole(c, laterAdmin, "ORG_ADMIN");
+            // Force a delivery-side failure on this disposable database. Business history is already committed.
+            forceNotificationDeliveryFailure(c);
+            JdbcTemplate jdbc = runtimeJdbc();
+            assertEquals(1, jdbc.queryForObject(NOTICE_DISPATCH, Integer.class, 100));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_notification_attempts WHERE source_id=?
+                    AND outcome='FAILED' AND failure_sqlstate='23514' AND next_retry_at>attempted_at
+                    """, source));
+            assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_notifications WHERE source_id=?", source));
+            assertEquals(0, jdbc.queryForObject(NOTICE_DISPATCH, Integer.class, 100));
+            verifyNotificationRetryExhaustion(c, jdbc, admin, source);
+            execute(c, "DROP TRIGGER trg_test_notification_failure ON public.project_notifications");
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                    NOTICE_RETRY, Boolean.class,
+                    outsider, "ARCHIVAL", source));
+            Callable<Boolean> retry = () -> jdbc.queryForObject(NOTICE_RETRY,
+                    Boolean.class, admin, "ARCHIVAL", source);
+            assertEquals(List.of("OK", "OK"), race(retry, retry));
+            assertTrue(flag(c, """
+                    SELECT count(*)=6 AND count(*) FILTER (WHERE outcome='DELIVERED')=1
+                    FROM public.project_notification_attempts WHERE source_id=?
+                    """, source));
+            assertTrue(flag(c, "SELECT count(*)=1 FROM public.project_notifications WHERE source_id=?", source));
+            UUID notice = id(c, "SELECT notification_id FROM public.project_notifications WHERE source_id=?", source);
+            assertTrue(jdbc.queryForObject(NOTICE_INBOX, String.class, admin, 100, 0).contains(notice.toString()));
+            assertEquals("[]", jdbc.queryForObject(NOTICE_INBOX, String.class, outsider, 100, 0));
+            assertEquals("[]", jdbc.queryForObject(NOTICE_INBOX, String.class, laterAdmin, 100, 0));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(NOTICE_RECEIPT, Boolean.class,
+                    outsider, notice, "ACKNOWLEDGE"));
+            assertTrue(Boolean.TRUE.equals(jdbc.queryForObject(NOTICE_RECEIPT, Boolean.class,
+                    admin, notice, "ACKNOWLEDGE")));
+            assertTrue(Boolean.TRUE.equals(jdbc.queryForObject(NOTICE_RECEIPT, Boolean.class,
+                    admin, notice, "ACKNOWLEDGE")));
+            assertTrue(flag(c, "SELECT count(*)=2 FROM public.project_notification_receipts "
+                    + "WHERE notification_id=?", notice));
+            assertTrue(flag(c, "SELECT is_archived FROM public.projects WHERE project_id=?", project));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                    "SELECT count(*) FROM public.project_notification_sources", Long.class));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                    "SELECT count(*) FROM public.project_notifications", Long.class));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                    "SELECT public.epms_project_notification_attempt(?,?,?,?,?,?)", Boolean.class,
+                    "ARCHIVAL", source, admin, 5, 30, 900));
+            assertEquals(0, jdbc.queryForObject(NOTICE_DISPATCH, Integer.class, 100));
+            verifyNotificationRevocation(c, jdbc, outsider, admin, notice);
+        }
+    }
+
+    private static void forceNotificationDeliveryFailure(Connection c) throws SQLException {
+        execute(c, """
+                CREATE FUNCTION public.epms_test_notification_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'Fixture delivery failure' USING ERRCODE='23514'; END $$
+                """);
+        execute(c, """
+                CREATE TRIGGER trg_test_notification_failure BEFORE INSERT ON public.project_notifications
+                FOR EACH ROW EXECUTE FUNCTION public.epms_test_notification_failure()
+                """);
+    }
+
+    @Test
+    void automaticNotificationDispatchHonorsRetryDueTimeAndBackoff() throws Exception {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Timed notification retry') "
+                    + "RETURNING organization_id");
+            UUID admin = user(c, org, "timedNoticeAdmin");
+            UUID manager = user(c, org, "timedNoticeManager");
+            grantNotificationTestRole(c, admin, "ORG_ADMIN");
+            grantNotificationTestRole(c, manager, "PROJECT_MANAGER");
+            UUID due = retrySource(c, manager, "Due retry fixture");
+            UUID future = retrySource(c, manager, "Future retry fixture");
+            // Historical attempts are fixtures only; dispatch and new attempt calculation are real.
+            insertRetryFixture(c, org, due, true);
+            insertRetryFixture(c, org, future, false);
+            forceNotificationDeliveryFailure(c);
+            JdbcTemplate jdbc = runtimeJdbc();
+            assertEquals(1, jdbc.queryForObject(NOTICE_DISPATCH, Integer.class, 100));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_notification_attempts WHERE source_id=?
+                    AND attempt_no=2 AND actor_user_id IS NULL AND outcome='FAILED' AND failure_sqlstate='23514'
+                    AND abs(extract(epoch FROM next_retry_at-attempted_at)-60)<1
+                    """, due));
+            assertTrue(flag(c, NOTICE_ATTEMPT_COUNT, future));
+            assertEquals(0, jdbc.queryForObject(NOTICE_DISPATCH, Integer.class, 100));
+            assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_notifications"));
+        }
+    }
+
+    private static UUID retrySource(Connection c, UUID manager, String name) throws SQLException {
+        UUID project = archivedNotificationProject(manager, name);
+        return id(c, "SELECT source_id FROM public.project_notification_sources WHERE project_id=? "
+                + "AND source_kind='ARCHIVAL'", project);
+    }
+
+    private static void insertRetryFixture(Connection c, UUID org, UUID source, boolean due) throws SQLException {
+        execute(c, """
+                INSERT INTO public.project_notification_attempts(source_kind,source_id,organization_id,attempt_no,
+                    outcome,failure_sqlstate,attempted_at,next_retry_at,automatic_limit)
+                VALUES('ARCHIVAL',?,?,1,'FAILED','23514',
+                    clock_timestamp()-CASE WHEN ? THEN interval '31 seconds' ELSE interval '0 seconds' END,
+                    clock_timestamp()+CASE WHEN ? THEN interval '-1 second' ELSE interval '30 seconds' END,5)
+                """, source, org, due, due);
+    }
+
+    private static void verifyNotificationRetryExhaustion(Connection c, JdbcTemplate jdbc, UUID admin,
+            UUID source) throws SQLException {
+        for (int attempt = 2; attempt <= 5; attempt++) {
+            assertFalse(Boolean.TRUE.equals(jdbc.queryForObject(
+                    NOTICE_RETRY, Boolean.class,
+                    admin, "ARCHIVAL", source)));
+        }
+        assertTrue(flag(c, """
+                SELECT count(*)=4 AND bool_and(abs(extract(epoch FROM next_retry_at-attempted_at)
+                    -30*power(2,attempt_no-1))<1)
+                FROM public.project_notification_attempts WHERE source_id=? AND attempt_no BETWEEN 1 AND 4
+                """, source));
+        assertTrue(flag(c, """
+                SELECT count(*)=5 AND count(*) FILTER (WHERE outcome='FAILED')=5
+                AND count(*) FILTER (WHERE attempt_no=5 AND next_retry_at IS NULL)=1
+                AND count(*) FILTER (WHERE actor_user_id=?)=4
+                FROM public.project_notification_attempts WHERE source_id=?
+                """, admin, source));
+        assertEquals(0, jdbc.queryForObject(NOTICE_DISPATCH, Integer.class, 100));
+        assertTrue(flag(c, "SELECT count(*)=5 FROM public.project_notification_attempts WHERE source_id=?", source));
+    }
+
+    private static void verifyNotificationRevocation(Connection c, JdbcTemplate jdbc, UUID securityAdmin,
+            UUID admin, UUID notice) throws SQLException {
+        revokeManagementRole(c, securityAdmin, admin, "ORG_ADMIN");
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(NOTICE_INBOX, String.class,
+                admin, 100, 0));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(NOTICE_RECEIPT, Boolean.class,
+                admin, notice, "ACKNOWLEDGE"));
+        assertNotNull(jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
+                securityAdmin, admin, "ORG_ADMIN", "Notification authority restoration"));
+        assertEquals("[]", jdbc.queryForObject(NOTICE_INBOX, String.class, admin, 100, 0));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(NOTICE_RECEIPT, Boolean.class,
+                admin, notice, "ACKNOWLEDGE"));
+        assertTrue(flag(c, "SELECT count(*)=2 FROM public.project_notification_receipts WHERE notification_id=?",
+                notice));
+    }
+
+    private static void grantNotificationTestRole(Connection c, UUID user, String role) throws SQLException {
+        execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
+                + "SELECT ?,role_id FROM public.security_roles WHERE code=?", user, role);
+    }
+
+    private static UUID archivedNotificationProject(UUID manager, String name) {
+        JdbcTemplate jdbc = runtimeJdbc();
+        String command = "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)";
+        UUID project = jdbc.queryForObject(command, UUID.class, manager, "CREATE", null, null,
+                name, null, null, null, null);
+        assertNotNull(project);
+        assertEquals(project, jdbc.queryForObject(command, UUID.class, manager, "ARCHIVE", project, 0L,
+                null, null, null, null, "Archive fixture"));
+        return project;
+    }
+
+    @Test
+    void scheduledProjectNotificationDispatchRunsWithRestrictedConnection() throws Exception {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Notification scheduler') "
+                    + "RETURNING organization_id");
+            UUID admin = user(c, org, "schedulerAdmin");
+            UUID manager = user(c, org, "schedulerManager");
+            grantNotificationTestRole(c, admin, "ORG_ADMIN");
+            grantNotificationTestRole(c, manager, "PROJECT_MANAGER");
+            UUID project = archivedNotificationProject(manager, "Scheduled archive");
+            try (var disabled = notificationContext(false)) {
+                assertTrue(disabled.getBeansOfType(ProjectNotificationAutomation.class).isEmpty());
+                assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_notifications"));
+            }
+            try (var enabled = notificationContext(true)) {
+                assertEquals(1, enabled.getBeansOfType(ProjectNotificationAutomation.class).size());
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                boolean delivered = false;
+                while (System.nanoTime() < deadline && !delivered) {
+                    delivered = flag(c, """
+                            SELECT EXISTS(SELECT 1 FROM public.project_notifications n
+                            JOIN public.project_notification_sources s USING(source_kind,source_id)
+                            WHERE s.project_id=? AND s.event_code='PROJECT_ARCHIVED' AND n.recipient_user_id=?)
+                            """, project, admin);
+                    if (!delivered) {
+                        Thread.sleep(50);
+                    }
+                }
+                assertTrue(delivered);
+            }
+        }
+    }
+
+    private static AnnotationConfigApplicationContext notificationContext(boolean enabled) {
+        var context = new AnnotationConfigApplicationContext();
+        try {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("notification-test",
+                    java.util.Map.of("epms.rbac.enabled", "true",
+                            "epms.project.notifications.automatic.enabled", Boolean.toString(enabled),
+                            "epms.project.notifications.automatic.initial-delay-ms", "10",
+                            "epms.project.notifications.automatic.fixed-delay-ms", "100")));
+            context.registerBean("rbacJdbcTemplate", JdbcOperations.class,
+                    ProjectCommandIntegrationTest::runtimeJdbc);
+            context.register(ProjectNotificationAutomation.class);
+            context.refresh();
+            return context;
+        } catch (RuntimeException exception) {
+            context.close();
+            throw exception;
+        }
+    }
+
+    private static final String ROUTINE_PREFERENCE_FIXTURE = "Routine preference fixture";
+    private static final String NOTICE_PREFERENCES = "SELECT public.epms_project_notification_preferences(?,?,?)";
+    private static final String COMM_WRITE = "SELECT public.epms_project_communication_write(?,?,?,?,?,?,?,?)";
+    private static final String COMM_READ = "SELECT public.epms_project_communication_read(?,?,?,?,?)";
+    private static final String PLAIN_TEXT = "text/plain";
+    private static final String SCAN_FIXTURE = "Disposable scanner fixture";
+    private static final String CLEAN_SCAN = "CLEAN";
+    private static final String INFECTED_SCAN = "INFECTED";
+    private static final String QUARANTINED_SCAN = "QUARANTINED";
+    private static final String NOTICE_BY_SOURCE_PREFIX = "SELECT notification_id FROM public.project_notifications WHERE source_id=? ";
+    private static final String PARTICIPATION_TEAM = "SELECT team_id FROM public.project_team_participations WHERE participation_id=?";
+    private static final String DISABLE_ACCOUNT = "SELECT public.epms_team_command_disable_account(?,?,?,?)";
+    private static final String TEAM_TRANSITION = "SELECT public.epms_team_command_transition(?,?,?,?)";
+    private static final String COMM_AUDIENCE_COUNT = "SELECT count(*)=2 FROM public.project_communication_audience WHERE event_id=?";
+    private static final String FILE_ACCESS_COUNT = "SELECT count(*)=1 FROM public.project_attachment_access_history WHERE attachment_id=?";
+    private static final String NOTICE_ATTEMPT_COUNT = "SELECT count(*)=1 FROM public.project_notification_attempts WHERE source_id=?";
+    private static final String TEAM_ELIGIBILITY_FIXTURE = "Team eligibility fixture";
+    private static final String PRIVATE_DISCUSSION_FIXTURE = "Private discussion";
+    private static final String FILE_UPLOAD = "SELECT public.epms_project_attachment_upload(?,?,?,?,?)";
+    private static final String FILE_LIST = "SELECT public.epms_project_attachment_list(?,?)";
+    private static final String FILE_SCAN = "SELECT public.epms_project_attachment_record_scan(?,?,?,?)";
+    private static final String FILE_HASH = "SELECT content_sha256 FROM public.project_attachments WHERE attachment_id=?";
+    private static final String ASSURANCE_REPORT = "SELECT public.epms_project_assurance_report(?,?)";
+    private static final String FILE_DOWNLOAD = "SELECT public.epms_project_attachment_download(?,?)";
+    private static final String PORTFOLIO = "SELECT public.epms_project_portfolio(?,?,?,?,?,?,?,?,?,?)";
+
+    private static void verifyCollaborationAndPortfolio(Connection c, DeliveryActors a, UUID outsider)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            UUID event = workflowId(c, (String) scalar(c, COMM_WRITE, a.manager(), a.project(), "COMMENT",
+                    null, null, a.recipient().toString(), PRIVATE_DISCUSSION_FIXTURE, null), "eventId");
+            assertTrue(((String) scalar(c, COMM_READ, a.recipient(), a.project(), "COMMENT", 100, 0))
+                    .contains(PRIVATE_DISCUSSION_FIXTURE));
+            assertEquals("[]", scalar(c, COMM_READ, a.pad(), a.project(), "COMMENT", 100, 0));
+            assertEquals("[]", scalar(c, COMM_READ, a.recipient(), a.project(), "MESSAGE", 100, 0));
+            expectCollaborationState(c, "42501", COMM_READ, outsider, a.project(), "COMMENT", 100, 0);
+            UUID corrected = workflowId(c, (String) scalar(c, COMM_WRITE, a.manager(), a.project(), "COMMENT",
+                    event, null, "", "Corrected discussion", "Clarification"), "eventId");
+            expectCollaborationState(c, "40001", COMM_WRITE, a.manager(), a.project(), "COMMENT",
+                    event, null, "", "Stale revision", "Clarification");
+            expectCollaborationState(c, "42501", COMM_WRITE, a.recipient(), a.project(), "COMMENT",
+                    corrected, null, "", "Unauthorized revision", "Clarification");
+            expectCollaborationState(c, "22023", COMM_WRITE, a.recipient(), a.project(), "COMMENT",
+                    null, corrected, "", "Recipient response", null);
+            verifyContextComments(c, a, outsider);
+            verifyOrganizationMessages(c, a, outsider);
+            assertTrue(((String) scalar(c, COMM_READ, a.manager(), a.project(), "COMMENT", 100, 0))
+                    .contains(PRIVATE_DISCUSSION_FIXTURE));
+            verifyPrivateAttachment(c, a, event);
+            verifyAttachmentBounds(c, a, event);
+            verifyScopedPortfolio(c, a, outsider);
+            verifyNativeExportScope(c, a, outsider);
+            verifyGeneralAttachmentRetention(c, a, outsider);
+            for (int index = 0; index < 20; index++) {
+                if (((Number) scalar(c, NOTICE_DISPATCH, 100)).intValue() == 0) {
+                    break;
+                }
+            }
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 AND bool_and(recipient_user_id=?) FROM public.project_notifications
+                    WHERE source_kind='COMMUNICATION' AND source_id=?
+                    """, a.recipient(), event));
+            assertTrue(flag(c, COMM_AUDIENCE_COUNT,
+                    corrected));
+            assertTrue(flag(c, "SELECT previous_id=? FROM public.project_communications WHERE event_id=?",
+                    event, corrected));
+            assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_communications WHERE reply_to_id=?",
+                    corrected));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_notifications n JOIN public.project_communications e
+                    ON e.event_id=n.source_id WHERE e.project_id IS NULL AND e.body='Independent message'
+                    AND n.recipient_user_id=? AND n.source_kind='COMMUNICATION'
+                    """, a.recipient()));
+            verifyRoutineNotificationPreferences(c, a, event);
+            verifyCollaborationPrivileges(c);
+            verifyCrossModuleRecipientRevocation(c, a, outsider, event);
+            verifyCrossModuleTeamLoss(c, a, outsider);
+            verifyDepartmentDoesNotGrantProjectAccess(c, a, event);
+            expectCollaborationState(c, "P0001", "UPDATE public.project_communications SET body='changed' WHERE FALSE");
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_communications WHERE project_id=?", a.project()));
+    }
+
+    private static void verifyContextComments(Connection c, DeliveryActors a, UUID outsider) throws SQLException {
+        String write = "SELECT public.epms_project_communication_write_context(?,?,?,?,?,?,?,?,?,?)";
+        String read = "SELECT public.epms_project_communication_read_context(?,?,?,?,?,?,?)";
+        execute(c, "RESET ROLE");
+        UUID target = id(c, "SELECT event_id FROM public.project_delivery_history WHERE project_id=? "
+                + "AND operation_code NOT IN ('AAR_RECORD','AAR_VERIFY') ORDER BY project_version DESC LIMIT 1",
+                a.project());
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        UUID event = workflowId(c, (String) scalar(c, write, a.manager(), a.project(), "COMMENT",
+                null, null, a.recipient().toString(), "Delivery context", null, "DELIVERY", target), "eventId");
+        assertTrue(((String) scalar(c, read, a.recipient(), a.project(), "COMMENT", 100, 0, "DELIVERY", target))
+                .contains(event.toString()));
+        assertFalse(((String) scalar(c, COMM_READ, a.manager(), a.project(), "COMMENT", 100, 0))
+                .contains(event.toString()));
+        expectCollaborationState(c, "42501", read, outsider, a.project(), "COMMENT", 100, 0, "DELIVERY", target);
+        expectCollaborationState(c, "42501", write, a.manager(), a.project(), "COMMENT",
+                null, null, a.recipient().toString(), "Invalid target", null, "DELIVERY", UUID.randomUUID());
+        expectCollaborationState(c, "22023", write, a.recipient(), a.project(), "COMMENT",
+                null, event, "", "Thread rejected", null, "DELIVERY", target);
+    }
+
+    private static void verifyOrganizationMessages(Connection c, DeliveryActors a, UUID outsider) throws SQLException {
+        String send = "SELECT public.epms_organization_message_send(?,?,?,?,?,?)";
+        String read = "SELECT public.epms_organization_message_read(?,?,?,?)";
+        String state = "SELECT public.epms_message_personal_state(?,?,?)";
+        UUID event = workflowId(c, (String) scalar(c, send, a.manager(), a.recipient().toString(), null,
+                false, null, "Independent message"), "eventId");
+        assertTrue(((String) scalar(c, read, a.recipient(), false, 100, 0)).contains(event.toString()));
+        assertEquals("[]", scalar(c, read, outsider, false, 100, 0));
+        expectCollaborationState(c, "42501", state, outsider, event, "READ");
+        assertTrue(flag(c, "SELECT (?::jsonb->>'read')::boolean", scalar(c, state, a.recipient(), event, "READ")));
+        assertTrue(flag(c, "SELECT NOT (?::jsonb->>'read')::boolean", scalar(c, state, a.recipient(), event, "UNREAD")));
+        assertNotNull(scalar(c, state, a.recipient(), event, "ARCHIVE"));
+        assertEquals("[]", scalar(c, read, a.recipient(), false, 100, 0));
+        assertTrue(((String) scalar(c, read, a.recipient(), true, 100, 0)).contains(event.toString()));
+        assertTrue(((String) scalar(c, read, a.manager(), false, 100, 0)).contains(event.toString()));
+        assertNotNull(scalar(c, state, a.recipient(), event, "RESTORE"));
+        assertNotNull(scalar(c, send, a.recipient(), "", null, false, event, "Direct reply"));
+        expectCollaborationState(c, "42501", send, outsider, "", null, false, event, "Unauthorized reply");
+        expectCollaborationState(c, "42501", send, a.manager(), "", null, true, null, "Unauthorized broadcast");
+        assertNotNull(scalar(c, send, a.manager(), a.recipient() + "," + a.pad(), null, false, null,
+                "Explicit group"));
+        assertTrue(((String) scalar(c, read, a.pad(), false, 100, 0)).contains("Explicit group"));
+        execute(c, "RESET ROLE");
+        UUID team = id(c, PARTICIPATION_TEAM, a.participation());
+        UUID admin = id(c, """
+                SELECT ur.user_id FROM public.security_user_roles ur JOIN public.security_roles r USING(role_id)
+                JOIN public.users u USING(user_id) WHERE r.code='ORG_ADMIN' AND u.is_active
+                AND ur.revoked_at IS NULL ORDER BY ur.user_id LIMIT 1
+                """);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertNotNull(scalar(c, send, a.lead(), "", team, false, null, "Team fixture"));
+        assertTrue(((String) scalar(c, read, a.verifier(), false, 100, 0)).contains("Team fixture"));
+        assertFalse(((String) scalar(c, read, outsider, false, 100, 0)).contains("Team fixture"));
+        UUID broadcast = workflowId(c, (String) scalar(c, send, admin, "", null, true, null,
+                "Organization announcement"), "eventId");
+        assertTrue(((String) scalar(c, read, a.recipient(), false, 100, 0)).contains(broadcast.toString()));
+        expectCollaborationState(c, "42501", send, a.recipient(), "", null, false, broadcast, "Broadcast reply");
+    }
+
+    private static void verifyPrivateAttachment(Connection c, DeliveryActors a, UUID event) throws SQLException {
+        byte[] bytes = "Private attachment".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        UUID attachment = workflowId(c, (String) scalar(c, FILE_UPLOAD, a.manager(), event,
+                "evidence.txt", PLAIN_TEXT, bytes), "attachmentId");
+        expectCollaborationState(c, "22023", FILE_UPLOAD, a.manager(), event, "../evidence.txt", PLAIN_TEXT, bytes);
+        expectCollaborationState(c, "22023", FILE_UPLOAD, a.manager(), event, "evidence.pdf", "application/pdf", bytes);
+        expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.recipient(), attachment);
+        expectCollaborationState(c, "42501", FILE_SCAN,
+                attachment, "0".repeat(64), CLEAN_SCAN, "Unauthorized scan");
+        assertTrue(((String) scalar(c, FILE_LIST, a.recipient(), event))
+                .contains(QUARANTINED_SCAN));
+        execute(c, "RESET ROLE");
+        String hash = (String) scalar(c, FILE_HASH,
+                attachment);
+        expectCollaborationState(c, "22023", FILE_SCAN, attachment, "0".repeat(64), CLEAN_SCAN, SCAN_FIXTURE);
+        assertTrue(flag(c, FILE_SCAN,
+                attachment, hash, CLEAN_SCAN, SCAN_FIXTURE));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertTrue(java.util.Arrays.equals(bytes, (byte[]) scalar(c, FILE_DOWNLOAD, a.recipient(), attachment)));
+        expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.pad(), attachment);
+        expectCollaborationState(c, "42501",
+                "SELECT content FROM public.project_attachment_quarantine WHERE attachment_id=?",
+                attachment);
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, FILE_ACCESS_COUNT,
+                attachment));
+        assertTrue(flag(c, FILE_SCAN,
+                attachment, hash, INFECTED_SCAN, SCAN_FIXTURE));
+        assertTrue(flag(c, FILE_SCAN, attachment, hash, CLEAN_SCAN, SCAN_FIXTURE));
+        assertTrue(flag(c, "SELECT count(*)=3 FROM public.project_attachment_scan_history WHERE attachment_id=?",
+                attachment));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        String listing = (String) scalar(c, FILE_LIST, a.recipient(), event);
+        assertTrue(flag(c, "SELECT ?::jsonb->0->>'status'='INFECTED'", listing));
+        expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.recipient(), attachment);
+    }
+
+    private static void verifyAttachmentBounds(Connection c, DeliveryActors a, UUID event) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            String filename = "bounded.txt";
+            expectCollaborationState(c, "22023", FILE_UPLOAD, a.manager(), event, filename, PLAIN_TEXT,
+                    new byte[0]);
+            expectCollaborationState(c, "22023", FILE_UPLOAD, a.manager(), event, filename, PLAIN_TEXT,
+                    new byte[1_048_577]);
+            byte[] content = "Bounded attachment fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            expectCollaborationState(c, "42501", FILE_UPLOAD, a.recipient(), event, filename, PLAIN_TEXT, content);
+            for (int index = 1; index < 10; index++) {
+                assertNotNull(scalar(c, FILE_UPLOAD, a.manager(), event, filename, PLAIN_TEXT, content));
+            }
+            expectCollaborationState(c, "22023", FILE_UPLOAD, a.manager(), event, filename, PLAIN_TEXT, content);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, "SELECT count(*)=10 FROM public.project_attachments WHERE event_id=?", event));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static void verifyScopedPortfolio(Connection c, DeliveryActors a, UUID outsider) throws SQLException {
+        String portfolio = (String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "DELIVERED",
+                null, null, null, "NAME", 100, 0);
+        assertTrue(portfolio.contains(a.project().toString()));
+        assertEquals("[]", scalar(c, PORTFOLIO, outsider, "SEARCH", null, null, null, null, null, "NAME", 100, 0));
+        assertFalse(((String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "PLANNED",
+                null, null, null, "NAME", 100, 0)).contains(a.project().toString()));
+        assertFalse(((String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "DELIVERED",
+                null, null, null, "NAME", 100, 100)).contains(a.project().toString()));
+        String report = (String) scalar(c, ASSURANCE_REPORT,
+                a.manager(), a.project());
+        assertTrue(flag(c, "SELECT (?::jsonb->>'deliveryEvents')::integer=1", report));
+        assertTrue(flag(c, """
+                SELECT (r->'deliveryHistory'->>'trainingRecords')::integer=1
+                AND (r->'deliveryHistory'->>'trainingAcknowledgments')::integer=1
+                AND (r->'deliveryHistory'->>'handoverRecords')::integer=1
+                AND (r->'deliveryHistory'->>'handoverAcknowledgments')::integer=1
+                AND (r->'deliveryHistory'->>'criterionAcceptanceRecords')::integer=1
+                AND (r->'deliveryHistory'->>'criterionRejectionRecords')::integer=1
+                AND (r->'deliveryHistory'->>'externalAcceptanceApprovals')::integer=1
+                FROM (SELECT ?::jsonb AS r) v
+                """, report));
+        verifyPortfolioFilters(c, a, outsider);
+        verifyPortfolioPageBounds(c, a);
+        expectCollaborationState(c, "42501", ASSURANCE_REPORT, outsider, a.project());
+        String csv = (String) scalar(c, PORTFOLIO, a.manager(), "CSV", null, "DELIVERED",
+                null, null, null, "NAME", 100, 0);
+        assertTrue(csv.contains(a.project().toString()));
+        assertFalse(csv.contains(PRIVATE_DISCUSSION_FIXTURE));
+        assertFalse(((String) scalar(c, PORTFOLIO, outsider, "CSV", null, null, null, null, null, "NAME", 100, 0))
+                .contains(a.project().toString()));
+        expectCollaborationState(c, "22023", PORTFOLIO, a.manager(), "SEARCH", null, null,
+                null, null, null, "INVALID", 100, 0);
+        execute(c, "RESET ROLE");
+        assertEquals("\"'=1+1\"", scalar(c, "SELECT public.epms_project_csv_cell(?)", "=1+1"));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.project_export_history "
+                + "WHERE actor_user_id=? AND row_count>=1",
+                a.manager()));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static void verifyNativeExportScope(Connection c, DeliveryActors a, UUID outsider) throws SQLException {
+        for (String format : List.of("XLSX", "PDF")) {
+            String report = (String) scalar(c, PORTFOLIO, a.manager(), format, null, "DELIVERED",
+                    null, null, null, "NAME", 100, 0);
+            assertTrue(report.contains(a.project().toString()));
+            assertEquals("[]", scalar(c, PORTFOLIO, outsider, format, null, null,
+                    null, null, null, "NAME", 100, 0));
+        }
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, "SELECT count(*)=2 FROM public.project_export_history "
+                + "WHERE actor_user_id=? AND format_code IN ('XLSX','PDF') AND row_count>=1", a.manager()));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static void verifyGeneralAttachmentRetention(Connection c, DeliveryActors a, UUID outsider)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        String upload = "SELECT public.epms_project_general_attachment_upload(?,?,?,?,?,?)";
+        String retention = "SELECT public.epms_project_attachment_retention(?,?,?,?)";
+        byte[] bytes = "General attachment fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            expectCollaborationState(c, "42501", upload, outsider, a.project(), null, "general.txt", PLAIN_TEXT, bytes);
+            UUID attachment = workflowId(c, (String) scalar(c, upload, a.manager(), a.project(), null,
+                    "general.txt", PLAIN_TEXT, bytes), "attachmentId");
+            expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.manager(), attachment);
+            expectCollaborationState(c, "42501", retention, a.manager(), attachment, "PURGE", "Not authorized");
+            execute(c, "RESET ROLE");
+            UUID admin = id(c, """
+                    SELECT ur.user_id FROM public.security_user_roles ur JOIN public.security_roles r USING(role_id)
+                    JOIN public.users u USING(user_id) WHERE r.code='ORG_ADMIN' AND u.is_active
+                    AND ur.revoked_at IS NULL ORDER BY ur.user_id LIMIT 1
+                    """);
+            String hash = (String) scalar(c, FILE_HASH, attachment);
+            verifyScannerLease(c, attachment, hash);
+            assertTrue(flag(c, "SELECT public.epms_project_attachment_retention_due(?) IS NULL", attachment));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(java.util.Arrays.equals(bytes, (byte[]) scalar(c, FILE_DOWNLOAD, a.manager(), attachment)));
+            assertNotNull(scalar(c, retention, admin, attachment, "HOLD", "Audit hold"));
+            expectCollaborationState(c, "23514", retention, admin, attachment, "PURGE", "Held");
+            assertNotNull(scalar(c, retention, admin, attachment, "RELEASE", "Audit release"));
+            expectCollaborationState(c, "23514", retention, admin, attachment, "PURGE", "Not due");
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, FILE_SCAN, attachment, hash, INFECTED_SCAN, SCAN_FIXTURE));
+            assertTrue(flag(c, "SELECT public.epms_project_attachment_retention_due(?)>clock_timestamp()", attachment));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.manager(), attachment);
+            execute(c, "RESET ROLE");
+            execute(c, """
+                    INSERT INTO public.project_attachment_scan_history
+                    (attachment_id,scanned_sha256,outcome,scanner_reference,occurred_at)
+                    VALUES(?,?,'INFECTED','Aged disposable fixture',clock_timestamp()-interval '31 days')
+                    """, attachment, hash);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertNotNull(scalar(c, retention, admin, attachment, "HOLD", "Preserve aged evidence"));
+            expectCollaborationState(c, "23514", retention, admin, attachment, "PURGE", "Held aged file");
+            assertNotNull(scalar(c, retention, admin, attachment, "RELEASE", "Release aged evidence"));
+            assertNotNull(scalar(c, retention, admin, attachment, "PURGE", "Authorized expired file"));
+            expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.manager(), attachment);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT EXISTS(SELECT 1 FROM public.project_attachment_purge_history
+                    WHERE attachment_id=? AND classification='INFECTED')
+                    AND NOT EXISTS(SELECT 1 FROM public.project_attachment_quarantine WHERE attachment_id=?)
+                    """, attachment, attachment));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static void verifyScannerLease(Connection c, UUID attachment, String hash) throws SQLException {
+        execute(c, "SET SESSION AUTHORIZATION epms_attachment_scanner");
+        try {
+            UUID token;
+            try (PreparedStatement statement = c.prepareStatement(
+                    "SELECT attachment_id,token,sha256 FROM public.epms_project_scanner_claim()");
+                 ResultSet result = statement.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(attachment, result.getObject(1, UUID.class));
+                token = result.getObject(2, UUID.class);
+                assertEquals(hash, result.getString(3));
+                assertFalse(result.next());
+            }
+            assertTrue(flag(c, "SELECT count(*)=0 FROM public.epms_project_scanner_claim()"));
+            String finish = "SELECT public.epms_project_scanner_finish(?,?,?,?)";
+            expectCollaborationState(c, "42501", finish, attachment, UUID.randomUUID(), hash, CLEAN_SCAN);
+            assertTrue(flag(c, finish, attachment, token, hash, CLEAN_SCAN));
+            expectCollaborationState(c, "42501", finish, attachment, token, hash, CLEAN_SCAN);
+        } finally {
+            execute(c, "RESET SESSION AUTHORIZATION");
+        }
+    }
+
+    private static void verifyPortfolioFilters(Connection c, DeliveryActors a, UUID outsider) throws SQLException {
+        execute(c, "RESET ROLE");
+        UUID deliveryTeam = id(c, PARTICIPATION_TEAM,
+                a.participation());
+        java.sql.Date start = (java.sql.Date) scalar(c, "SELECT start_date FROM public.projects WHERE project_id=?",
+                a.project());
+        java.sql.Date end = (java.sql.Date) scalar(c, "SELECT end_date FROM public.projects WHERE project_id=?",
+                a.project());
+        assertNotNull(start);
+        assertNotNull(end);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertTrue(((String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "DELIVERED", start, end,
+                deliveryTeam, "START", 100, 0)).contains(a.project().toString()));
+        assertFalse(((String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "DELIVERED",
+                end.toLocalDate().plusDays(1), null, deliveryTeam, "START", 100, 0)).contains(a.project().toString()));
+        assertFalse(((String) scalar(c, PORTFOLIO, outsider, "SUMMARY", null, null, start, end,
+                deliveryTeam, "NAME", 100, 0)).contains("DELIVERED"));
+        assertFalse(((String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, null, start, end,
+                UUID.randomUUID(), "NAME", 100, 0)).contains(a.project().toString()));
+    }
+
+    private static void verifyPortfolioPageBounds(Connection c, DeliveryActors a) throws SQLException {
+        String first = (String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "DELIVERED",
+                null, null, null, "UPDATED", 1, 0);
+        String again = (String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "DELIVERED",
+                null, null, null, "UPDATED", 1, 0);
+        assertEquals(first, again);
+        assertTrue(flag(c, "SELECT jsonb_array_length(?::jsonb)=1", first));
+        String second = (String) scalar(c, PORTFOLIO, a.manager(), "SEARCH", null, "DELIVERED",
+                null, null, null, "UPDATED", 1, 1);
+        assertTrue(flag(c, "SELECT NOT EXISTS(SELECT 1 FROM jsonb_array_elements(?::jsonb) AS x(entry) "
+                + "JOIN jsonb_array_elements(?::jsonb) AS y(entry) ON x.entry->>'projectId'=y.entry->>'projectId')",
+                first, second));
+        expectCollaborationState(c, "22023", PORTFOLIO, a.manager(), "SEARCH", null, null,
+                null, null, null, "NAME", 1, 10_001);
+        expectCollaborationState(c, "22023", PORTFOLIO, a.manager(), "SEARCH", "x".repeat(201), null,
+                null, null, null, "NAME", 1, 0);
+    }
+
+    private static void verifyCrossModuleRecipientRevocation(Connection c, DeliveryActors a, UUID securityAdmin,
+            UUID event) throws SQLException {
+        // Roll back account/lifecycle changes without hiding earlier immutable communication records.
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            UUID notice = id(c, NOTICE_BY_SOURCE_PREFIX
+                    + "AND recipient_user_id=?", event, a.recipient());
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            byte[] content = "Revocation fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            UUID attachment = workflowId(c, (String) scalar(c, FILE_UPLOAD, a.manager(), event,
+                    "revocation.txt", PLAIN_TEXT, content), "attachmentId");
+            execute(c, "RESET ROLE");
+            String hash = (String) scalar(c, FILE_HASH, attachment);
+            assertTrue(flag(c, FILE_SCAN, attachment, hash, CLEAN_SCAN, SCAN_FIXTURE));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(java.util.Arrays.equals(content, (byte[]) scalar(c, FILE_DOWNLOAD, a.recipient(), attachment)));
+            assertTrue(((String) scalar(c, NOTICE_INBOX, a.recipient(), 100, 0)).contains(notice.toString()));
+            assertNotNull(scalar(c, DISABLE_ACCOUNT,
+                    securityAdmin, a.recipient(), "ACCOUNT_SECURITY", "Communication recipient eligibility lost"));
+            execute(c, "RESET ROLE");
+            execute(c, "SET CONSTRAINTS ALL IMMEDIATE");
+            assertTrue(flag(c, "SELECT NOT public.epms_project_collaboration_actor_eligible(?)", a.recipient()));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            verifyDeniedRecipientSurfaces(c, a, notice, attachment);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, COMM_AUDIENCE_COUNT, event));
+            assertTrue(flag(c, FILE_ACCESS_COUNT,
+                    attachment));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertTrue(flag(c, "SELECT public.epms_project_collaboration_actor_eligible(?)", a.recipient()));
+    }
+
+    private static void verifyDeniedRecipientSurfaces(Connection c, DeliveryActors a, UUID notice, UUID attachment)
+            throws SQLException {
+        expectCollaborationState(c, "42501", COMM_READ, a.recipient(), a.project(), "COMMENT", 100, 0);
+        expectCollaborationState(c, "42501", FILE_DOWNLOAD, a.recipient(), attachment);
+        expectCollaborationState(c, "42501", NOTICE_INBOX, a.recipient(), 100, 0);
+        expectCollaborationState(c, "42501", NOTICE_RECEIPT, a.recipient(), notice, "ACKNOWLEDGE");
+        expectCollaborationState(c, "42501", NOTICE_PREFERENCES, a.recipient(), null, false);
+        expectCollaborationState(c, "42501", NOTICE_PREFERENCES, a.recipient(), false, true);
+        expectCollaborationState(c, "42501", PORTFOLIO, a.recipient(), "SEARCH", null, null,
+                null, null, null, "NAME", 100, 0);
+    }
+
+    private static void verifyCrossModuleTeamLoss(Connection c, DeliveryActors a, UUID securityAdmin)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            UUID team = id(c, PARTICIPATION_TEAM,
+                    a.participation());
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            UUID event = workflowId(c, (String) scalar(c, COMM_WRITE, a.manager(), a.project(), "MESSAGE",
+                    null, null, a.verifier().toString(), TEAM_ELIGIBILITY_FIXTURE, null), "eventId");
+            assertTrue(((String) scalar(c, COMM_READ, a.verifier(), a.project(), "MESSAGE", 100, 0))
+                    .contains(TEAM_ELIGIBILITY_FIXTURE));
+            for (int index = 0; index < 20; index++) {
+                if (((Number) scalar(c, NOTICE_DISPATCH, 100)).intValue() == 0) {
+                    break;
+                }
+            }
+            execute(c, "RESET ROLE");
+            UUID notice = id(c, NOTICE_BY_SOURCE_PREFIX
+                    + "AND recipient_user_id=?", event, a.verifier());
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(((String) scalar(c, NOTICE_INBOX, a.verifier(), 100, 0)).contains(notice.toString()));
+            assertNotNull(scalar(c, TEAM_TRANSITION,
+                    securityAdmin, team, "INACTIVE", "Cross-module eligibility loss"));
+            execute(c, "RESET ROLE");
+            execute(c, "SET CONSTRAINTS ALL IMMEDIATE");
+            assertFalse(flag(c, "SELECT public.epms_project_communication_visible(?,?)", a.verifier(), event));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            expectCollaborationState(c, "42501", COMM_READ, a.verifier(), a.project(), "MESSAGE", 100, 0);
+            assertFalse(((String) scalar(c, NOTICE_INBOX, a.verifier(), 100, 0)).contains(notice.toString()));
+            expectCollaborationState(c, "42501", NOTICE_RECEIPT, a.verifier(), notice, "ACKNOWLEDGE");
+            assertFalse(((String) scalar(c, PORTFOLIO, a.verifier(), "SEARCH", null, null,
+                    null, null, null, "NAME", 100, 0)).contains(a.project().toString()));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, COMM_AUDIENCE_COUNT, event));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+    }
+
+    private static void verifyDepartmentDoesNotGrantProjectAccess(Connection c, DeliveryActors a, UUID event)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", a.project());
+            UUID department = id(c, """
+                    INSERT INTO public.departments(organization_id,name) VALUES (?,'Department scope fixture')
+                    RETURNING department_id
+                    """, org);
+            UUID peer = acceptanceMember(c, org, "departmentPeer");
+            execute(c, "UPDATE public.users SET department_id=? WHERE user_id IN (?,?)",
+                    department, a.recipient(), peer);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(((String) scalar(c, COMM_READ, a.recipient(), a.project(), "COMMENT", 100, 0))
+                    .contains(PRIVATE_DISCUSSION_FIXTURE));
+            expectCollaborationState(c, "42501", COMM_READ, peer, a.project(), "COMMENT", 100, 0);
+            expectCollaborationState(c, "42501", FILE_LIST, peer, event);
+            assertEquals("[]", scalar(c, NOTICE_INBOX, peer, 100, 0));
+            assertFalse(((String) scalar(c, PORTFOLIO, peer, "SEARCH", null, null,
+                    null, null, null, "NAME", 100, 0)).contains(a.project().toString()));
+            expectCollaborationState(c, "42501", ASSURANCE_REPORT, peer, a.project());
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+    }
+
+    private static void verifyRoutineNotificationPreferences(Connection c, DeliveryActors a, UUID original)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(((String) scalar(c, NOTICE_PREFERENCES, a.recipient(), null, false))
+                    .contains("\"communicationEnabled\": true"));
+            scalar(c, NOTICE_PREFERENCES, a.recipient(), false, true);
+            scalar(c, NOTICE_PREFERENCES, a.recipient(), false, true);
+            expectCollaborationState(c, "22023", NOTICE_PREFERENCES, a.recipient(), null, true);
+            UUID suppressed = workflowId(c, (String) scalar(c, COMM_WRITE, a.manager(), a.project(), "COMMENT",
+                    null, null, a.recipient().toString(), ROUTINE_PREFERENCE_FIXTURE, null), "eventId");
+            UUID mixed = workflowId(c, (String) scalar(c, COMM_WRITE, a.manager(), a.project(), "COMMENT",
+                    null, null, a.recipient() + "," + a.verifier(), "Mixed preference fixture", null), "eventId");
+            drainProjectNotifications(c);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_notification_attempts WHERE source_id=?
+                    AND outcome='SUPPRESSED' AND next_retry_at IS NULL
+                    """, suppressed));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 AND bool_and(recipient_user_id=?) FROM public.project_notifications
+                    WHERE source_id=?
+                    """, a.verifier(), mixed));
+            assertTrue(flag(c, "SELECT count(*)=1 FROM public.project_notification_preference_history WHERE user_id=?",
+                    a.recipient()));
+            assertTrue(flag(c, """
+                    SELECT public.epms_project_notification_preference_allows(?,organization_id,'LIFECYCLE','CRITICAL')
+                    FROM public.projects WHERE project_id=?
+                    """, a.recipient(), a.project()));
+            expectCollaborationState(c, "P0001", "UPDATE public.project_notification_preference_history "
+                    + "SET communication_enabled=true WHERE FALSE");
+            UUID prior = id(c, NOTICE_BY_SOURCE_PREFIX + "AND recipient_user_id=?", original, a.recipient());
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(((String) scalar(c, NOTICE_INBOX, a.recipient(), 100, 0)).contains(prior.toString()));
+            assertTrue(((String) scalar(c, COMM_READ, a.recipient(), a.project(), "COMMENT", 100, 0))
+                    .contains(ROUTINE_PREFERENCE_FIXTURE));
+            scalar(c, NOTICE_PREFERENCES, a.recipient(), true, true);
+            drainProjectNotifications(c);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, NOTICE_ATTEMPT_COUNT, suppressed));
+            assertTrue(flag(c, "SELECT NOT EXISTS(SELECT 1 FROM public.project_notifications WHERE source_id=?)",
+                    suppressed));
+            assertTrue(flag(c, "SELECT count(*)=2 FROM public.project_notification_preference_history WHERE user_id=?",
+                    a.recipient()));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+    }
+
+    private static void drainProjectNotifications(Connection c) throws SQLException {
+        for (int index = 0; index < 20; index++) {
+            if (((Number) scalar(c, NOTICE_DISPATCH, 100)).intValue() == 0) {
+                return;
+            }
+        }
+        throw new IllegalStateException("Notification fixture did not drain");
+    }
+
+    private static void verifyCollaborationPrivileges(Connection c) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT NOT has_function_privilege('epms_rbac_runtime',
+                    'public.epms_project_attachment_effective_status(uuid)','EXECUTE')
+                AND NOT has_function_privilege('epms_app',
+                    'public.epms_project_collaboration_actor_eligible(uuid)','EXECUTE')
+                AND NOT has_function_privilege('epms_rbac_runtime',
+                    'public.epms_project_collaboration_actor_eligible(uuid)','EXECUTE')
+                AND NOT has_table_privilege('epms_rbac_runtime','public.project_communication_audience',
+                    'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                AND NOT has_table_privilege('epms_rbac_runtime','public.project_attachment_scan_history',
+                    'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                AND NOT has_table_privilege('epms_rbac_runtime','public.project_notification_preference_history',
+                    'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                AND NOT has_function_privilege('epms_rbac_runtime',
+                    'public.epms_project_notification_preference_allows(uuid,uuid,text,text)','EXECUTE')
+                AND NOT has_table_privilege('epms_rbac_runtime','public.project_export_history',
+                    'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                """));
+    }
+
+    private static void expectCollaborationState(Connection c, String state, String sql, Object... args)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            SQLException error = assertThrows(SQLException.class, () -> scalar(c, sql, args));
+            assertEquals(state, error.getSQLState());
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+        }
+    }
+
+    private static void verifyDeliveryNotifications(Connection c, DeliveryActors a) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            UUID source = id(c, "SELECT event_id FROM public.project_lifecycle_notification_events "
+                    + "WHERE project_id=? AND event_code='PROJECT_DELIVERED'", a.project());
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            scalar(c, NOTICE_PREFERENCES, a.recipient(), false, true);
+            for (int index = 0; index < 20; index++) {
+                if (((Number) scalar(c, NOTICE_DISPATCH, 100)).intValue() == 0) {
+                    break;
+                }
+            }
+            execute(c, "RESET ROLE");
+            UUID notice = id(c, "SELECT notification_id FROM public.project_notifications "
+                    + "WHERE source_kind='LIFECYCLE' AND source_id=? AND recipient_user_id=? "
+                    + "AND delivery_kind='INITIAL'",
+                    source, a.recipient());
+            assertTrue(flag(c, """
+                    SELECT EXISTS(SELECT 1 FROM public.project_notifications WHERE source_id=? AND recipient_user_id=?)
+                    """, source, a.manager()));
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(flag(c, NOTICE_RECEIPT, a.recipient(), notice, "ACKNOWLEDGE"));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, "SELECT count(*)=2 FROM public.project_notification_receipts "
+                    + "WHERE notification_id=?", notice));
+            assertTrue(flag(c, LIFECYCLE_STATE, "DELIVERED", a.project()));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertTrue(flag(c, """
+                SELECT NOT EXISTS(SELECT 1 FROM public.project_notifications n
+                JOIN public.project_notification_sources s
+                USING(source_kind,source_id) WHERE s.project_id=? AND s.event_code='PROJECT_DELIVERED')
+                """, a.project()));
+    }
+
+    private static void verifyCriticalNotificationEscalation(Connection c, DeliveryActors a, long version)
+            throws SQLException {
+        UUID source = id(c, "SELECT event_id FROM public.project_lifecycle_notification_events WHERE project_id=? "
+                + "AND project_version=? AND event_code='PROJECT_HELD' AND severity='CRITICAL'", a.project(), version);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        for (int index = 0; index < 20; index++) {
+            if (((Number) scalar(c, NOTICE_DISPATCH, 100)).intValue() == 0) {
+                break;
+            }
+        }
+        execute(c, "RESET ROLE");
+        UUID notice = id(c, "SELECT notification_id FROM public.project_notifications "
+                + "WHERE source_kind='LIFECYCLE' AND source_id=? AND recipient_user_id=? AND delivery_kind='INITIAL'",
+                source, a.manager());
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertTrue(flag(c, NOTICE_RECEIPT, a.manager(), notice, "ACKNOWLEDGE"));
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, "SELECT public.epms_project_notification_condition_open('LIFECYCLE',?)", source));
+        execute(c, "SELECT pg_sleep(1.1)");
+        verifyStaleNotificationEscalation(c, source);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        scalar(c, NOTICE_ESCALATE, 100, 1, 1);
+        scalar(c, NOTICE_ESCALATE, 100, 1, 1);
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_notification_escalations WHERE source_kind='LIFECYCLE'
+                AND source_id=? AND stage='UNRESOLVED'
+                """, source));
+        assertTrue(flag(c, LIFECYCLE_STATE, "ON_HOLD", a.project()));
+    }
+
+    private static void verifyStaleNotificationEscalation(Connection c, UUID source) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, """
+                    INSERT INTO public.project_notification_receipts(notification_id,recipient_user_id,action)
+                    SELECT notification_id,recipient_user_id,'ACKNOWLEDGE' FROM public.project_notifications
+                    WHERE source_kind='LIFECYCLE' AND source_id=? AND delivery_kind='INITIAL'
+                    ON CONFLICT DO NOTHING
+                    """, source);
+            // Model a previously delivered notice whose recipient is no longer eligible.
+            UUID stale = id(c, """
+                    INSERT INTO public.project_notifications(organization_id,recipient_user_id,source_kind,
+                        source_id,delivery_kind,delivered_at)
+                    SELECT s.organization_id,u.user_id,s.source_kind,s.source_id,'INITIAL',
+                        clock_timestamp()-interval '2 seconds'
+                    FROM public.project_notification_sources s JOIN public.users u USING(organization_id)
+                    WHERE s.source_kind='LIFECYCLE' AND s.source_id=?
+                    AND NOT public.epms_project_notification_source_scope(u.user_id,s.source_kind,s.source_id,
+                        s.organization_id,s.project_id,s.section_id,s.team_id,s.event_code,s.occurred_at)
+                    AND NOT EXISTS(SELECT 1 FROM public.project_notifications n WHERE n.source_kind=s.source_kind
+                        AND n.source_id=s.source_id AND n.recipient_user_id=u.user_id AND n.delivery_kind='INITIAL')
+                    ORDER BY u.user_id LIMIT 1 RETURNING notification_id
+                    """, source);
+            assertNotNull(stale);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            scalar(c, NOTICE_ESCALATE, 100, 1, 1);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, """
+                    SELECT count(*) FILTER (WHERE stage='UNACKNOWLEDGED')=0
+                    AND count(*) FILTER (WHERE stage='UNRESOLVED')=1
+                    FROM public.project_notification_escalations WHERE source_kind='LIFECYCLE' AND source_id=?
+                    """, source));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+    }
+
+    private static UUID beginFinalReview(Connection c, UUID project, UUID manager, UUID pad,
+            UUID reviewer, UUID participation, long version) throws SQLException {
+        assertNull(scalar(c, FINAL_REVIEW, reviewer, project, "REQUEST", version,
+                null, null, "Unauthorized request", null, null));
+        UUID review = workflowId(c, (String) scalar(c, FINAL_REVIEW, manager, project, "REQUEST", version,
+                null, null, "Request final review", null, null), "reviewId");
+        assertNull(scalar(c, FINAL_REVIEW, manager, project, "ASSIGN", version + 1,
+                review, participation, "Unauthorized assignment", null, null));
+        assertNotNull(scalar(c, FINAL_REVIEW, pad, project, "ASSIGN", version + 1,
+                review, participation, "Independent assignment", null, null));
+        assertNull(scalar(c, FINAL_REVIEW, manager, project, "APPROVE", version + 2,
+                review, null, "Unauthorized approval", null, null));
+        return review;
+    }
+
+    private static long verifyFinalReviewHold(Connection c, UUID project, UUID manager, UUID securityAdmin,
+            UUID team, long version) throws SQLException {
+        String transition = TEAM_TRANSITION;
+        assertNotNull(scalar(c, transition, securityAdmin, team, "INACTIVE", "Review eligibility loss"));
+        execute(c, "RESET ROLE");
+        execute(c, "SET CONSTRAINTS public.trg_development_team_loss IMMEDIATE");
+        assertTrue(flag(c, """
+                SELECT lifecycle_status_code='ON_HOLD' AND resume_status_code='IN_REVIEW' AND version=?
+                FROM public.projects WHERE project_id=?
+                """, version + 1, project));
+        verifyStageHoldEvidence(c, project, "IN_REVIEW", version + 1);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        expectLifecycleConflict(c, manager, project, "RESUME", version + 1, null);
+        assertNotNull(scalar(c, transition, securityAdmin, team, "ACTIVE", "Restore Review Team"));
+        verifyRestoredStageResume(c, project, manager, "IN_REVIEW", version + 1);
+        return version + 2;
+    }
+
+    private static void verifyReviewLeadershipLoss(Connection c, UUID project, UUID reviewer,
+            UUID securityAdmin, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            assertNotNull(scalar(c, DISABLE_ACCOUNT,
+                    securityAdmin, reviewer, "ACCOUNT_SECURITY", "Independent reviewer eligibility lost"));
+            execute(c, "RESET ROLE");
+            execute(c, "SET CONSTRAINTS ALL IMMEDIATE");
+            assertTrue(flag(c, "SELECT NOT is_active FROM public.users WHERE user_id=?", reviewer));
+            verifyStageHoldEvidence(c, project, "IN_REVIEW", version + 1);
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertTrue(flag(c, LIFECYCLE_STATE, "IN_REVIEW", project));
+        assertEquals(version, currentVersion(c, project));
+        assertTrue(flag(c, "SELECT is_active FROM public.users WHERE user_id=?", reviewer));
+        assertTrue(flag(c, """
+                SELECT NOT EXISTS(SELECT 1 FROM public.project_status_history
+                    WHERE project_id=? AND project_version>?)
+                """, project, version));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static void verifyStageHoldEvidence(Connection c, UUID project, String stage, long version)
+            throws SQLException {
+        assertTrue(flag(c, """
+                SELECT lifecycle_status_code='ON_HOLD' AND resume_status_code=? AND version=?
+                FROM public.projects WHERE project_id=?
+                """, stage, version, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_status_history h
+                JOIN public.project_eligibility_blocker_history b USING(project_id,project_version)
+                JOIN public.project_lifecycle_notification_events n USING(project_id,project_version)
+                WHERE h.project_id=? AND h.project_version=? AND h.operation_code='STAGE_HOLD'
+                AND h.previous_status_code=? AND h.saved_resume_status_code=? AND h.new_status_code='ON_HOLD'
+                AND h.processor_kind='SYSTEM' AND h.changed_by_user_id IS NULL
+                AND b.operation_code='OPEN' AND b.blocker_code='EXECUTION_ELIGIBILITY'
+                AND b.processor_kind='SYSTEM' AND b.actor_user_id IS NULL
+                AND n.event_code='PROJECT_HELD' AND n.severity='CRITICAL'
+                AND n.processor_kind='SYSTEM' AND n.actor_user_id IS NULL
+                """, project, version, stage, stage));
+    }
+
+    private static void verifyRestoredStageResume(Connection c, UUID project, UUID manager, String stage,
+            long heldVersion) throws SQLException {
+        execute(c, "RESET ROLE");
+        execute(c, "SET CONSTRAINTS ALL IMMEDIATE");
+        verifyStageHoldEvidence(c, project, stage, heldVersion);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        scalar(c, "SELECT public.epms_project_system_observe_expirations()");
+        execute(c, "RESET ROLE");
+        verifyStageHoldEvidence(c, project, stage, heldVersion);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertEquals(heldVersion + 1, scalar(c, LIFECYCLE, manager, project, "RESUME", heldVersion,
+                null, "Explicit assurance resume"));
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, LIFECYCLE_STATE, stage, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_eligibility_blocker_history
+                WHERE project_id=? AND project_version=? AND operation_code='RESOLVED'
+                AND blocker_code='EXECUTION_ELIGIBILITY' AND actor_user_id=? AND processor_kind='HUMAN'
+                """, project, heldVersion + 1, manager));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static void verifyReturnedTeamLoss(Connection c, UUID project, UUID manager, UUID securityAdmin,
+            UUID participation, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, "RESET ROLE");
+            UUID team = id(c, PARTICIPATION_TEAM,
+                    participation);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            String transition = TEAM_TRANSITION;
+            assertNotNull(scalar(c, transition, securityAdmin, team, "INACTIVE", "Returned Team eligibility lost"));
+            execute(c, "RESET ROLE");
+            execute(c, "SET CONSTRAINTS ALL IMMEDIATE");
+            verifyStageHoldEvidence(c, project, "RETURNED", version + 1);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            expectLifecycleConflict(c, manager, project, "RESUME", version + 1, null);
+            assertNotNull(scalar(c, transition, securityAdmin, team, "ACTIVE", "Returned Team restored"));
+            verifyRestoredStageResume(c, project, manager, "RETURNED", version + 1);
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertEquals(version, currentVersion(c, project));
+        assertTrue(flag(c, LIFECYCLE_STATE, "RETURNED", project));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static void verifyMissingStageTransitionEvidence(Connection c, UUID actor, UUID project,
+            String operation, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, "RESET ROLE");
+            execute(c, "SET LOCAL ROLE epms_rbac_function_owner");
+            SQLException denied = assertThrows(SQLException.class, () -> scalar(c,
+                    "SELECT public.epms_project_write_lifecycle(?,?,?,?,?,?)", actor, project, operation,
+                    version, operation, "Missing workflow evidence"));
+            assertEquals("23514", denied.getSQLState());
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertEquals(version, currentVersion(c, project));
+        assertTrue(flag(c, """
+                SELECT NOT EXISTS(SELECT 1 FROM public.project_status_history WHERE project_id=? AND project_version>?)
+                """, project, version));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static void verifyAssuranceHistoryImmutability(Connection c, UUID project) throws SQLException {
+        execute(c, "RESET ROLE");
+        for (String table : List.of("project_final_review_history", "project_returned_history",
+                "project_status_history", "project_eligibility_blocker_history",
+                "project_lifecycle_notification_events")) {
+            java.sql.Savepoint checkpoint = c.setSavepoint();
+            try {
+                assertTrue(flag(c, "SELECT NOT has_table_privilege('epms_rbac_runtime',?,"
+                        + "'INSERT,UPDATE,DELETE,TRUNCATE')", "public." + table));
+                SQLException denied = assertThrows(SQLException.class, () -> execute(c,
+                        "DELETE FROM public." + table + " WHERE project_id=?", project));
+                assertEquals("P0001", denied.getSQLState());
+                assertTrue(denied.getMessage().contains("Project history is append-only"));
+            } finally {
+                c.rollback(checkpoint);
+                c.releaseSavepoint(checkpoint);
+            }
+        }
+    }
+
+    private static long returnFinalReview(Connection c, UUID project, UUID review, UUID manager,
+            UUID reviewer, long version) throws SQLException {
+        assertNull(scalar(c, FINAL_REVIEW, manager, project, "FINDINGS", version,
+                review, null, "Unauthorized findings", "Invalid", "Invalid"));
+        assertNotNull(scalar(c, FINAL_REVIEW, reviewer, project, "FINDINGS", version,
+                review, null, "Independent findings", "Deficiencies", "Correct evidence"));
+        verifyMissingStageTransitionEvidence(c, reviewer, project, "FINAL_REVIEW_RETURN", version + 1);
+        assertNotNull(scalar(c, FINAL_REVIEW, reviewer, project, "RETURN", version + 1,
+                review, null, "Independent return decision", null, null));
+        return version + 2;
+    }
+
+    private static void verifyReturnedCorrections(Connection c, UUID project, UUID review, UUID manager,
+            UUID pad, UUID assessor, UUID participation, UUID securityAdmin, long version) throws SQLException {
+        assertNotNull(scalar(c, RETURNED, pad, project, "ASSIGN", version,
+                review, participation, null, "Assign Returned Team", null, null));
+        verifyReturnedHoldResume(c, project, manager, version + 1);
+        verifyReturnedTeamLoss(c, project, manager, securityAdmin, participation, version + 1);
+        assertNull(scalar(c, RETURNED, manager, project, "DEFICIENCY", version + 1,
+                review, null, null, "Unauthorized deficiency", "Fix evidence", null));
+        UUID deficiency = workflowId(c, (String) scalar(c, RETURNED, assessor, project, "DEFICIENCY", version + 1,
+                review, null, null, "Missing evidence", "Provide evidence", null), "deficiencyId");
+        assertNotNull(scalar(c, RETURNED, manager, project, "SUBMIT", version + 2,
+                review, null, deficiency, "Corrective response", null, "Evidence A"));
+        assertNull(scalar(c, RETURNED, manager, project, "VERIFY", version + 3,
+                review, null, deficiency, "Self verification", null, null));
+        assertNotNull(scalar(c, RETURNED, assessor, project, "REJECT", version + 3,
+                review, null, deficiency, "Insufficient evidence", null, null));
+        assertNotNull(scalar(c, RETURNED, manager, project, "SUBMIT", version + 4,
+                review, null, deficiency, "Revised correction", null, "Evidence B"));
+        assertNotNull(scalar(c, RETURNED, assessor, project, "VERIFY", version + 5,
+                review, null, deficiency, "Independent verification", null, null));
+        verifyMissingStageTransitionEvidence(c, manager, project, "RETURNED_RESTART", version + 6);
+        assertNotNull(scalar(c, RETURNED, manager, project, "RESTART", version + 6,
+                review, null, null, "Restart corrected Project", null, null));
+    }
+
+    private static void verifyReturnedHoldResume(Connection c, UUID project, UUID manager, long version)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            assertEquals(version + 1, scalar(c, LIFECYCLE, manager, project, "HOLD", version,
+                    "OTHER", "Pause correction workflow"));
+            assertEquals(version + 2, scalar(c, LIFECYCLE, manager, project, "RESUME", version + 1,
+                    null, "Resume correction workflow"));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, LIFECYCLE_STATE, "RETURNED", project));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static void verifyExpandedLifecycleHistory(Connection c, UUID project) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_eligibility_blocker_history
+                WHERE project_id=? AND operation_code='OPEN'
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_eligibility_blocker_history
+                WHERE project_id=? AND operation_code='RESOLVED'
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_lifecycle_notification_events
+                WHERE project_id=? AND event_code='PROJECT_HELD' AND severity='CRITICAL'
+                """, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=3 FROM public.project_lifecycle_notification_events
+                WHERE project_id=? AND event_code='INTERIM_REVIEW_RECORDED'
+                """, project));
+        assertTrue(flag(c, """
+                SELECT NOT has_table_privilege('epms_rbac_runtime',
+                    'public.project_eligibility_blocker_history','SELECT,INSERT,UPDATE,DELETE')
+                AND NOT has_table_privilege('epms_rbac_runtime',
+                    'public.project_lifecycle_notification_events','SELECT,INSERT,UPDATE,DELETE')
+                """));
+    }
+
+    private static long verifyInterimScenario(Connection c, UUID project, UUID manager, UUID pad,
+            UUID reviewer, UUID participation, long version) throws SQLException {
+        String request = (String) scalar(c, INTERIM, manager, project, "REQUEST", version,
+                null, null, "Review request", null);
+        assertNotNull(request);
+        UUID review = id(c, "SELECT (?::jsonb->>'reviewId')::uuid", request);
+        assertNull(scalar(c, INTERIM, manager, project, "ASSIGN", version + 1,
+                review, participation, "Self assign", null));
+        assertNotNull(scalar(c, INTERIM, pad, project, "ASSIGN", version + 1,
+                review, participation, "Assign independent Team", null));
+        verifyDraftFindingWorkflow(c, project, manager, reviewer, review, version + 2);
+        assertNull(scalar(c, INTERIM, pad, project, "COMPLETE", version + 2,
+                review, null, "Manager override", "Denied"));
+        assertNotNull(scalar(c, INTERIM, reviewer, project, "COMPLETE", version + 2,
+                review, null, "Independent findings", "Recommendations"));
+        String history = (String) scalar(c, INTERIM, manager, project, "READ", null, review, null, null, null);
+        assertTrue(history.contains("Independent findings"));
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, LIFECYCLE_STATE, "IN_PROGRESS", project));
+        assertTrue(flag(c, """
+                SELECT count(*)=3 FROM public.project_interim_review_history WHERE project_id=? AND review_id=?
+                """, project, review));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        return version + 3;
+    }
+
+    private static UUID workflowId(Connection c, String result, String key) throws SQLException {
+        assertNotNull(result);
+        return id(c, "SELECT (?::jsonb->>?)::uuid", result, key);
+    }
+
+    private static void verifyDraftFindingWorkflow(Connection c, UUID project, UUID manager,
+            UUID reviewer, UUID review, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            assertNull(scalar(c, FOLLOWUP, manager, project, review, "REVISE", version,
+                    null, "Unauthorized", "False findings", "False recommendation"));
+            assertNotNull(scalar(c, FOLLOWUP, reviewer, project, review, "REVISE", version,
+                    null, "Initial findings", "First draft", "Recommendation"));
+            assertNotNull(scalar(c, FOLLOWUP, reviewer, project, review, "REVISE", version + 1,
+                    null, "Evidence corrected", "Second draft", "Recommendation"));
+            String history = (String) scalar(c, FOLLOWUP, manager, project, review, "READ",
+                    null, null, null, null, null);
+            assertTrue(history.contains("First draft"));
+            assertTrue(history.contains("Second draft"));
+            java.sql.Savepoint beforeCompletion = c.setSavepoint();
+            try {
+                SQLException rejected = assertThrows(SQLException.class, () -> scalar(c, INTERIM,
+                        reviewer, project, "COMPLETE", version + 2, review, null, "Unrecorded draft",
+                        "Recommendation"));
+                assertEquals("23514", rejected.getSQLState());
+            } finally {
+                c.rollback(beforeCompletion);
+                c.releaseSavepoint(beforeCompletion);
+            }
+            assertNotNull(scalar(c, INTERIM, reviewer, project, "COMPLETE", version + 2,
+                    review, null, "Second draft", "Recommendation"));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+        }
+    }
+
+    private static void verifyFollowupWorkflow(Connection c, UUID project, UUID manager, UUID pad,
+            UUID reviewer, UUID admin, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            execute(c, "RESET ROLE");
+            UUID review = id(c, """
+                    SELECT review_id FROM public.project_interim_review_history
+                    WHERE project_id=? AND operation_code='COMPLETE'
+                    """, project);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            UUID clarification = workflowId(c, (String) scalar(c, FOLLOWUP, manager, project, review,
+                    "CLARIFY", version, null, "Explain evidence", null, null), "eventId");
+            assertNull(scalar(c, FOLLOWUP, pad, project, review, "RESPOND", version + 1,
+                    clarification, "Unauthorized response", null, null));
+            assertNotNull(scalar(c, FOLLOWUP, reviewer, project, review, "RESPOND", version + 1,
+                    clarification, "Evidence explained", null, null));
+            UUID amendment = workflowId(c, (String) scalar(c, FOLLOWUP, reviewer, project, review,
+                    "PROPOSE_AMENDMENT", version + 2, null, "Additional evidence", "Revised findings",
+                    "Revised recommendation"), "eventId");
+            String original = (String) scalar(c, FOLLOWUP, manager, project, review, "READ",
+                    null, null, null, null, null);
+            assertTrue(flag(c, "SELECT ?::jsonb->'effectiveFindings'->>'findings'='Independent findings'", original));
+            assertNull(scalar(c, FOLLOWUP, admin, project, review, "APPROVE_AMENDMENT", version + 3,
+                    amendment, "Administrative override", null, null));
+            assertNotNull(scalar(c, FOLLOWUP, reviewer, project, review, "APPROVE_AMENDMENT", version + 3,
+                    amendment, "Lead approval", null, null));
+            String effective = (String) scalar(c, FOLLOWUP, manager, project, review, "READ",
+                    null, null, null, null, null);
+            assertTrue(flag(c, "SELECT ?::jsonb->'effectiveFindings'->>'findings'='Revised findings'", effective));
+            UUID escalation = workflowId(c, (String) scalar(c, FOLLOWUP, pad, project, review,
+                    "ESCALATE", version + 4, null, "Management dispute", null, null), "eventId");
+            assertNotNull(scalar(c, FOLLOWUP, admin, project, review, "READ", null, null, null, null, null));
+            assertNotNull(scalar(c, FOLLOWUP, admin, project, review, "ACKNOWLEDGE_ESCALATION", version + 5,
+                    escalation, "Escalation reviewed without overriding findings", null, null));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, LIFECYCLE_STATE, "IN_PROGRESS", project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=6 FROM public.project_interim_followup_history WHERE project_id=?
+                    """, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=6 FROM public.project_lifecycle_notification_events
+                    WHERE project_id=? AND event_code='INTERIM_REVIEW_FOLLOWUP'
+                    """, project));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+        }
+    }
+
+    private static void verifyRequestAndBlockerWorkflow(Connection c, UUID project, UUID manager, UUID pad,
+            UUID admin, UUID reviewer, long version) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            UUID hold = workflowId(c, (String) scalar(c, REQUEST, reviewer, project, "REQUEST", version,
+                    null, "HOLD", "OTHER", "Review Team requests hold"), "requestId");
+            assertNull(scalar(c, REQUEST, pad, project, "APPROVE", version + 1, hold, null, null, "Denied"));
+            assertNotNull(scalar(c, REQUEST, manager, project, "APPROVE", version + 1,
+                    hold, null, null, "Approved hold"));
+            long afterBlockers = verifyManualBlockerWorkflow(c, project, manager, pad, admin, version + 2);
+            UUID cancel = workflowId(c, (String) scalar(c, REQUEST, pad, project, "REQUEST", afterBlockers,
+                    null, "CANCEL", "OTHER", "Cancellation requested"), "requestId");
+            assertNull(scalar(c, REQUEST, manager, project, "APPROVE", afterBlockers + 1,
+                    cancel, null, null, "Denied cancellation"));
+            assertNotNull(scalar(c, REQUEST, admin, project, "REJECT", afterBlockers + 1,
+                    cancel, null, null, "Continue execution"));
+            UUID second = workflowId(c, (String) scalar(c, REQUEST, manager, project, "REQUEST", afterBlockers + 2,
+                    null, "CANCEL", "OTHER", "Second cancellation request"), "requestId");
+            assertNotNull(scalar(c, REQUEST, admin, project, "APPROVE", afterBlockers + 3,
+                    second, null, null, "Authorized cancellation"));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, LIFECYCLE_STATE, "CANCELLED", project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=6 FROM public.project_lifecycle_request_history WHERE project_id=?
+                    """, project));
+            assertTrue(flag(c, """
+                    SELECT NOT has_table_privilege('epms_rbac_runtime',
+                       'public.project_interim_followup_history','SELECT,INSERT,UPDATE,DELETE')
+                    AND NOT has_table_privilege('epms_rbac_runtime',
+                       'public.project_lifecycle_request_history','SELECT,INSERT,UPDATE,DELETE')
+                    AND NOT has_table_privilege('epms_rbac_runtime',
+                       'public.project_operational_blocker_history','SELECT,INSERT,UPDATE,DELETE')
+                    """));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+        }
+    }
+
+    private static long verifyManualBlockerWorkflow(Connection c, UUID project, UUID manager, UUID pad,
+            UUID admin, long version) throws SQLException {
+        UUID blocker = workflowId(c, (String) scalar(c, BLOCKER, pad, project, "REPORT", version,
+                null, manager, "SECURITY", "CRITICAL", true, "IN_PROGRESS", "Verify security evidence",
+                "Security concern", null), "blockerId");
+        assertNotNull(scalar(c, BLOCKER, manager, project, "REPORT", version + 1,
+                null, manager, "OPERATIONAL", "NORMAL", false, "IN_PROGRESS", "Record optional improvement",
+                "Nonblocking issue", null));
+        expectLifecycleConflict(c, manager, project, "RESUME", version + 2, null);
+        assertNotNull(scalar(c, BLOCKER, manager, project, "BEGIN_RESOLUTION", version + 2,
+                blocker, null, null, null, null, null, null, "Begin remediation", null));
+        assertNotNull(scalar(c, BLOCKER, manager, project, "SUBMIT_EVIDENCE", version + 3,
+                blocker, null, null, null, null, null, null, "Submit evidence", "Evidence item A"));
+        assertNull(scalar(c, BLOCKER, manager, project, "VERIFY", version + 4,
+                blocker, null, null, null, null, null, null, "Self verification", null));
+        assertNotNull(scalar(c, BLOCKER, admin, project, "REJECT_EVIDENCE", version + 4,
+                blocker, null, null, null, null, null, null, "Insufficient evidence", null));
+        assertNotNull(scalar(c, BLOCKER, manager, project, "SUBMIT_EVIDENCE", version + 5,
+                blocker, null, null, null, null, null, null, "Revised evidence", "Evidence item B"));
+        assertNotNull(scalar(c, BLOCKER, admin, project, "VERIFY", version + 6,
+                blocker, null, null, null, null, null, null, "Independent verification", null));
+        String history = (String) scalar(c, BLOCKER, manager, project, "READ", null,
+                blocker, null, null, null, null, null, null, null, null);
+        assertTrue(history.contains("Evidence item A"));
+        assertTrue(history.contains("Evidence item B"));
+        assertEquals(version + 8, scalar(c, LIFECYCLE, manager, project, "RESUME", version + 7, null, "Resume"));
+        return version + 8;
+    }
+
+    private static void verifyExecutingLeadershipReplacement(Connection c, UUID project, UUID securityAdmin,
+            UUID development, long version) throws SQLException {
+        execute(c, "RESET ROLE");
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", project);
+            UUID former = id(c, """
+                    SELECT team_leadership_assignment_id FROM public.team_leadership_assignments
+                    WHERE team_id=? AND ended_at IS NULL LIMIT 1
+                    """, development);
+            UUID candidate = user(c, org, "executingReplacementLead");
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            UUID membership = id(c, "SELECT public.epms_team_command_join_member(?,?,?,?)",
+                    securityAdmin, development, candidate, "Join for planned replacement");
+            scalar(c, "SELECT public.epms_team_command_end_planned(?,?,?,?,?)",
+                    securityAdmin, development, former, membership, "Atomic planned replacement");
+            execute(c, "RESET ROLE");
+            execute(c, "SET CONSTRAINTS ALL IMMEDIATE");
+            assertTrue(flag(c, "SELECT public.epms_project_has_eligible_development(?)", project));
+            assertTrue(flag(c, """
+                    SELECT lifecycle_status_code='IN_PROGRESS' AND version=? FROM public.projects
+                    WHERE project_id=?
+                    """, version, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.team_leadership_assignments
+                    WHERE team_id=? AND user_id=? AND ended_at IS NULL
+                    """, development, candidate));
+            assertTrue(flag(c, """
+                    SELECT count(*)=0 FROM public.project_eligibility_blocker_history
+                    WHERE project_id=? AND project_version>?
+                    """, project, version));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static long verifyTeamLossScenario(Connection c, UUID project, UUID manager, UUID securityAdmin,
+            UUID development, long version) throws SQLException {
+        verifyDeferredDevelopmentLoss(c, project, securityAdmin, development, version);
+        String transition = TEAM_TRANSITION;
+        assertNotNull(scalar(c, transition, securityAdmin, development, "INACTIVE", "Development loss"));
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, """
+                SELECT lifecycle_status_code='ON_HOLD' AND resume_status_code='IN_PROGRESS' AND version=?
+                FROM public.projects WHERE project_id=?
+                """, version + 1, project));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        expectLifecycleConflict(c, manager, project, "RESUME", version + 1, null);
+        assertNotNull(scalar(c, transition, securityAdmin, development, "ACTIVE", "Restore Team"));
+        assertEquals(version + 2, scalar(c, LIFECYCLE, manager, project,
+                "RESUME", version + 1, null, "Resolved"));
+        return version + 2;
+    }
+
+    private static void verifyDeferredDevelopmentLoss(Connection c, UUID project, UUID securityAdmin,
+            UUID development, long version) throws SQLException {
+        // Disposable transaction fixture: isolate the new deferred fallback from V93's immediate path.
+        execute(c, "RESET ROLE");
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            assertTrue(flag(c, "SELECT public.epms_project_has_eligible_development(?)", project));
+            assertTrue(flag(c, """
+                    SELECT NOT has_function_privilege('epms_rbac_runtime',
+                        'public.epms_project_reconcile_development_change(text,jsonb,jsonb)','EXECUTE')
+                    AND NOT has_function_privilege('epms_app',
+                        'public.epms_project_reconcile_development_loss(uuid,uuid,uuid,uuid,uuid,text)','EXECUTE')
+                    """));
+            execute(c, "ALTER TABLE public.teams DISABLE TRIGGER trg_project_team_loss_hold");
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertNotNull(scalar(c, TEAM_TRANSITION,
+                    securityAdmin, development, "INACTIVE", "Deferred development loss"));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, LIFECYCLE_STATE, "IN_PROGRESS", project));
+            execute(c, "SET CONSTRAINTS public.trg_development_team_loss IMMEDIATE");
+            assertTrue(flag(c, """
+                    SELECT lifecycle_status_code='ON_HOLD' AND resume_status_code='IN_PROGRESS' AND version=?
+                    FROM public.projects WHERE project_id=?
+                    """, version + 1, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_eligibility_blocker_history
+                    WHERE project_id=? AND blocker_code='EXECUTION_ELIGIBILITY' AND operation_code='OPEN'
+                    AND project_version=?
+                    """, project, version + 1));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_lifecycle_notification_events
+                    WHERE project_id=? AND event_code='PROJECT_HELD' AND severity='CRITICAL'
+                    AND project_version=?
+                    """, project, version + 1));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "RESET ROLE");
+        }
+        assertTrue(flag(c, LIFECYCLE_STATE, "IN_PROGRESS", project));
+        assertTrue(flag(c, """
+                SELECT count(*)=0 FROM public.project_eligibility_blocker_history
+                WHERE project_id=? AND project_version=?
+                """, project, version + 1));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static long verifyOperationalManagementVacancy(Connection c, UUID project, UUID manager,
+            UUID admin, UUID securityAdmin, UUID recovery, long version) throws SQLException {
+        assertNotNull(scalar(c, DISABLE_ACCOUNT,
+                securityAdmin, manager, "ACCOUNT_SECURITY", "Operational PM vacancy"));
+        execute(c, "RESET ROLE");
+        assertTrue(flag(c, """
+                SELECT lifecycle_status_code='ON_HOLD' AND resume_status_code='IN_PROGRESS'
+                 AND project_manager_user_id IS NULL AND version=? FROM public.projects WHERE project_id=?
+                """, version + 2, project));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertEquals(version + 3, scalar(c, "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                admin, "APPOINT_PM", project, version + 2, recovery, "Recover vacancy"));
+        assertNull(scalar(c, LIFECYCLE, manager, project, "RESUME", version + 3, null, "Denied"));
+        assertEquals(version + 4, scalar(c, LIFECYCLE, recovery, project, "RESUME", version + 3, null, "Resolved"));
+        return version + 4;
+    }
+
+    private static void expectLifecycleConflict(Connection c, UUID actor, UUID project,
+            String operation, long version, String code) throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        try {
+            SQLException conflict = assertThrows(SQLException.class, () -> scalar(c, LIFECYCLE,
+                    actor, project, operation, version, code, "Rejected"));
+            assertEquals("23514", conflict.getSQLState());
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+        }
     }
 
     private static void verifyManagerReplacement(Connection c, UUID org, UUID admin, UUID teamAdmin,
@@ -1905,8 +4495,14 @@ class ProjectCommandIntegrationTest {
                 + "WHERE actor_user_id=? AND operation='EMERGENCY_SUCCESSION'", admin));
         UUID firstSlot = alternateSlot(c, first);
         revokeManagementRole(c, securityAdmin, first, "PROJECT_MANAGER");
-        assertTrue(flag(c, "SELECT ended_at IS NOT NULL FROM public.project_management_assignments "
+        assertTrue(flag(c, "SELECT ended_at IS NULL FROM public.project_management_assignments "
                 + "WHERE assignment_id=?", firstSlot));
+        assertTrue(flag(c, "SELECT NOT public.epms_project_alternate_eligible(?,?,'PM',?)",
+                org, project, first));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_alternate_eligibility_events
+                WHERE assignment_id=? AND event_code='INELIGIBLE' AND severity='HIGH' AND eligible_count=1
+                """, firstSlot));
         assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", second, project));
         revokeManagementRole(c, securityAdmin, manager, "PROJECT_MANAGER");
         assertTrue(flag(c, "SELECT outcome='SUCCESSION' FROM public.project_management_revocation_history "
@@ -1914,6 +4510,13 @@ class ProjectCommandIntegrationTest {
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(EMERGENCY, String.class,
                 admin, project, "PM", 3L, incumbent, "Stale succession"));
         UUID acting = verifyActingHistory(c, project, incumbent, slot, second, 2);
+        assertTrue(flag(c, "SELECT ended_at IS NULL FROM public.project_management_assignments "
+                + "WHERE assignment_id=?", firstSlot));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_alternate_eligibility_events
+                WHERE assignment_id=? AND event_code='COVERAGE_CHANGED'
+                 AND severity='CRITICAL' AND eligible_count=0
+                """, firstSlot));
         assertTrue(flag(c, "SELECT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", second, project));
         assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", manager, project));
         assertTrue(readAlternates(admin, project, "PM").contains(acting.toString()));
@@ -1947,6 +4550,7 @@ class ProjectCommandIntegrationTest {
         UUID incumbent = alternateIncumbent(c, project, "PM");
         assertNotNull(designateAlternate(admin, project, "PM", 1L, incumbent, 1, first));
         assertNotNull(designateAlternate(admin, project, "PM", 2L, incumbent, 2, second));
+        verifyDormantAlternateAlerts(c, securityAdmin, first);
         UUID section = id(c, """
                 SELECT section_id FROM public.project_organizational_sections
                 WHERE organization_id=? AND operational_function_code='PROJECT_MANAGEMENT'
@@ -1956,6 +4560,12 @@ class ProjectCommandIntegrationTest {
                 team, "Development assignment"));
         new TeamCommandRepository(jdbc).joinMember(securityAdmin, team, first, "Dormant alternate joins Development");
         assertTrue(flag(c, "SELECT NOT public.epms_project_alternate_eligible(?,?,'PM',?)", org, project, first));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_alternate_eligibility_events e
+                JOIN public.project_management_assignments a USING(assignment_id)
+                WHERE a.user_id=? AND a.ended_at IS NULL AND e.event_code='INELIGIBLE'
+                AND e.severity='HIGH' AND e.eligible_count=1
+                """, first));
         assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", first, project));
         UUID slot = alternateSlot(c, second);
         revokeManagementRole(c, securityAdmin, incumbentUser, "PROJECT_MANAGER");
@@ -1965,6 +4575,32 @@ class ProjectCommandIntegrationTest {
                 AND public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')
                 """, first, project, second, project));
         assertTrue(flag(c, "SELECT NOT public.epms_project_conflict_exists(?,?,NULL)", org, project));
+    }
+
+    private static void verifyDormantAlternateAlerts(Connection c, UUID securityAdmin, UUID alternate)
+            throws SQLException {
+        UUID slot = alternateSlot(c, alternate);
+        revokeManagementRole(c, securityAdmin, alternate, "PROJECT_MANAGER");
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_alternate_eligibility_events e
+                JOIN public.project_management_assignments a USING(assignment_id)
+                WHERE a.assignment_id=? AND a.ended_at IS NULL AND e.event_code='INELIGIBLE'
+                 AND e.severity='HIGH' AND e.eligible_count=1
+                """, slot));
+        assertNotNull(runtimeJdbc().queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
+                securityAdmin, alternate, "PROJECT_MANAGER", "Restore dormant alternate eligibility"));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_alternate_eligibility_events
+                WHERE assignment_id=? AND event_code='RESTORED' AND eligible_count=2
+                """, slot));
+        assertTrue(flag(c, """
+                SELECT NOT has_table_privilege('epms_rbac_runtime',
+                    'public.project_alternate_eligibility_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                 AND NOT has_function_privilege('epms_app',
+                    'public.epms_project_record_alternate_eligibility(uuid,text,uuid)','EXECUTE')
+                """));
+        assertThrows(SQLException.class, () -> execute(c,
+                "UPDATE public.project_alternate_eligibility_events SET eligible_count=0 WHERE FALSE"));
     }
 
     private static void revokeManagementRole(Connection c, UUID actor, UUID target, String role) throws SQLException {
@@ -2048,7 +4684,8 @@ class ProjectCommandIntegrationTest {
         String appoint = "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)";
         UUID incumbent = user(c, org, "vacancyIncumbent");
         UUID candidate = user(c, org, "vacancyRecovery");
-        for (UUID actor : List.of(incumbent, candidate)) {
+        UUID dormant = user(c, org, "vacancyDormant");
+        for (UUID actor : List.of(incumbent, candidate, dormant)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
                     SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
@@ -2060,10 +4697,22 @@ class ProjectCommandIntegrationTest {
         assertEquals(1L, jdbc.queryForObject(appoint, Long.class, admin, "APPOINT_PM", project, 0L,
                 incumbent, "Initial appointment"));
         UUID assignment = alternateIncumbent(c, project, "PM");
-        assertNotNull(jdbc.queryForObject("SELECT public.epms_team_command_disable_account(?,?,?,?)", UUID.class,
+        assertNotNull(designateAlternate(admin, project, "PM", 1L, assignment, 1, dormant));
+        UUID dormantSlot = alternateSlot(c, dormant);
+        revokeManagementRole(c, securityAdmin, dormant, "PROJECT_MANAGER");
+        assertNotNull(jdbc.queryForObject(DISABLE_ACCOUNT, UUID.class,
                 securityAdmin, incumbent, "ACCOUNT_SECURITY", "Security vacancy"));
         assertTrue(flag(c, """
-                SELECT NOT u.is_active AND p.project_manager_user_id IS NULL AND p.version=2
+                SELECT ended_at IS NULL FROM public.project_management_assignments WHERE assignment_id=?
+                """, dormantSlot));
+        assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", dormant, project));
+        assertTrue(flag(c, """
+                SELECT count(*)=1 FROM public.project_alternate_eligibility_events
+                WHERE assignment_id=? AND event_code='INELIGIBLE' AND severity='CRITICAL' AND eligible_count=0
+                """, dormantSlot));
+        assertTrue(readAlternates(admin, project, "PM").contains(dormantSlot.toString()));
+        assertTrue(flag(c, """
+                SELECT NOT u.is_active AND p.project_manager_user_id IS NULL AND p.version=3
                 AND m.ended_at IS NOT NULL AND h.outcome='VACANT' AND h.source_kind='ACCOUNT'
                 FROM public.projects p JOIN public.project_management_assignments m USING(project_id)
                 JOIN public.project_management_revocation_history h USING(assignment_id)
@@ -2078,8 +4727,24 @@ class ProjectCommandIntegrationTest {
                 null, null, null, null, null, null, null));
         assertNull(jdbc.queryForObject(CRITERIA_VERSION, Long.class, incumbent, "READ", project,
                 null, null, null, null, null));
-        assertEquals(3L, jdbc.queryForObject(appoint, Long.class, admin, "APPOINT_PM", project, 2L,
+        assertNull(jdbc.queryForObject(CRITERIA_VERSION, Long.class, incumbent, "SAVE", project,
+                3L, null, "Forbidden criterion", "Measured result", "Report"));
+        assertEquals(3L, currentVersion(c, project));
+        assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_acceptance_criteria WHERE project_id=?",
+                project));
+        assertTrue(flag(c, """
+                SELECT count(*)=2 FROM public.project_governance_denial_history
+                WHERE actor_user_id=? AND operation IN ('CRITERIA_READ','CRITERIA_SAVE')
+                """, incumbent));
+        assertEquals(4L, jdbc.queryForObject(appoint, Long.class, admin, "APPOINT_PM", project, 3L,
                 candidate, "Recover vacancy"));
+        assertEquals(4L, jdbc.queryForObject(CRITERIA_VERSION, Long.class, candidate, "READ", project,
+                null, null, null, null, null));
+        assertNull(jdbc.queryForObject(CRITERIA_VERSION, Long.class, incumbent, "READ", project,
+                null, null, null, null, null));
+        assertTrue(flag(c, "SELECT ended_at IS NULL FROM public.project_management_assignments "
+                + "WHERE assignment_id=?", dormantSlot));
+        assertTrue(flag(c, "SELECT NOT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", dormant, project));
         assertTrue(flag(c, "SELECT public.epms_project_effective_pm(?,?,'PROJECT_UPDATE')", candidate, project));
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject("""
                 SELECT public.epms_project_reconcile_management_security(?,?,?,?,?,?)

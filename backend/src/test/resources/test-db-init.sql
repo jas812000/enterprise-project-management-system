@@ -29,3 +29,7 @@ CREATE ROLE epms_auth_function_owner NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NO
 -- Marker for guarded cleanup of disposable organization fixtures only.
 CREATE SCHEMA epms_test_fixture;
 REVOKE ALL ON SCHEMA epms_test_fixture FROM PUBLIC;
+
+-- Dedicated scanner identity for disposable integration databases only.
+CREATE ROLE epms_attachment_scanner LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE epms_attachment_scanner PASSWORD 'scanner-test-only-local-container-password';

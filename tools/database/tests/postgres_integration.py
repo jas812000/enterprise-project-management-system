@@ -57,7 +57,7 @@ def provision_database(psql, pgenv, migrator_password):
     else:
         raise RuntimeError('Disposable PostgreSQL never became ready')
     roles = ['epms_app', 'epms_rbac_runtime', 'epms_bootstrap_runtime', 'epms_migrator',
-             *MIGRATE.OWNERS, 'epms_security_admin']
+             *MIGRATE.OWNERS, 'epms_security_admin', 'epms_attachment_scanner']
     definitions = []
     for role in roles:
         login = 'NOLOGIN' if role in (*MIGRATE.OWNERS, 'epms_security_admin') else 'LOGIN'
