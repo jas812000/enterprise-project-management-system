@@ -62,6 +62,60 @@ and the same PostgreSQL database on the encrypted DevDatabase volume.
 4. Confirm that PostgreSQL is running.
 5. Open IntelliJ and begin development.
 
+### Starting the Spring Boot backend
+
+Run from the backend directory after PostgreSQL has started and all reviewed
+migrations have been applied separately. For the shared macOS installation:
+
+```zsh
+cd /Volumes/DevDrive/code/web/fullstack/epms/backend
+pwd
+source ~/.config/epms/env
+env -u EPMS_FLYWAY_URL -u EPMS_FLYWAY_USERNAME -u EPMS_FLYWAY_PASSWORD \
+    EPMS_RBAC_ENABLED=true ./mvnw spring-boot:run
+```
+
+Stop Spring Boot with Control+C. The local endpoint is `http://127.0.0.1:8080`.
+Other installations must use their equivalent backend directory and private
+runtime configuration.
+
+Required runtime configuration:
+
+- Application database: `EPMS_DB_USERNAME` (`epms_app`) and `EPMS_DB_PASSWORD`.
+- Restricted RBAC database: existing RBAC JDBC URL, `EPMS_RBAC_USERNAME`
+  (`epms_rbac_runtime`) and `EPMS_RBAC_PASSWORD`.
+- Independent random authentication secrets: `EPMS_RATE_LIMIT_HMAC_KEY`
+  (at least 32 UTF-8 bytes) and `EPMS_AUTH_AUDIT_HMAC_KEY` (at least 32 characters).
+
+Retain secrets across restarts in an owner-readable/writable private environment
+file; never expose them in source control, logs or command-line arguments.
+On the shared macOS installation, `~/.config/epms/env` points to
+`/Volumes/DevDatabase/config/epms/env`. Do not export bootstrap database passwords.
+Flyway remains disabled in the web runtime.
+
+### Local account setup and troubleshooting
+
+Use the [initial administrator bootstrap operator contract](docs/security/initial-system-admin-bootstrap-operator.md)
+only for a new, uninitialized database and with explicit authorization. Never
+repeat bootstrap on an initialized database.
+
+An authorized administrator provisions accounts through the protected
+`POST /api/security/users/provision-member` endpoint with authentication and CSRF
+protection. Supply first name, last name, unique email, initial password and reason.
+Every newly provisioned account starts as MEMBER, even if intended for another role.
+Complete the mandatory password change with a different password before ordinary
+access. Assign additional authorized roles separately through the protected
+`POST /api/security/role-assignments` endpoint; use fresh authentication to verify
+assigned authority. Never insert users or credentials manually or bypass
+compromised-password screening. Local test accounts may use `example.com`.
+
+HTTP 401: check credentials and account lockout state. HTTP 409 during provisioning:
+the account may already exist; do not repeat creation blindly. HTTP 503: check
+runtime configuration, database connectivity and sanitized security diagnostics.
+Missing, insufficient or identical HMAC keys prevent startup. Never disclose
+secrets or weaken privileges to troubleshoot. See the migration operations guide
+for database boundary verification.
+
 ### Ending the Workday
 
 1. Save all changes and finish running tests and Quality Gates.

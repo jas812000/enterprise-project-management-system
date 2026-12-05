@@ -12,8 +12,20 @@ import subprocess  # nosec B404 - disposable Docker and psql harness
 import sys
 import time
 from unittest.mock import patch
-from upgrade_recovery import (migrate_to_prior_version, seed_prior_state,
-                              snapshot, verify_backup_restore)
+from upgrade_recovery import (
+    migrate_to_prior_version,
+    seed_prior_state,
+    snapshot,
+    verify_backup_restore,
+)
+from session_security import (
+    verify_admin_session_boundary,
+    verify_admin_session_commands,
+    verify_admin_session_reads,
+    verify_servlet_session_boundary,
+    verify_servlet_session_commands,
+    verify_session_denials,
+)
 
 SPEC = importlib.util.spec_from_file_location('epms_migrate', \
     Path(__file__).resolve().parents[1] / 'migrate.py')
@@ -45,7 +57,7 @@ def provision_database(psql, pgenv, migrator_password):
     else:
         raise RuntimeError('Disposable PostgreSQL never became ready')
     roles = ['epms_app', 'epms_rbac_runtime', 'epms_bootstrap_runtime', 'epms_migrator',
-             *MIGRATE.OWNERS, 'epms_security_admin']
+             *MIGRATE.OWNERS, 'epms_security_admin', 'epms_attachment_scanner']
     definitions = []
     for role in roles:
         login = 'NOLOGIN' if role in (*MIGRATE.OWNERS, 'epms_security_admin') else 'LOGIN'
@@ -130,50 +142,539 @@ def verify_emergency_privileges(operator):
     print('PASS: V44 internal emergency function remains restricted')
 
 
+
+def verify_project_function_catalogs(operator):
+    """Verify V45 functional catalogs and runtime privilege isolation."""
+    if operator.sql(
+        "SELECT count(*)=4 FROM public.project_team_functions"
+    ) != 't':
+        raise AssertionError('V45 functional catalog missing')
+
+    for runtime in (
+        'epms_app',
+        'epms_rbac_runtime',
+        'epms_bootstrap_runtime',
+    ):
+        for table in (
+            'project_operational_functions',
+            'project_team_functions',
+        ):
+            if operator.sql(
+                "SELECT has_table_privilege(:'runtime', :'table',"
+                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE');",
+                runtime=runtime,
+                table='public.' + table,
+            ) != 'f':
+                raise AssertionError(
+                    'V45 catalog exposed to runtime identity'
+                )
+
+    print('PASS: V45 catalog and runtime privilege isolation')
+
+
+def verify_project_lifecycle_foundation(operator):
+    """Verify V46 lifecycle catalogs and runtime privilege isolation."""
+    if operator.sql(
+        "SELECT count(*)=8 FROM public.project_lifecycle_statuses"
+    ) != 't':
+        raise AssertionError('V46 lifecycle catalog missing')
+
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(
+            role_name, relation_name,
+            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+        ))
+        FROM unnest(ARRAY[
+            'epms_app',
+            'epms_rbac_runtime',
+            'epms_bootstrap_runtime'
+        ]) roles(role_name)
+        CROSS JOIN unnest(ARRAY[
+            'public.projects',
+            'public.project_status_history',
+            'public.project_setup_statuses',
+            'public.project_lifecycle_statuses',
+            'public.project_hold_reasons',
+            'public.project_cancellation_reasons'
+        ]) relations(relation_name)
+        """) != 't':
+        raise AssertionError('V46 Project tables exposed to runtime')
+
+    print('PASS: V46 lifecycle catalog and runtime privilege isolation')
+
+
+def verify_project_organizational_terminology(operator):
+    """Verify V47 default sections and runtime privilege isolation."""
+    if operator.sql("""
+        SELECT count(*)=2*(SELECT count(*) FROM public.organizations)
+        FROM public.project_organizational_sections
+        """) != 't':
+        raise AssertionError('V47 default section initialization missing')
+
+    if operator.sql(
+        "SELECT count(*)=0 FROM public.project_team_classifications"
+    ) != 't':
+        raise AssertionError('V47 unexpectedly classified existing Teams')
+
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(
+            role_name, relation_name,
+            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+        ))
+        FROM unnest(ARRAY[
+            'epms_app',
+            'epms_rbac_runtime',
+            'epms_bootstrap_runtime'
+        ]) roles(role_name)
+        CROSS JOIN unnest(ARRAY[
+            'public.project_organizational_sections',
+            'public.project_section_naming_history',
+            'public.project_team_classifications'
+        ]) relations(relation_name)
+        """) != 't':
+        raise AssertionError('V47 terminology tables exposed to runtime')
+
+    print(
+        'PASS: V47 default sections, no automatic '
+        'classification and runtime isolation'
+    )
+
+
+def verify_project_management_relationships(operator):
+    """Verify V48 closed relationship foundation and runtime isolation."""
+    if operator.sql("""
+        SELECT bool_and(NOT has_table_privilege(role_name, relation_name,
+            'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+        FROM unnest(ARRAY['epms_app','epms_rbac_runtime','epms_bootstrap_runtime']) roles(role_name)
+        CROSS JOIN unnest(ARRAY['public.project_management_assignments',
+            'public.project_team_participations',
+            'public.project_team_participation_end_reasons']) relations(relation_name)
+        """) != 't':
+        raise AssertionError('V48 relationship tables exposed to runtime')
+    if operator.sql("""
+        SELECT NOT EXISTS (SELECT 1 FROM public.project_management_assignments)
+            AND NOT EXISTS (SELECT 1 FROM public.project_team_participations)
+            AND (SELECT count(*)=4 FROM public.project_team_participation_end_reasons)
+        """) != 't':
+        raise AssertionError('V48 relationship initialization incorrect')
+    print('PASS: V48 closed relationship foundation and runtime isolation')
+
+
+def verify_project_foundation_security(operator):
+    """Check all fourteen foundation tables, trigger functions and PUBLIC ACLs."""
+    if operator.sql("""
+        SELECT count(*)=14 AND bool_and(pg_get_userbyid(c.relowner)='epms_migrator'
+            AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl,
+                acldefault('r',c.relowner))) a WHERE a.grantee=0))
+        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relkind='r' AND c.relname IN (
+            'project_operational_functions','project_team_functions','projects',
+            'project_setup_statuses','project_lifecycle_statuses','project_status_history',
+            'project_hold_reasons','project_cancellation_reasons','project_organizational_sections',
+            'project_section_naming_history','project_team_classifications',
+            'project_management_assignments','project_team_participations',
+            'project_team_participation_end_reasons')
+        """) != 't':
+        raise AssertionError('Project foundation table owner or PUBLIC ACL mismatch')
+    if operator.sql("""
+        SELECT count(*)=5 AND bool_and(pg_get_userbyid(p.proowner)='epms_migrator'
+            AND NOT p.prosecdef AND NOT EXISTS (SELECT 1 FROM
+                aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0)
+            AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+            AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+            AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE'))
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname IN (
+            'epms_project_foundation_guard','epms_project_history_immutable',
+            'epms_project_section_foundation_guard','epms_project_terminology_closed',
+            'epms_project_relationships_closed')
+        """) != 't':
+        raise AssertionError('Project guard function ownership or ACL mismatch')
+    if operator.sql("""
+        SELECT count(*)=4 AND bool_and(t.tgenabled='O')
+        FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+        JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND NOT t.tgisinternal AND (c.relname,t.tgname) IN (
+            ('project_setup_statuses','trg_project_setup_catalog_fixed'),
+            ('project_lifecycle_statuses','trg_project_lifecycle_catalog_fixed'),
+            ('projects','trg_project_no_truncate'),
+            ('project_status_history','trg_project_history_insert_closed'))
+        """) != 't':
+        raise AssertionError('V49 foundation guards missing or disabled')
+    print('PASS: V49 foundation ownership, PUBLIC ACLs and guard isolation')
+
+
+def verify_pad_role_foundation(operator):
+    """Verify catalog expansion and closed PAD assignment boundary."""
+    if operator.sql("""
+        SELECT (SELECT count(*) FROM public.security_roles)=8
+           AND (SELECT count(*) FROM public.security_permissions)=33
+           AND (SELECT count(*) FROM public.security_role_permissions)=50
+           AND EXISTS (SELECT 1 FROM public.security_roles
+             WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER' AND is_system_defined AND is_active)
+        """) != 't':
+        raise AssertionError('V50 RBAC catalog mismatch')
+    if operator.sql("""
+        SELECT EXISTS (SELECT 1 FROM pg_trigger
+          WHERE tgrelid='public.security_user_roles'::regclass
+          AND tgname='trg_pad_assignment_closed' AND tgenabled='O')
+          AND NOT EXISTS (SELECT 1 FROM public.security_user_roles x
+            JOIN public.security_roles r USING(role_id)
+            WHERE r.code='PROJECT_ASSURANCE_DELIVERY_MANAGER')
+          AND NOT has_function_privilege('epms_rbac_runtime',
+            'public.epms_pad_assignment_closed()', 'EXECUTE')
+          AND NOT has_function_privilege('epms_app',
+            'public.epms_pad_assignment_closed()', 'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',
+            'public.epms_pad_assignment_closed()', 'EXECUTE')
+        """) != 't':
+        raise AssertionError('V50 PAD assignment boundary mismatch')
+    print('PASS: V50 RBAC catalog and closed PAD assignment boundary')
+
+
+def verify_section_commands(operator):
+    """Verify V51 restricted command ownership and execution privileges."""
+    if operator.sql("""
+        SELECT count(*)=2 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0)
+          AND (has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+            = (p.proname='epms_project_command_section_terminology')))
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname IN
+          ('epms_project_initialize_sections','epms_project_command_section_terminology')
+        """) != 't':
+        raise AssertionError('V51 protected command ownership or privileges mismatch')
+    print('PASS: V51 protected terminology command ownership and privileges')
+
+
+def verify_team_classification_command(operator):
+    """Verify V52 classification epoch and restricted command metadata."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_command_team_classification(uuid,uuid,uuid,text,bigint,text)')
+        """) != 't':
+        raise AssertionError('V52 classification command ownership or ACL mismatch')
+    if operator.sql("""
+        SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname=
+          'fk_project_participation_classification_epoch' AND convalidated)
+          AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=
+          'public.project_team_classifications'::regclass AND
+          tgname='trg_project_classification_guard' AND tgenabled='O')
+        """) != 't':
+        raise AssertionError('V52 epoch reference or guard missing')
+    print('PASS: V52 protected classification command and historical epoch reference')
+
+
+def verify_pad_appointment_predicate(operator):
+    """Verify V53 internal-only predicate ownership and closed writers."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_pad_has_authority(uuid,uuid,text)')
+        """) != 't':
+        raise AssertionError('V53 internal PAD predicate ACL mismatch')
+    if operator.sql("""
+        SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=
+          'public.project_management_assignments'::regclass AND
+          tgname='trg_project_management_closed' AND tgenabled='O')
+          AND NOT public.epms_project_pad_has_authority(NULL,NULL,NULL)
+        """, admin=True) != 't':
+        raise AssertionError('V53 closed management guard or null denial mismatch')
+    print('PASS: V53 internal appointment predicate and closed management boundary')
+
+
+def verify_pad_read_scope(operator):
+    """Verify V54 bridge and original V53 execution restrictions after elevation."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_pad_read_scope(uuid,uuid,uuid)')
+        """) != 't':
+        raise AssertionError('V54 PAD read bridge ACL mismatch')
+    if operator.sql("""
+        SELECT NOT public.epms_project_pad_read_scope(NULL,NULL,NULL)
+          AND NOT has_function_privilege('epms_migrator',
+            'public.epms_project_pad_has_authority(uuid,uuid,text)','EXECUTE')
+        """, admin=True) != 't':
+        raise AssertionError('V54 null denial or V53 direct ACL mismatch')
+    print('PASS: V54 restricted read bridge and preserved V53 direct ACL')
+    verify_management_role_guard(operator)
+
+
+def verify_management_role_guard(operator):
+    """Verify V55 trigger ownership and unchanged closed appointment boundaries."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_guard_management_roles()')
+        """) != 't':
+        raise AssertionError('V55 management role guard ACL mismatch')
+    if operator.sql("""
+        SELECT count(*)=3 FROM pg_trigger WHERE tgenabled='O' AND
+         ((tgrelid='public.security_user_roles'::regclass AND tgname IN
+          ('trg_pad_assignment_closed','trg_project_management_role_compatibility')) OR
+          (tgrelid='public.project_management_assignments'::regclass AND
+           tgname='trg_project_management_closed'))
+        """) != 't':
+        raise AssertionError('V55 closed management boundaries mismatch')
+    print('PASS: V55 protected role compatibility and preserved closed writers')
+
+
+def verify_exact_role_matrix(operator):
+    """Compare every approved role-permission pair, not just catalog counts."""
+    if operator.sql("""
+        WITH expected(role_code,permission_code) AS (VALUES
+          ('SYSTEM_ADMIN','SECURITY_CONFIG_MANAGE'),
+          ('SYSTEM_ADMIN','PRIVILEGED_ROLE_ASSIGN'),
+          ('SYSTEM_ADMIN','OPERATIONAL_ROLE_ASSIGN'),
+          ('SYSTEM_ADMIN','USER_MANAGE'),
+          ('SYSTEM_ADMIN','ACCOUNT_UNLOCK_GRANT_MANAGE'),
+          ('SYSTEM_ADMIN','SECURITY_AUDIT_READ'),
+          ('SYSTEM_ADMIN','SESSION_REVOKE_ADMIN'),
+          ('ORG_ADMIN','OPERATIONAL_ROLE_ASSIGN'),
+          ('ORG_ADMIN','USER_MANAGE'),
+          ('ORG_ADMIN','DEPARTMENT_MANAGE'),
+          ('ORG_ADMIN','PROJECT_READ'),
+          ('PROJECT_MANAGER','PROJECT_READ'),
+          ('PROJECT_MANAGER','PROJECT_CREATE'),
+          ('PROJECT_MANAGER','PROJECT_UPDATE'),
+          ('PROJECT_MANAGER','TASK_ASSIGN'),
+          ('PROJECT_MANAGER','TASK_UPDATE_ASSIGNED'),
+          ('PROJECT_MANAGER','TIMESHEET_SUBMIT_OWN'),
+          ('PROJECT_MANAGER','TIMESHEET_EDIT_OWN_DRAFT'),
+          ('PROJECT_MANAGER','TIMESHEET_READ_TEAM'),
+          ('PROJECT_MANAGER','TIMESHEET_APPROVAL_HISTORY_READ'),
+          ('TEAM_LEAD','PROJECT_READ'),
+          ('TEAM_LEAD','TASK_ASSIGN'),
+          ('TEAM_LEAD','TASK_UPDATE_ASSIGNED'),
+          ('TEAM_LEAD','TIMESHEET_SUBMIT_OWN'),
+          ('TEAM_LEAD','TIMESHEET_EDIT_OWN_DRAFT'),
+          ('TEAM_LEAD','TIMESHEET_READ_TEAM'),
+          ('TEAM_LEAD','TIMESHEET_APPROVE_TEAM'),
+          ('TEAM_LEAD','TIMESHEET_REJECT_TEAM'),
+          ('TEAM_LEAD','TIMESHEET_APPROVAL_HISTORY_READ'),
+          ('MEMBER','PROJECT_READ'),
+          ('MEMBER','TASK_UPDATE_ASSIGNED'),
+          ('MEMBER','TIMESHEET_SUBMIT_OWN'),
+          ('MEMBER','TIMESHEET_EDIT_OWN_DRAFT'),
+          ('MEMBER','TIMESHEET_APPROVAL_HISTORY_READ'),
+          ('VIEWER','PROJECT_READ'),
+          ('AUDITOR','SECURITY_AUDIT_READ'),
+          ('ORG_ADMIN','PROJECT_SECTION_TERMINOLOGY_MANAGE'),
+          ('ORG_ADMIN','PROJECT_TEAM_CLASSIFICATION_MANAGE'),
+          ('ORG_ADMIN','PROJECT_MANAGER_APPOINT'),
+          ('ORG_ADMIN','PAD_MANAGER_APPOINT'),
+          ('ORG_ADMIN','PROJECT_MANAGEMENT_ALTERNATE_MANAGE'),
+          ('ORG_ADMIN','PROJECT_GOVERNANCE_DISPUTE_RESOLVE'),
+          ('PROJECT_MANAGER','PROJECT_DEVELOPMENT_TEAM_ALLOCATE'),
+          ('PROJECT_MANAGER','PROJECT_PAD_TEAM_REQUEST'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_TEAM_ALLOCATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_OVERSIGHT_READ'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_REVIEW_COORDINATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_RETURN_COORDINATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_DELIVERY_COORDINATE'),
+          ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_CLOSEOUT_VERIFY')
+        ), actual AS (
+          SELECT r.code::text,p.code::text FROM public.security_role_permissions rp
+          JOIN public.security_roles r USING(role_id)
+          JOIN public.security_permissions p USING(permission_id)
+        ), differences AS (
+          (SELECT * FROM expected EXCEPT SELECT * FROM actual)
+          UNION ALL (SELECT * FROM actual EXCEPT SELECT * FROM expected)
+        ) SELECT NOT EXISTS (SELECT 1 FROM differences)
+        """) != 't':
+        raise AssertionError('Exact V12/V50/V57 role permission matrix mismatch')
+    print('PASS: All 50 approved role permission mappings')
+
+
+def verify_governance_internal_acl(operator):
+    """Check the V56 internal helper is not callable by runtime or migrator roles."""
+    if operator.sql("""
+        SELECT count(*)=1 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND p.proconfig=ARRAY['search_path=pg_catalog']
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p WHERE p.oid=to_regprocedure(
+          'public.epms_project_governance_read_org(uuid,text)')
+        """) != 't':
+        raise AssertionError('V56 internal governance helper ACL mismatch')
+    print('PASS: V56 internal governance helper restricted execution')
+
+
+def verify_governance_reads(operator):
+    """Verify protected read ownership and narrowly granted execution."""
+    if operator.sql("""
+        SELECT count(*)=6 AND bool_and(p.prosecdef
+          AND pg_get_userbyid(p.proowner)='epms_rbac_function_owner'
+          AND has_function_privilege('epms_rbac_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_app',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_bootstrap_runtime',p.oid,'EXECUTE')
+          AND NOT has_function_privilege('epms_migrator',p.oid,'EXECUTE')
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,
+            acldefault('f',p.proowner))) a WHERE a.grantee=0))
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname IN ('epms_project_read_sections',
+          'epms_project_read_section_history','epms_project_read_classification',
+          'epms_project_read_classification_history',
+           'epms_user_provisioning_authority','epms_user_provision_member')
+        """) != 't':
+        raise AssertionError('V56/V61 protected function ACL mismatch')
+    print('PASS: V61 protected provisioning ACL including migrator denial')
+    verify_management_role_guard(operator)
+    verify_exact_role_matrix(operator)
+    verify_governance_internal_acl(operator)
+    print('PASS: V56 protected governance read ACL')
+
+
 def exercise_migrations(report, admin_password, container):
     """Run actual migration and injected failure cleanup scenarios."""
-    operator = MIGRATE.Operator(argparse.Namespace(allow_elevation=True, \
-        admin_user='postgres'), report)
+    operator = MIGRATE.Operator(
+        argparse.Namespace(
+            allow_elevation=True,
+            admin_user='postgres',
+        ),
+        report,
+    )
     operator.admin_password = admin_password
     operator.identity()
+
     # Verify real psql quoting, including apostrophes and SQL punctuation.
     probe = "literal' ; SELECT 42; --"
     if operator.sql("SELECT :'probe';", probe=probe) != probe:
-        raise AssertionError('SQL parameter quoting changed the supplied value')
+        raise AssertionError(
+            'SQL parameter quoting changed the supplied value'
+        )
+
     operator.audit()
     info = operator.flyway('info')
     versions = MIGRATE.pending(info)
-    if versions != list(range(1, 45)):
-        raise RuntimeError('Disposable database must start with exactly V1–V44 pending')
-    owners = MIGRATE.review_inventory(info, operator.config, \
-        MIGRATE.ROOT / 'backend/src/main/resources/db/migration')
+
+    if versions != list(range(1, 62)):
+        raise RuntimeError(
+            'Disposable database must start with exactly V1–V61 pending'
+        )
+
+    owners = MIGRATE.review_inventory(
+        info,
+        operator.config,
+        MIGRATE.ROOT / 'backend/src/main/resources/db/migration',
+    )
+
     operator.approved_versions = versions
-    migrate_to_prior_version(operator, owners, MIGRATE.ROOT / 'backend')
-    if MIGRATE.pending(operator.flyway('info')) != [42, 43, 44]:
-        raise RuntimeError('Expected V42–V44 pending after staged V41 migration')
+    migrate_to_prior_version(
+        operator,
+        owners,
+        MIGRATE.ROOT / 'backend',
+    )
+
+    upgrade_versions = [
+        42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
+        52, 53, 54, 55, 56, 57, 58, 59, 60, 61,
+    ]
+
+    if MIGRATE.pending(operator.flyway('info')) != upgrade_versions:
+        raise RuntimeError(
+            'Expected V42–V61 pending after staged V41 migration'
+        )
+
     operator.audit()
     operator.owner_audit()
     seed_prior_state(operator)
+
     prior = snapshot(operator)
     prior_acl = account_lifecycle_acl(operator)
+
     verify_backup_restore(container, report, prior)
-    operator.approved_versions = [42, 43, 44]
-    operator.apply([])
+
+    operator.approved_versions = upgrade_versions
+    with patch.object(sys.stdin, 'isatty', return_value=True), \
+            patch('builtins.input', return_value='ELEVATE epms'):
+        operator.apply([MIGRATE.OWNERS[0], MIGRATE.OWNERS[2]])
     operator.approved_versions = None
     operator.flyway('validate')
+
     if MIGRATE.pending(operator.flyway('info')) or snapshot(operator) != prior:
-        raise RuntimeError('V42–V44 migration incomplete or representative data changed')
+        raise RuntimeError(
+            'V42–V61 migration incomplete or representative data changed'
+        )
+
     if account_lifecycle_acl(operator) != prior_acl:
         raise AssertionError(
-            'V42–V44 changed protected account/emergency function security metadata'
+            'V42–V61 changed protected account/emergency function '
+            'security metadata'
         )
+
     operator.audit()
     operator.owner_audit()
-    print('PASS: V41 to V44 upgrade preserves representative Team and security data')
+
+    print(
+        'PASS: V41 to V61 upgrade preserves representative '
+        'Team and security data'
+    )
+
+    verify_upgrade_features(operator)
+    verify_failed_elevation_cleanup(operator, report)
+
+
+def verify_upgrade_features(operator):
+    """Reconcile all security and project boundaries after the staged upgrade."""
     verify_notification_privileges(operator)
     verify_emergency_privileges(operator)
+    verify_project_function_catalogs(operator)
+    verify_project_lifecycle_foundation(operator)
+    verify_project_organizational_terminology(operator)
+    verify_project_management_relationships(operator)
+    verify_project_foundation_security(operator)
+    verify_pad_role_foundation(operator)
+    verify_section_commands(operator)
+    verify_team_classification_command(operator)
+    verify_pad_appointment_predicate(operator)
+    verify_pad_read_scope(operator)
+    verify_governance_reads(operator)
+    verify_admin_session_boundary(operator)
+    verify_admin_session_commands(operator)
+    verify_servlet_session_boundary(operator)
+    verify_servlet_session_commands(operator)
+    verify_admin_session_reads(operator)
+    verify_session_denials(operator)
 
-    verify_failed_elevation_cleanup(operator, report)
 
 def verify_failed_elevation_cleanup(operator, report):
     """Verify temporary grants are cleaned up on an injected migration failure."""
@@ -210,7 +711,7 @@ def main():
     parser.add_argument('--report', required=True, type=Path)
     args = parser.parse_args()
     args.report.mkdir(parents=True, exist_ok=False)
-    name = 'epms-b54-test-' + secrets.token_hex(8)
+    name = 'epms-b59-test-' + secrets.token_hex(8)
     admin_password = secrets.token_hex(24)
     migrator_password = secrets.token_hex(24)
     env = os.environ.copy()
@@ -245,7 +746,9 @@ def main():
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError,
-            AssertionError) as failure:
+    except AssertionError as failure:
+        print('FAIL: disposable migration assertion:', str(failure), file=sys.stderr)
+        sys.exit(1)
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as failure:
         print('FAIL: disposable migration test:', type(failure).__name__, file=sys.stderr)
         sys.exit(1)

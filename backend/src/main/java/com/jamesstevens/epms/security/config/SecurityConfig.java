@@ -1,11 +1,8 @@
 package com.jamesstevens.epms.security.config;
 
-import com.jamesstevens.epms.user.entity.User;
-import com.jamesstevens.epms.user.entity.UserCredential;
 import com.jamesstevens.epms.security.service.EpmsUserDetailsService;
-import com.jamesstevens.epms.user.repository.UserRepository;
-import com.jamesstevens.epms.user.repository.UserCredentialRepository;
 import com.jamesstevens.epms.security.web.EpmsAuthenticationFailureHandler;
+import com.jamesstevens.epms.security.web.PersistentServletSessionHandler;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,7 +18,6 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.SessionManagementConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -45,7 +41,6 @@ import java.io.IOException;
 @Configuration
 public class SecurityConfig {
     private static final String UNUSED_CALLBACK_PARAMETER = "PMD.UnusedFormalParameter";
-    private static final int SESSION_IDLE_SECONDS = 1800;
 
     @Bean
     public DaoAuthenticationProvider authenticationProvider(
@@ -73,9 +68,7 @@ public class SecurityConfig {
             EpmsAuthenticationFailureHandler failureHandler,
             AuthenticatedSessionValidationFilter sessionValidationFilter,
             com.jamesstevens.epms.security.web.AuthenticationRateLimitFilter rateLimitFilter,
-            UserRepository userRepository,
-            UserCredentialRepository credentialRepository,
-            com.jamesstevens.epms.security.service.AuthenticationSecurityAuditService securityAudit) {
+            PersistentServletSessionHandler persistentSessions) {
 
         HttpSessionCsrfTokenRepository csrfRepository =
                 new HttpSessionCsrfTokenRepository();
@@ -113,56 +106,15 @@ public class SecurityConfig {
                         .loginProcessingUrl("/api/auth/login")
                         .usernameParameter("username")
                         .passwordParameter("password")
-                        .successHandler((request, response, authentication) -> {
-                            User user = userRepository.findByEmailIgnoreCase(authentication.getName())
-                                    .orElseThrow();
-                            UserCredential credential = credentialRepository.findByUserId(user.getUserId())
-                                    .orElseThrow();
-                            // Recheck under row lock; a concurrent failure may have locked the account.
-                            boolean auditAccepted;
-                            try {
-                                auditAccepted = securityAudit.recordSuccessfulLogin(user.getUserId(), request);
-                            } catch (RuntimeException auditFailure) { // NOPMD - Fail closed on any audit failure.
-                                org.springframework.security.core.context.SecurityContextHolder.clearContext();
-                                jakarta.servlet.http.HttpSession session = request.getSession(false);
-                                if (session != null) {
-                                    session.invalidate();
-                                }
-                                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-                                response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                                response.getWriter().write("{\"title\":\"Authentication Unavailable\",\"status\":503,"
-                                        + "\"detail\":\"Authentication is temporarily unavailable.\"}");
-                                return;
-                            }
-                            if (!auditAccepted) {
-                                org.springframework.security.core.context.SecurityContextHolder.clearContext();
-                                jakarta.servlet.http.HttpSession session = request.getSession(false);
-                                if (session != null) {
-                                    session.invalidate();
-                                }
-                                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                                response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                                response.getWriter().write("{\"title\":\"Authentication Failed\",\"status\":401,"
-                                        + "\"detail\":\"Invalid username or password.\"}");
-                                return;
-                            }
-                            jakarta.servlet.http.HttpSession authenticatedSession = request.getSession(true);
-                            long authenticatedAt = java.time.Instant.now().toEpochMilli();
-                            authenticatedSession.setAttribute("EPMS_PASSWORD_CHANGED_AT",
-                                    credential.getPasswordChangedAt().toInstant().toEpochMilli());
-                            authenticatedSession.setAttribute("EPMS_SESSION_STARTED_AT", authenticatedAt);
-                            authenticatedSession.setAttribute("EPMS_AUTHENTICATED_AT", authenticatedAt);
-                            authenticatedSession.setAttribute("EPMS_LAST_ACTIVITY_AT", authenticatedAt);
-                            authenticatedSession.setMaxInactiveInterval(SESSION_IDLE_SECONDS);
-                            handleLoginSuccess(request, response, authentication);
-                        })
+                        .successHandler(persistentSessions::login)
                         .failureHandler(failureHandler)
                 )
                 .logout(logout -> logout
                         .logoutUrl("/api/auth/logout")
                         .invalidateHttpSession(true)
                         .clearAuthentication(true)
-                        .logoutSuccessHandler(SecurityConfig::handleLogoutSuccess)
+                        .addLogoutHandler(persistentSessions::logout)
+                        .logoutSuccessHandler(persistentSessions::logoutSuccess)
                 )
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(
@@ -215,37 +167,6 @@ public class SecurityConfig {
                 new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
-    }
-
-    /**
-     * Returns HTTP 200 when authentication succeeds.
-     */
-    // Spring Security callback signature requires these parameters.
-    @SuppressWarnings(UNUSED_CALLBACK_PARAMETER)
-    private static void handleLoginSuccess(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            Authentication authentication) throws IOException {
-
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-
-        response.getWriter().write(
-                "{\"authenticated\":true}"
-        );
-    }
-
-    /**
-     * Returns HTTP 204 after logout.
-     */
-    // Spring Security callback signature requires these parameters.
-    @SuppressWarnings(UNUSED_CALLBACK_PARAMETER)
-    private static void handleLogoutSuccess(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            Authentication authentication) {
-
-        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
     /**

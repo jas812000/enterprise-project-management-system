@@ -1,5 +1,6 @@
 package com.jamesstevens.epms.organization.service;
 
+import com.jamesstevens.epms.testsupport.OrganizationFixtureCleanup;
 import com.jamesstevens.epms.common.exception.ResourceConflictException;
 import com.jamesstevens.epms.common.exception.ResourceNotFoundException;
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
@@ -14,6 +15,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,9 +39,21 @@ class OrganizationServiceTest {
     @Autowired
     private OrganizationRepository organizationRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     @BeforeEach
     void cleanDatabase() {
-        organizationRepository.deleteAllInBatch();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            for (UUID organizationId : jdbcTemplate.queryForList(
+                    "SELECT organization_id FROM organizations", UUID.class)) {
+                OrganizationFixtureCleanup.removeDefaultSections(jdbcTemplate, organizationId);
+            }
+            organizationRepository.deleteAllInBatch();
+        });
     }
 
     @Test

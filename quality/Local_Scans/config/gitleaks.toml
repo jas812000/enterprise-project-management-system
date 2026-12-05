@@ -25,3 +25,13 @@ paths = [
     '''(^|/)dist(/|$)''',
     '''(^|/)build(/|$)''',
 ]
+
+# IntelliJ workspace map keys are UUIDs, not API credentials.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "IntelliJ workspace UUID map keys only"
+condition = "AND"
+regexTarget = "match"
+paths = ['''(^|[\\/])\.idea[\\/]workspace\.xml$''']
+regexes = ['''(?i)^key\s*=\s*"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"?$''']

@@ -1,5 +1,6 @@
 package com.jamesstevens.epms.security.service;
 
+import com.jamesstevens.epms.testsupport.OrganizationFixtureCleanup;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
@@ -116,6 +117,7 @@ class DeferredCredentialScreeningServiceIntegrationTest {
                 jdbc.update("DELETE FROM password_screening_outages WHERE outage_id = ?", outageId);
             }
             jdbc.update("DELETE FROM users WHERE user_id = ?", ids.userId());
+            OrganizationFixtureCleanup.removeDefaultSections(jdbc, ids.organizationId());
             jdbc.update("DELETE FROM organizations WHERE organization_id = ?", ids.organizationId());
         });
     }

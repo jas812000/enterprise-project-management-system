@@ -27,3 +27,7 @@ ALTER ROLE epms_bootstrap_runtime PASSWORD 'bootstrap-test-only-local-container-
 
 -- Session-B2B: restricted authentication function owner for isolated PostgreSQL tests.
 CREATE ROLE epms_auth_function_owner NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+-- Dedicated scanner identity for disposable integration databases only.
+CREATE ROLE epms_attachment_scanner LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE epms_attachment_scanner PASSWORD 'scanner-test-only-local-container-password';

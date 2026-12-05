@@ -53,6 +53,7 @@ public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
                     continueChain = true;
                 }
             } catch (RuntimeException unavailable) { // NOPMD - Fail closed for any rate-limit/audit failure.
+                logger.warn("Authentication rate-limit or rate-limit audit operation unavailable");
                 respond(response, SERVICE_UNAVAILABLE, "Authentication Unavailable",
                         "Authentication is temporarily unavailable.");
             }

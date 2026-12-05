@@ -64,7 +64,7 @@ class TeamProtectedOperationsIntegrationTest {
             } finally {
                 execute(c, "RESET ROLE");
             }
-            assertTrue(flag(c, "SELECT count(*)=35 FROM public.security_role_permissions"));
+            assertTrue(flag(c, "SELECT count(*)=50 FROM public.security_role_permissions"));
         }
     }
 

@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.jspecify.annotations.NonNull;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -87,12 +86,8 @@ public class EpmsUserDetailsService implements UserDetailsService {
             throw authenticationFailure();
         }
 
-        return org.springframework.security.core.userdetails.User
-                .withUsername(user.getEmail())
-                .password(credential.getPasswordHash())
-                .disabled(!user.isActive() || user.isArchived())
-                .authorities(List.of())
-                .build();
+        return new EpmsAuthenticatedPrincipal(user.getEmail(), credential.getPasswordHash(),
+                user.isActive() && !user.isArchived(), user.getUserId(), credential.getPasswordChangedAt());
     }
 
     private static UsernameNotFoundException authenticationFailure() {
