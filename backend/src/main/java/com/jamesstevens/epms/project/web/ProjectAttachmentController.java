@@ -31,6 +31,7 @@ public class ProjectAttachmentController {
     private static final String PROJECT = "projectId";
     private static final String ITEM = "itemId";
     private static final String ATTACHMENT = "attachmentId";
+    private static final String FILE_PARAM = "file";
     private final ProjectCollaborationService service;
 
     @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
@@ -42,7 +43,7 @@ public class ProjectAttachmentController {
     @PostMapping(value = "/events/{eventId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> upload(@PathVariable(EVENT) UUID event,
-                                         @RequestParam("file") MultipartFile file) throws IOException {
+                                         @RequestParam(FILE_PARAM) MultipartFile file) throws IOException {
         return json(service.upload(event, file.getOriginalFilename(), file.getContentType(), bytes(file)));
     }
 
@@ -53,7 +54,7 @@ public class ProjectAttachmentController {
 
     @PostMapping(value = "/projects/{projectId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<String> uploadProject(@PathVariable(PROJECT) UUID project,
-                                                @RequestParam("file") MultipartFile file) throws IOException {
+                                                @RequestParam(FILE_PARAM) MultipartFile file) throws IOException {
         return json(service.uploadGeneral(project, null, file.getOriginalFilename(),
                 file.getContentType(), bytes(file)));
     }
@@ -65,7 +66,7 @@ public class ProjectAttachmentController {
 
     @PostMapping(value = "/projects/{projectId}/calendar/{itemId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<String> uploadCalendar(@PathVariable(PROJECT) UUID project, @PathVariable(ITEM) UUID item,
-                                                 @RequestParam("file") MultipartFile file) throws IOException {
+                                                 @RequestParam(FILE_PARAM) MultipartFile file) throws IOException {
         return json(service.uploadGeneral(project, item, file.getOriginalFilename(),
                 file.getContentType(), bytes(file)));
     }
@@ -73,6 +74,17 @@ public class ProjectAttachmentController {
     @GetMapping("/projects/{projectId}/calendar/{itemId}")
     public ResponseEntity<String> listCalendar(@PathVariable(PROJECT) UUID project, @PathVariable(ITEM) UUID item) {
         return json(service.generalAttachments(project, item));
+    }
+
+    @PostMapping(value = "/projects/{projectId}/tasks/{taskId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<String> uploadTask(@PathVariable(PROJECT) UUID project, @PathVariable("taskId") UUID task,
+                                             @RequestParam(FILE_PARAM) MultipartFile file) throws IOException {
+        return json(service.uploadTask(project, task, file.getOriginalFilename(), file.getContentType(), bytes(file)));
+    }
+
+    @GetMapping("/projects/{projectId}/tasks/{taskId}")
+    public ResponseEntity<String> listTask(@PathVariable(PROJECT) UUID project, @PathVariable("taskId") UUID task) {
+        return json(service.taskAttachments(project, task));
     }
 
     public record RetentionRequest(@NotBlank @Size(max = 500) String reason) implements ProjectStrictRequest { }

@@ -78,6 +78,16 @@ public class ProjectCollaborationRepository {
                 String.class, actor, project, item);
     }
 
+    public String uploadTask(UUID actor, UUID project, UUID task, String filename, String media, byte[] content) {
+        return jdbc.queryForObject("SELECT public.epms_task_attachment_upload(?,?,?,?,?,?)",
+                String.class, actor, project, task, filename, media, content);
+    }
+
+    public String taskAttachments(UUID actor, UUID project, UUID task) {
+        return jdbc.queryForObject("SELECT public.epms_task_attachment_list(?,?,?)",
+                String.class, actor, project, task);
+    }
+
     public String retention(UUID actor, UUID attachment, String action, String reason) {
         return jdbc.queryForObject("SELECT public.epms_project_attachment_retention(?,?,?,?)",
                 String.class, actor, attachment, action, reason);

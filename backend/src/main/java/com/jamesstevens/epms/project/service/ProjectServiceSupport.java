@@ -15,11 +15,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /** Shared trusted actor resolution and sanitized database failure translation. */
-final class ProjectServiceSupport {
+public final class ProjectServiceSupport {
     private ProjectServiceSupport() {
     }
 
-    /* default */ static UUID actorId(UserRepository users) {
+    public static UUID actorId(UserRepository users) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (authentication == null || !authentication.isAuthenticated()
@@ -37,7 +37,7 @@ final class ProjectServiceSupport {
         return user.getUserId();
     }
 
-    /* default */ static <T> T execute(Supplier<T> action) {
+    public static <T> T execute(Supplier<T> action) {
         try {
             return action.get();
         } catch (DataAccessException exception) {

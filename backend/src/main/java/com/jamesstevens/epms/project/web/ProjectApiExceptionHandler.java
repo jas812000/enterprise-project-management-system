@@ -2,6 +2,8 @@ package com.jamesstevens.epms.project.web;
 
 import com.jamesstevens.epms.common.exception.ResourceConflictException;
 import com.jamesstevens.epms.common.exception.ResourceNotFoundException;
+import com.jamesstevens.epms.task.web.TaskCommandController;
+import com.jamesstevens.epms.task.web.TaskReportController;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
@@ -29,7 +31,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         OrganizationMessageController.class,
         ProjectCalendarSettingsController.class,
         ProjectAttachmentController.class,
-        ProjectPortfolioController.class
+        ProjectPortfolioController.class,
+        TaskCommandController.class,
+        TaskReportController.class
 })
 public class ProjectApiExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})
