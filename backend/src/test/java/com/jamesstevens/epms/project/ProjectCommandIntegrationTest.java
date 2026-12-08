@@ -2035,6 +2035,7 @@ class ProjectCommandIntegrationTest {
         assertTrue(readiness(manager, project).contains("NOT_PENDING_SETUP"));
         verifyTaskDefinitions(c, project, manager, teamAdmin);
         verifyTaskAssignments(c, project, manager, teamAdmin);
+        verifyProjectLabels(c, project, manager, teamAdmin);
         verifyLifecycleCommands(c, project, manager, assurance, admin, teamAdmin, formerCreator);
         long operationalVersion = currentVersion(c, project);
         // Exercise the V69 operational scheduling route on a genuinely finalized Project.
@@ -2051,6 +2052,135 @@ class ProjectCommandIntegrationTest {
         verifyEvidenceRaces(c, organizationId, teamAdmin, project);
         verifyManagerReplacement(c, organizationId, admin, teamAdmin, manager, formerCreator, project);
 
+    }
+
+    private static final String LABEL_CATALOG = "SELECT public.epms_label_catalog(?,?,?,?,?,?,?,?,?,?)";
+    private static final String TASK_LABEL = "SELECT public.epms_task_label_command(?,?,?,?,?,?)";
+    private static final String LABEL_BOARD = "SELECT public.epms_task_board_sorted(?,?,?,?,?,?,?,?,?,?)";
+
+    private static void verifyProjectLabels(Connection c, UUID project, UUID manager, UUID outsider)
+            throws Exception {
+        JdbcTemplate jdbc = runtimeJdbc();
+        Callable<String> create = () -> jdbc.queryForObject(LABEL_CATALOG, String.class, manager, project,
+                "CREATE", null, null, "Concurrency probe", null, null, null, null);
+        assertEquals(List.of("23505", "OK"), race(create, create));
+        UUID participation = id(c, "SELECT participation_id FROM public.project_team_participations "
+                + "WHERE project_id=? AND team_function_code='DEVELOPMENT' AND ended_at IS NULL LIMIT 1", project);
+        UUID lead = id(c, "SELECT l.user_id FROM public.project_team_participations p "
+                + "JOIN public.team_leadership_assignments l ON l.team_id=p.team_id "
+                + "WHERE p.participation_id=? AND l.ended_at IS NULL", participation);
+        c.setAutoCommit(false);
+        try {
+            UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", project);
+            UUID team = id(c, "SELECT team_id FROM public.project_team_participations WHERE participation_id=?",
+                    participation);
+            UUID member = acceptanceMember(c, org, "LabelFixtureMember");
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertNotNull(scalar(c, "SELECT public.epms_team_command_join_member(?,?,?,?)",
+                    outsider, team, member, "Label read-only member fixture"));
+            UUID task = createAssignmentTask(c, project, manager, participation, "Label fixture");
+            UUID label = verifyLabelCatalog(c, project, manager, lead, outsider);
+            verifyLabelAssignments(c, project, manager, lead, outsider, task, label);
+            verifyCrossProjectLabel(c, project, manager, task);
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, "SELECT count(*)=2 AND count(*) FILTER(WHERE removed_at IS NULL)=1 "
+                    + "FROM public.task_labels WHERE task_id=? AND label_id=?", task, label));
+            assertTrue(flag(c, "SELECT count(*)=3 FROM public.label_history WHERE task_id=?", task));
+            assertTrue(flag(c, "SELECT count(*)=1 FROM public.label_history WHERE label_id=? "
+                    + "AND operation='UPDATE' AND old_snapshot->>'name'='Security Review'", label));
+            for (String table : List.of("labels", "task_labels", "label_history")) {
+                assertTrue(flag(c, "SELECT NOT has_table_privilege('epms_rbac_runtime',?, "
+                        + "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')", "public." + table));
+            }
+            assertTrue(flag(c, "SELECT count(*)=2 FROM pg_constraint WHERE conrelid='public.task_labels'::regclass "
+                    + "AND confrelid IN ('public.tasks'::regclass,'public.labels'::regclass) AND convalidated"));
+            expectCollaborationState(c, "42501", "DELETE FROM public.label_history WHERE false");
+            UUID active = id(c, "SELECT label_id FROM public.labels WHERE project_id=? AND name='Security Reviews'",
+                    project);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            verifyLabelCardinality(c, project, manager, member, task, label, active, participation);
+        } finally {
+            c.rollback();
+            c.setAutoCommit(true);
+        }
+    }
+
+    private static void verifyLabelCardinality(Connection c, UUID project, UUID manager, UUID member,
+            UUID task, UUID archived, UUID active, UUID participation) throws SQLException {
+        assertNotNull(scalar(c, LABEL_CATALOG, member, project, "LIST", null, null, null, null, null, null, null));
+        assertNull(scalar(c, TASK_LABEL, member, project, task, "ASSIGN", active, 3L));
+        assertNull(scalar(c, TASK_LABEL, member, project, task, "REMOVE", archived, 3L));
+        UUID otherTask = createAssignmentTask(c, project, manager, participation, "Second label fixture");
+        assertNotNull(scalar(c, TASK_LABEL, manager, project, task, "ASSIGN", active, 3L));
+        assertNotNull(scalar(c, TASK_LABEL, manager, project, otherTask, "ASSIGN", active, 0L));
+        assertEquals(2, ((Number) scalar(c, "SELECT jsonb_array_length(public.epms_task_label_command(?,?,?,?,?,?)::jsonb)",
+                member, project, task, "LIST", null, null)).intValue());
+        assertEquals(2, ((Number) scalar(c, "SELECT (public.epms_task_board_sorted(?,?,?,?,?,?,?,?,?,?)::jsonb"
+                + "->>'total')::integer", member, project, null, null, null, false, 1, 0, "DUE", active)).intValue());
+        assertNotNull(scalar(c, TASK_LABEL, manager, project, task, "REMOVE", archived, 4L));
+    }
+
+    private static void verifyCrossProjectLabel(Connection c, UUID project, UUID manager, UUID task)
+            throws SQLException {
+        UUID other = id(c, "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
+                manager, "CREATE", null, null, "Foreign label project", null, null, null, null);
+        execute(c, "SET LOCAL ROLE epms_rbac_function_owner");
+        UUID foreignLabel = id(c, """
+                INSERT INTO public.labels(organization_id,project_id,name,created_by_user_id,updated_by_user_id)
+                SELECT organization_id,project_id,'Infrastructure',?,? FROM public.projects WHERE project_id=?
+                RETURNING label_id
+                """, manager, manager, other);
+        expectCollaborationState(c, "23503", """
+                INSERT INTO public.task_labels(organization_id,project_id,task_id,label_id,created_by_user_id)
+                SELECT organization_id,project_id,task_id,?,? FROM public.tasks WHERE task_id=?
+                RETURNING task_label_id
+                """, foreignLabel, manager, task);
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertNull(scalar(c, TASK_LABEL, manager, project, task, "ASSIGN", foreignLabel, 3L));
+        assertNull(scalar(c, LABEL_BOARD, manager, project, null, null, null, false, 10, 0, "DUE", foreignLabel));
+    }
+
+    private static UUID verifyLabelCatalog(Connection c, UUID project, UUID manager, UUID lead, UUID outsider)
+            throws SQLException {
+        assertNull(scalar(c, LABEL_CATALOG, outsider, project, "LIST", null, null, null, null, null, null, null));
+        assertNull(scalar(c, LABEL_CATALOG, lead, project, "CREATE", null, null, "Denied", null, null, null, null));
+        UUID label = id(c, "SELECT (public.epms_label_catalog(?,?,?,?,?,?,?,?,?,?)::jsonb->>'label_id')::uuid",
+                manager, project, "CREATE", null, null, "  Security   Review  ", null, "#aabbcc", null, null);
+        assertTrue(String.valueOf(scalar(c, LABEL_CATALOG, lead, project, "LIST", null, null, null, null, null, null, null))
+                .contains("Security Review"));
+        expectCollaborationState(c, "23505", LABEL_CATALOG, manager, project, "CREATE", null, null,
+                "security review", null, null, "Override cannot permit duplicate", null);
+        expectCollaborationState(c, "23514", LABEL_CATALOG, manager, project, "CREATE", null, null,
+                "Security Reviews", null, null, null, null);
+        assertNotNull(scalar(c, LABEL_CATALOG, manager, project, "CREATE", null, null,
+                "Security Reviews", null, null, "Different approved classification", null));
+        assertNotNull(scalar(c, LABEL_CATALOG, manager, project, "UPDATE", label, 0L,
+                "Infrastructure", "Updated description", "#112233", null, null));
+        expectCollaborationState(c, "40001", LABEL_CATALOG, manager, project, "UPDATE", label, 0L,
+                "Stale", null, null, null, null);
+        return label;
+    }
+
+    private static void verifyLabelAssignments(Connection c, UUID project, UUID manager, UUID lead,
+            UUID outsider, UUID task, UUID label) throws SQLException {
+        assertNull(scalar(c, TASK_LABEL, outsider, project, task, "ASSIGN", label, 0L));
+        assertNull(scalar(c, TASK_LABEL, manager, project, task, "ASSIGN", UUID.randomUUID(), 0L));
+        assertNotNull(scalar(c, TASK_LABEL, lead, project, task, "ASSIGN", label, 0L));
+        expectCollaborationState(c, "23505", TASK_LABEL, manager, project, task, "ASSIGN", label, 1L);
+        expectCollaborationState(c, "40001", TASK_LABEL, manager, project, task, "REMOVE", label, 0L);
+        assertTrue(String.valueOf(scalar(c, LABEL_BOARD, lead, project, null, null, null, false, 10, 0, "DUE", label))
+                .contains(label.toString()));
+        assertNotNull(scalar(c, TASK_LABEL, manager, project, task, "REMOVE", label, 1L));
+        assertEquals("[]", scalar(c, TASK_LABEL, lead, project, task, "LIST", null, null));
+        assertNotNull(scalar(c, TASK_LABEL, manager, project, task, "ASSIGN", label, 2L));
+        assertNotNull(scalar(c, LABEL_CATALOG, manager, project, "ARCHIVE", label, 1L,
+                null, null, null, null, "Retired classification"));
+        assertTrue(String.valueOf(scalar(c, TASK_LABEL, lead, project, task, "LIST", null, null))
+                .contains(label.toString()));
+        expectCollaborationState(c, "23514", TASK_LABEL, manager, project, task, "ASSIGN", label, 3L);
+        expectCollaborationState(c, "23505", LABEL_CATALOG, manager, project, "CREATE", null, null,
+                "Infrastructure", null, null, null, null);
+        assertNull(scalar(c, LABEL_BOARD, outsider, project, null, null, null, false, 10, 0, "DUE", label));
     }
 
     private static void verifyTaskAssignments(Connection c, UUID project, UUID manager, UUID securityAdmin)

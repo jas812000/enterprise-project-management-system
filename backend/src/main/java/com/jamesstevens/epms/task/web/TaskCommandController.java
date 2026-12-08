@@ -108,8 +108,9 @@ public class TaskCommandController {
                         @RequestParam(required = false) String column, @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "false") boolean includeCancelled,
                         @RequestParam(defaultValue = "100") int limit, @RequestParam(defaultValue = "0") int offset,
-                        @RequestParam(defaultValue = "DUE") String sort) {
-        return service.board(project, team, column, search, includeCancelled, limit, offset, sort);
+                        @RequestParam(defaultValue = "DUE") String sort,
+                        @RequestParam(required = false) UUID label) {
+        return service.board(project, team, column, search, includeCancelled, limit, offset, sort, label);
     }
 
     @PostMapping("/{task}/dependencies/remove")

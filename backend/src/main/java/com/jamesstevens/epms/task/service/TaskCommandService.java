@@ -89,10 +89,10 @@ public class TaskCommandService {
     }
 
     public String board(UUID project, UUID team, String column, String search, boolean includeCancelled,
-                        int limit, int offset, String sort) {
+                        int limit, int offset, String sort, UUID label) {
         UUID actor = ProjectServiceSupport.actorId(users);
         return authorized(ProjectServiceSupport.execute(() -> commands.board(actor, project, team, column, search,
-                includeCancelled, limit, offset, sort)));
+                includeCancelled, limit, offset, sort, label)));
     }
 
     public String report(UUID project, String mode, int limit, int offset) {
