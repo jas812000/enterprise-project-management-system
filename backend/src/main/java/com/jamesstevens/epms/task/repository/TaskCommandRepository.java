@@ -73,9 +73,9 @@ public class TaskCommandRepository {
     }
 
     public String board(UUID actor, UUID project, UUID team, String column, String search,
-                        boolean includeCancelled, int limit, int offset, String sort) {
-        return jdbc.queryForObject("SELECT public.epms_task_board_sorted(?,?,?,?,?,?,?,?,?)", String.class,
-                actor, project, team, column, search, includeCancelled, limit, offset, sort);
+                        boolean includeCancelled, int limit, int offset, String sort, UUID label) {
+        return jdbc.queryForObject("SELECT public.epms_task_board_sorted(?,?,?,?,?,?,?,?,?,?)", String.class,
+                actor, project, team, column, search, includeCancelled, limit, offset, sort, label);
     }
 
     public String report(UUID actor, UUID project, String mode, int limit, int offset) {

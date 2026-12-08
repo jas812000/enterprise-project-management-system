@@ -222,6 +222,20 @@ A task may have multiple labels, allowing its work to be categorized in more tha
 
 Labels can be used for categories such as the type of work, area of responsibility, or other project-specific classifications.
 
+Phase 15 approved policy: labels have a required name (100 characters maximum), optional description and optional
+`#RRGGBB` color. Names are whitespace-normalized, case-insensitively unique within their Project (including archived
+labels), and confusingly similar names require a Project Manager's documented override. An exact duplicate cannot be
+overridden. The effective Project Manager manages the catalog; current participating Development Team Leads may
+assign/remove labels only for their own Team's Tasks, and eligible Members have read-only access to their Project catalog
+and their Team's Task labels. Existing Task definition authorization and lifecycle rules also govern label assignment and
+removal. Catalog writes are limited to finalized Projects in PLANNED, IN_PROGRESS or RETURNED. Archival requires a reason,
+prevents new assignments, preserves existing associations, and does not release the name. Existing assignments can be
+removed from an archived label where the Task remains editable. Label edits and Task-label mutations require current
+versions. Assignment/removal preserves attributed temporal history and label snapshots, including names at the time of
+the operation. The Task Board includes current associations (with archive flags) and an optional project-scoped label ID
+filter applied before pagination and counts. No permanent label deletion or cross-project assignment is available.
+
+
 ## 8. Business Workflows
 
 ### Project Creation and Finalization

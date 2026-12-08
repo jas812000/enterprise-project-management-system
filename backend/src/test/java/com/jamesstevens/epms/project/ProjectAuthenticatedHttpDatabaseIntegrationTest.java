@@ -1858,6 +1858,56 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyTaskReportingHttp(manager, system, path);
         verifyTaskLifecycleHttp(manager, system, path, task, prerequisite);
         verifyTaskBoardHttp(manager, system, path, task);
+        verifyLabelHttp(manager, lead, system, project, path, body);
+    }
+
+    private void verifyLabelHttp(MockHttpSession manager, MockHttpSession lead, MockHttpSession outsider,
+            UUID project, String tasks, String taskBody) throws Exception {
+        String catalog = "/api/projects/" + project + "/labels";
+        String body = "{\"name\":\"Backend category\",\"colorHex\":\"#AABBCC\"}";
+        mvc.perform(post(catalog).session(lead).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(catalog).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(catalog).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(0));
+        UUID label = fixtures.queryForObject("SELECT label_id FROM public.labels WHERE project_id=? AND name=?",
+                UUID.class, project, "Backend category");
+        assertNotNull(label);
+        mvc.perform(get(catalog).session(lead)).andExpect(status().isOk());
+        mvc.perform(get(catalog).session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(post(catalog).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        mvc.perform(put(catalog + "/" + label).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"name\":\"Backend category\",\"description\":\"Updated\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        String title = "Label HTTP fixture";
+        mvc.perform(post(tasks).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(taskBody.replace("HTTP Task one", title))).andExpect(status().isCreated());
+        UUID task = fixtures.queryForObject("SELECT task_id FROM public.tasks WHERE project_id=? AND title=?",
+                UUID.class, project, title);
+        assertNotNull(task);
+        String path = tasks + "/" + task + "/labels";
+        String assignment = path + "/" + label;
+        String version = "{\"version\":0}";
+        mvc.perform(post(assignment).session(outsider).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(version)).andExpect(status().isForbidden());
+        mvc.perform(post(assignment).session(lead).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(version)).andExpect(status().isCreated()).andExpect(jsonPath("$.task_version").value(1));
+        mvc.perform(get(path).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].label_id").value(label.toString()));
+        mvc.perform(get(tasks + "/board").param("label", label.toString()).session(lead))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.cards[0].labels[0].label_id").value(label.toString()));
+        mvc.perform(post(assignment + "/remove").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1}")).andExpect(status().isOk());
+        mvc.perform(post(catalog + "/" + label + "/archive").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"version\":1,\"reason\":\"Retired\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.is_archived").value(true));
+        postWorkflow(tasks + "/" + task + "/lifecycle", manager,
+                "{\"version\":2,\"operation\":\"CANCEL\",\"reasonCode\":\"OTHER\",\"comment\":\"Close fixture\"}", 200);
+        mvc.perform(post(assignment).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":3}")).andExpect(status().isConflict());
     }
 
     private void verifyTaskReportingHttp(MockHttpSession manager, MockHttpSession outsider, String path)
