@@ -1,0 +1,32 @@
+name: epms-scanner
+services:
+  clamav:
+    image: clamav/clamav:1.5
+    container_name: epms-clamav-secure
+    volumes:
+      - signatures:/var/lib/clamav
+    networks:
+      - scanner
+  tls:
+    build: .
+    container_name: epms-clamav-tls
+    user: "${EPMS_SCANNER_UID:-65534}:${EPMS_SCANNER_GID:-65534}"
+    depends_on:
+      clamav:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3311:3311"
+    volumes:
+      - "${HOME}/.config/epms/clamav-tls/server.crt:/run/epms/server.crt:ro"
+      - "${HOME}/.config/epms/clamav-tls/server.key:/run/epms/server.key:ro"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - scanner
+networks:
+  scanner:
+volumes:
+  signatures:

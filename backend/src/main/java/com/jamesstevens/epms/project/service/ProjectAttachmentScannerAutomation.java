@@ -30,7 +30,7 @@ public final class ProjectAttachmentScannerAutomation {
             @Value("${epms.project.attachments.scanner.jdbc-url}") String url,
             @Value("${epms.project.attachments.scanner.username}") String username,
             @Value("${epms.project.attachments.scanner.password}") String password,
-            @Value("${epms.project.attachments.scanner.port:3310}") int port) {
+            @Value("${epms.project.attachments.scanner.port:3311}") int port) {
         if (!"epms_attachment_scanner".equals(username)) {
             throw new IllegalStateException("Dedicated attachment scanner identity required");
         }
