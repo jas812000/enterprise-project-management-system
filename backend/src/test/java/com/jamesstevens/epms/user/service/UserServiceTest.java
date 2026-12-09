@@ -10,6 +10,7 @@ import com.jamesstevens.epms.user.dto.UserResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>Tests execute against a PostgreSQL 18 container with
  * the application's Flyway migrations applied.</p>
  */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest
 @Testcontainers
 class UserServiceTest {

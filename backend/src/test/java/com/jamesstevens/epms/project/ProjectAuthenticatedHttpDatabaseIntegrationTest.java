@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -66,6 +67,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Real login and protected Project governance HTTP operations in disposable PostgreSQL. */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
@@ -1871,6 +1873,9 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(post(catalog).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(0));
+        mvc.perform(post(catalog).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Invalid color fixture\",\"colorHex\":\"red\"}"))
+                .andExpect(status().isBadRequest());
         UUID label = fixtures.queryForObject("SELECT label_id FROM public.labels WHERE project_id=? AND name=?",
                 UUID.class, project, "Backend category");
         assertNotNull(label);
@@ -1881,6 +1886,9 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(put(catalog + "/" + label).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":0,\"name\":\"Backend category\",\"description\":\"Updated\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put(catalog + "/" + label).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"name\":\"Backend category\"}"))
+                .andExpect(status().isConflict());
         String title = "Label HTTP fixture";
         mvc.perform(post(tasks).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(taskBody.replace("HTTP Task one", title))).andExpect(status().isCreated());
@@ -1900,7 +1908,11 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.cards[0].labels[0].label_id").value(label.toString()));
         mvc.perform(post(assignment + "/remove").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":1}")).andExpect(status().isOk());
+                .content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(post(assignment + "/remove").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(version)).andExpect(status().isConflict());
+        mvc.perform(post(assignment + "/remove").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1}")).andExpect(status().isOk()).andExpect(jsonPath("$.task_version").value(2));
         mvc.perform(post(catalog + "/" + label + "/archive").session(manager).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"version\":1,\"reason\":\"Retired\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.is_archived").value(true));

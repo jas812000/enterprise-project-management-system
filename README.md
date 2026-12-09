@@ -2,33 +2,144 @@
 
 The Enterprise Project Management System (EPMS) is an organization-based project management application being developed as a portfolio-quality full-stack system using modern enterprise Java technologies.
 
-EPMS is a single-organization application: each deployed instance serves one organization. Teams and users are implemented; projects, tasks, labels and broader project management capabilities remain part of the roadmap.
+EPMS is a single-organization application: each deployed instance serves one organization. Organization, user, security, Team, Project, Task and Label backend capabilities are implemented. Frontend integration and production deployment remain on the roadmap.
 
 ## Technology Stack
 
-- Java 25, Spring Boot 4.1.1, Spring Security, Spring Data JPA and Maven
-- PostgreSQL 18 and Flyway
-- JUnit, Mockito and Testcontainers
-- Docker for isolated database integration testing
-- React and Kubernetes: planned frontend and deployment technologies
+The following technologies support the implemented backend and its development
+workflow. Planned technologies are listed separately; they are not claims of
+completed functionality.
+
+### Backend development
+
+| Technology | Purpose in EPMS |
+| --- | --- |
+| Java 25 LTS | Primary backend language for typed domain models, business services and secure application logic. |
+| Spring Boot 4.1.3 | Application framework providing configuration, dependency injection and REST service infrastructure. |
+| Spring MVC | HTTP request routing, REST controllers and response handling. |
+| Spring Security | Authentication, session protection, CSRF protection and scoped authorization. |
+| Jakarta Bean Validation / Hibernate Validator | Validates incoming request data before business operations. |
+| Jackson | Serializes and deserializes JSON API messages. |
+| Spring Boot Actuator | Provides application health and operational endpoints. |
+| Maven and Maven Wrapper | Manage dependencies, compile Java, execute tests and package the application with a reproducible build entry point. |
+
+### Database and persistence
+
+| Technology | Purpose in EPMS |
+| --- | --- |
+| PostgreSQL 18 | Persistent relational database for application data, integrity constraints, transactions and protected SQL operations. |
+| Spring Data JPA | Repository abstraction for entity-based persistence. |
+| Hibernate ORM | Maps Java entities to relational tables and validates the mapped schema. |
+| PostgreSQL JDBC driver | Connects Java services to PostgreSQL, including protected database operations. |
+| HikariCP | Manages database connection pools, including separated restricted datasources. |
+| Flyway | Maintains versioned SQL migrations and validates their checksums. Migrations run independently of the web application under a dedicated database identity. |
+| Python 3 | Supports database administration, migration management, development automation and quality reporting. |
+
+### Security and document processing
+
+| Technology | Purpose in EPMS |
+| --- | --- |
+| ClamAV | Open-source antivirus engine that scans uploaded Project, Task and calendar event attachments for malware. |
+| Bouncy Castle | Cryptographic provider used by Spring Security's Argon2 password hashing implementation. |
+| Apache POI | Produces native Microsoft Excel (.xlsx) report exports. |
+| Apache PDFBox | Produces native PDF report exports. |
+
+#### ClamAV — antivirus and malware detection
+
+ClamAV reduces the risk of distributing malicious files through EPMS. Uploaded
+attachments enter quarantine before scanning; authorized download access requires
+a clean scan result and the applicable access permissions.
+
+- **Implementation:** ClamAV runs in the dedicated `epms-clamav` Docker container
+  (image `clamav/clamav:1.5`). In the local development environment, the EPMS
+  scanner client communicates with it through `127.0.0.1:3310`.
+- **Database security:** The attachment scanning worker uses a separate restricted
+  database identity, `epms_attachment_scanner`. It does not require database
+  administrator privileges. Automated scanning is opt-in through private runtime
+  configuration; starting the container alone does not enable the worker.
+- **Clean result:** The attachment may become available to authorized users.
+- **Infected result:** Download access remains blocked.
+- **Error or unavailable scanner:** EPMS fails closed; the attachment remains
+  quarantined rather than being treated as clean.
+- **Maintenance:** FreshClam updates malware signatures automatically. Scanner
+  readiness must be confirmed after startup or initialization.
+
+Malware scanning reduces risk but does not guarantee that a file is harmless.
+See [Daily Development Procedures](#daily-development-procedures) for startup,
+shutdown and status checks, and [Live attachment malware scanning](#live-attachment-malware-scanning)
+for acceptance testing and troubleshooting.
+
+### Automated testing
+
+| Technology | Purpose in EPMS |
+| --- | --- |
+| JUnit Jupiter | Executes automated unit and integration tests, including negative and boundary cases. |
+| Mockito | Substitutes or observes dependencies to verify isolated service behavior. |
+| Spring Boot Test / MockMvc | Verifies application contexts, HTTP request handling and security boundaries. |
+| Testcontainers | Creates disposable PostgreSQL instances for realistic integration and migration tests without modifying the persistent EPMS database. |
+| Maven Surefire | Executes the backend test suite and produces test reports. |
+| Docker Desktop | Provides the local container runtime for Testcontainers and ClamAV. |
+
+### Quality assurance and continuous integration
+
+The [Quality Gates Framework](quality/README.md) coordinates automated static
+analysis, security scanning and reports. Local checks are advisory; the required
+GitHub Actions quality gate enforces the pull request policy. The configured
+scope and enforcement rules differ between local and CI execution.
+
+| Tool | Purpose | Local status |
+| --- | --- | --- |
+| TruffleHog | Detects potentially exposed credentials and secrets. | Enabled |
+| Gitleaks | Detects secret patterns in source and Git history. | Enabled |
+| Checkstyle | Checks Java coding conventions against configured rules. | Enabled |
+| PMD | Identifies problematic Java source patterns and maintainability issues. | Enabled |
+| SpotBugs | Analyzes compiled Java bytecode for potential defects. | Enabled |
+| Pylint | Analyzes Python code for quality and maintainability issues. | Enabled |
+| Bandit | Identifies common Python security weaknesses. | Enabled |
+| Trivy | Detects known dependency vulnerabilities and other configured security findings. | Enabled |
+| HTMLHint | Checks HTML source against configured rules. | Disabled |
+| Stylelint | Checks CSS and related stylesheets against configured rules. | Disabled |
+
+GitHub Actions automates CI validation and pull request checks. Git and GitHub
+provide version control, feature branches and reviewed pull requests. For exact
+scanner configuration and execution instructions, see the Quality Gates
+documentation rather than assuming that every scanner runs in both environments.
+
+### Planned technologies and integrations
+
+| Technology | Intended purpose |
+| --- | --- |
+| OpenAPI and Postman | API documentation, request collections and API verification (Phase 17). |
+| React and TypeScript | Interactive, typed frontend development beginning in Phase 18. |
+| Kubernetes | Container orchestration and deployment management in a later phase. |
+
+Docker is already used for local testing and malware scanning; full application
+containerization and production deployment remain future work.
 
 ## Project Status
 
 **In Development**
 
-EPMS is currently under active development. Phase 12 (Team backend) has passed local
-technical acceptance and is undergoing pull request integration. Implemented backend
-capabilities include organization and user persistence, authentication and scoped RBAC,
-Team lifecycle, temporal membership, permanent and acting leadership, emergency
-succession, durable in-app notifications, critical alerts and confidential audit access.
-Automatic notification processing is opt-in; external email delivery is not implemented.
+EPMS is currently under active development. The Phase 16 backend testing release
+candidate has passed local technical acceptance. The backend includes organization
+and user persistence, authentication and scoped RBAC, Team lifecycle and leadership,
+Project and Task lifecycle operations, project-specific labels, collaboration,
+attachment quarantine and scanning, notifications, time tracking, calendar data,
+reporting and exports. Frontend integration and external email delivery are not
+implemented.
 
-The Phase 12 release candidate uses Flyway V1–V44. The comprehensive V44 Maven
-run reported 570 tests including one expected live-audit skip, with zero failures or
-errors. A separate live datasource audit passed; the final local Quality Gates reported
-zero findings and scanner errors. See the release acceptance record for approved
-limitations and deferred capabilities. The protected `main` branch requires the GitHub
-Actions `quality-gate` check and a pull request. Local success does not replace PR CI.
+The database migration baseline is Flyway V1–V141. Phase 16 added 56 tests, for
+674 distinct tests with passing evidence across the full regression, focused live
+scanner recovery and separate live datasource audit. These are combined results,
+not a single uninterrupted full-suite pass. All eight enabled local quality scanners
+passed; HTMLHint and Stylelint remain disabled. Local checks are advisory and do
+not replace the required pull request and GitHub Actions quality-gate check.
+
+Known limitations: the historical V31 Team activation failure has not been
+reproduced; its original cause remains unconfirmed. Three previously accepted
+embedded test-only dependency advisories remain subject to upstream remediation;
+36 unique IDE-reported CVEs were identified for coordinated dependency updates;
+post-upgrade verification and advisory refresh are required.
 
 ## Repository Structure
 
@@ -59,8 +170,30 @@ and the same PostgreSQL database on the encrypted DevDatabase volume.
    python3 /Volumes/DevDatabase/database.py start
    ```
 
-4. Confirm that PostgreSQL is running.
-5. Open IntelliJ and begin development.
+4. Start the existing ClamAV container:
+
+   ```sh
+   docker start epms-clamav
+   ```
+
+5. Confirm PostgreSQL is running and the expected Flyway version is reported:
+
+   ```zsh
+   python3 /Volumes/DevDatabase/database.py status
+   ```
+
+6. Verify ClamAV readiness:
+
+   ```sh
+   docker inspect --format '{{.State.Health.Status}}' epms-clamav
+   printf 'zPING\0' | nc -w 5 127.0.0.1 3310
+   ```
+
+   Expect `healthy` and `PONG`. If the scanner is initializing or updating its
+   signatures, repeat the readiness check before attachment scanning or live tests.
+   See [Live attachment malware scanning](#live-attachment-malware-scanning)
+   for troubleshooting.
+7. Open IntelliJ and begin development.
 
 ### Starting the Spring Boot backend
 
@@ -120,22 +253,43 @@ for database boundary verification.
 
 1. Save all changes and finish running tests and Quality Gates.
 2. Stop EPMS and close IntelliJ.
-3. Shut down the shared PostgreSQL database:
+3. Stop ClamAV:
+
+   ```sh
+   docker stop epms-clamav
+   ```
+
+4. Shut down the shared PostgreSQL database:
 
    ```zsh
    python3 /Volumes/DevDatabase/database.py stop
    ```
 
-4. Confirm that PostgreSQL has stopped cleanly.
-5. Safely eject all volumes on the external SSD before disconnecting it.
+5. Confirm that PostgreSQL has stopped cleanly.
+6. Safely eject all volumes on the external SSD before disconnecting it.
 
 **Important:** Never disconnect the external SSD while PostgreSQL is
 running. Do not start PostgreSQL through Homebrew services.
 
-### Database Status (Optional)
+### Service Status (Optional)
+
+PostgreSQL status and current Flyway version:
 
 ```zsh
 python3 /Volumes/DevDatabase/database.py status
+```
+
+ClamAV container status:
+
+```sh
+docker ps -a --filter name=epms-clamav
+```
+
+ClamAV readiness (when running):
+
+```sh
+docker inspect --format '{{.State.Health.Status}}' epms-clamav
+printf 'zPING\0' | nc -w 5 127.0.0.1 3310
 ```
 
 ## Documentation
@@ -185,8 +339,56 @@ cd backend
 ```
 
 Integration tests require Docker and use disposable PostgreSQL databases. The
-live datasource audit is separately opt-in and must target only the reviewed local
-configuration. See [Quality Gates](quality/README.md) for scanner procedures.
+standard verification may skip the opt-in live scanner and datasource checks.
+
+#### Live attachment malware scanning
+
+For live Project and Task attachment acceptance, start the existing local ClamAV
+container if it is stopped. From the EPMS repository root:
+
+```sh
+docker ps -a --filter name=epms-clamav
+docker start epms-clamav
+```
+
+Verify readiness before beginning Maven tests:
+
+```sh
+docker inspect --format '{{.State.Health.Status}}' epms-clamav
+printf 'zPING\0' | nc -w 5 127.0.0.1 3310
+```
+
+Expected responses are `healthy` and `PONG`. A TCP connection alone does not
+establish scanner readiness. Initial startup may include signature updates.
+If readiness fails, inspect `docker logs --tail 30 epms-clamav` before testing.
+Connection refused generally indicates an unavailable listener; an `ERROR` scan
+result instead of `CLEAN` may indicate scanner unavailability. EPMS fails closed:
+attachments remain quarantined when scanning cannot establish a clean result.
+Do not bypass scanning or expose the local scanner port to external networks.
+
+From the backend directory, with ClamAV ready:
+
+```sh
+./mvnw -Depms.test.clamav.port=3310 verify
+```
+
+The live datasource audit is separately opt-in and must target only the reviewed
+local configuration. From the backend directory, with the shared PostgreSQL
+instance running and the existing private environment sourced:
+
+```sh
+source ~/.config/epms/env
+./mvnw -Dtest=LiveDatasourceIdentityOptInTest -Depms.live.audit=true test
+```
+
+Never print or commit the private environment. From the repository root, execute
+local Quality Gates using the established launcher:
+
+```sh
+sh quality/Local_Scans/run-local-checks.sh
+```
+
+See [Quality Gates](quality/README.md) for scanner procedures.
 
 ### Routine migrations
 
