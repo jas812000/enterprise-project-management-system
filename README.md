@@ -40,6 +40,7 @@ completed functionality.
 | Technology | Purpose in EPMS |
 | --- | --- |
 | ClamAV | Open-source antivirus engine that scans uploaded Project, Task and calendar event attachments for malware. |
+| Stunnel | Provides the authenticated TLS endpoint for encrypted attachment transfers between EPMS and the local ClamAV environment. |
 | Bouncy Castle | Cryptographic provider used by Spring Security's Argon2 password hashing implementation. |
 | Apache POI | Produces native Microsoft Excel (.xlsx) report exports. |
 | Apache PDFBox | Produces native PDF report exports. |
@@ -50,9 +51,12 @@ ClamAV reduces the risk of distributing malicious files through EPMS. Uploaded
 attachments enter quarantine before scanning; authorized download access requires
 a clean scan result and the applicable access permissions.
 
-- **Implementation:** ClamAV runs in the dedicated `epms-clamav` Docker container
-  (image `clamav/clamav:1.5`). In the local development environment, the EPMS
-  scanner client communicates with it through `127.0.0.1:3310`.
+- **Implementation:** ClamAV runs in a dedicated Docker Compose environment (image
+  `clamav/clamav:1.5`). Stunnel terminates authenticated TLS at `127.0.0.1:3311`
+  and forwards requests on the dedicated Docker network. The raw clamd port
+  is not published to the host. Java trusts only the configured local scanner
+  certificate and verifies the endpoint identity before sending attachment bytes.
+  See [Secure ClamAV operation](docs/clamav-secure-transport.md).
 - **Database security:** The attachment scanning worker uses a separate restricted
   database identity, `epms_attachment_scanner`. It does not require database
   administrator privileges. Automated scanning is opt-in through private runtime
@@ -138,8 +142,8 @@ not replace the required pull request and GitHub Actions quality-gate check.
 Known limitations: the historical V31 Team activation failure has not been
 reproduced; its original cause remains unconfirmed. Three previously accepted
 embedded test-only dependency advisories remain subject to upstream remediation;
-36 unique IDE-reported CVEs were identified for coordinated dependency updates;
-post-upgrade verification and advisory refresh are required.
+36 unique IDE-reported CVEs were addressed through coordinated dependency upgrades;
+post-upgrade verification passed and refreshed IntelliJ analysis reported no vulnerabilities.
 
 ## Repository Structure
 
@@ -170,10 +174,10 @@ and the same PostgreSQL database on the encrypted DevDatabase volume.
    python3 /Volumes/DevDatabase/database.py start
    ```
 
-4. Start the existing ClamAV container:
+4. Start the secure ClamAV and stunnel services from the repository root:
 
    ```sh
-   docker start epms-clamav
+   EPMS_SCANNER_UID="$(id -u)" EPMS_SCANNER_GID="$(id -g)" docker compose -f docker/clamav/compose.yaml up -d
    ```
 
 5. Confirm PostgreSQL is running and the expected Flyway version is reported:
@@ -185,11 +189,11 @@ and the same PostgreSQL database on the encrypted DevDatabase volume.
 6. Verify ClamAV readiness:
 
    ```sh
-   docker inspect --format '{{.State.Health.Status}}' epms-clamav
-   printf 'zPING\0' | nc -w 5 127.0.0.1 3310
+   docker inspect --format '{{.State.Health.Status}}' epms-clamav-secure
+   python3 docker/clamav/probe.py
    ```
 
-   Expect `healthy` and `PONG`. If the scanner is initializing or updating its
+   Expect `healthy` and `PASS: authenticated TLS PONG`. If the scanner is initializing or updating its
    signatures, repeat the readiness check before attachment scanning or live tests.
    See [Live attachment malware scanning](#live-attachment-malware-scanning)
    for troubleshooting.
@@ -256,7 +260,7 @@ for database boundary verification.
 3. Stop ClamAV:
 
    ```sh
-   docker stop epms-clamav
+   docker compose -f docker/clamav/compose.yaml stop
    ```
 
 4. Shut down the shared PostgreSQL database:
@@ -282,14 +286,14 @@ python3 /Volumes/DevDatabase/database.py status
 ClamAV container status:
 
 ```sh
-docker ps -a --filter name=epms-clamav
+docker compose -f docker/clamav/compose.yaml ps -a
 ```
 
 ClamAV readiness (when running):
 
 ```sh
-docker inspect --format '{{.State.Health.Status}}' epms-clamav
-printf 'zPING\0' | nc -w 5 127.0.0.1 3310
+docker inspect --format '{{.State.Health.Status}}' epms-clamav-secure
+python3 docker/clamav/probe.py
 ```
 
 ## Documentation
@@ -343,24 +347,25 @@ standard verification may skip the opt-in live scanner and datasource checks.
 
 #### Live attachment malware scanning
 
-For live Project and Task attachment acceptance, start the existing local ClamAV
-container if it is stopped. From the EPMS repository root:
+For live Project and Task attachment acceptance, start the secure local scanner
+services if stopped. Provision the per-machine certificate first as described in
+[Secure ClamAV operation](docs/clamav-secure-transport.md). From the EPMS repository root:
 
 ```sh
-docker ps -a --filter name=epms-clamav
-docker start epms-clamav
+docker compose -f docker/clamav/compose.yaml ps -a
+EPMS_SCANNER_UID="$(id -u)" EPMS_SCANNER_GID="$(id -g)" docker compose -f docker/clamav/compose.yaml up -d
 ```
 
 Verify readiness before beginning Maven tests:
 
 ```sh
-docker inspect --format '{{.State.Health.Status}}' epms-clamav
-printf 'zPING\0' | nc -w 5 127.0.0.1 3310
+docker inspect --format '{{.State.Health.Status}}' epms-clamav-secure
+python3 docker/clamav/probe.py
 ```
 
-Expected responses are `healthy` and `PONG`. A TCP connection alone does not
+Expected responses are `healthy` and `PASS: authenticated TLS PONG`. A TCP connection alone does not
 establish scanner readiness. Initial startup may include signature updates.
-If readiness fails, inspect `docker logs --tail 30 epms-clamav` before testing.
+If readiness fails, inspect `docker compose -f docker/clamav/compose.yaml logs --tail 30` before testing.
 Connection refused generally indicates an unavailable listener; an `ERROR` scan
 result instead of `CLEAN` may indicate scanner unavailability. EPMS fails closed:
 attachments remain quarantined when scanning cannot establish a clean result.
@@ -369,7 +374,7 @@ Do not bypass scanning or expose the local scanner port to external networks.
 From the backend directory, with ClamAV ready:
 
 ```sh
-./mvnw -Depms.test.clamav.port=3310 verify
+./mvnw -Depms.test.clamav.port=3311 verify
 ```
 
 The live datasource audit is separately opt-in and must target only the reviewed

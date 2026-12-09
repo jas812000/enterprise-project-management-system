@@ -5,12 +5,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 import java.util.concurrent.TimeUnit;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.TrustManagerFactory;
 
-/** Local clamd INSTREAM client. An incomplete or unknown response never releases content. */
+/** Authenticated local TLS clamd INSTREAM client. An incomplete or unknown response never releases content. */
 public final class ProjectClamAvClient {
+    private static final byte IPV4_LOOPBACK_FIRST_OCTET = 127;
     private static final int TIMEOUT_MS = 10_000;
     private static final int MAX_CONTENT = 1_048_576;
     private static final int MAX_RESPONSE = 1024;
@@ -18,20 +28,36 @@ public final class ProjectClamAvClient {
     private static final String ERROR = "ERROR";
     private static final String CLEAN_RESPONSE = "stream: OK";
     private final int port;
+    private final Path certificate;
 
     public ProjectClamAvClient(int port) {
+        this(port, Path.of(System.getProperty("epms.clamav.certificate",
+                Path.of(System.getProperty("user.home"), ".config", "epms",
+                        "clamav-tls", "server.crt").toString())));
+    }
+
+    /* default */ ProjectClamAvClient(int port, Path certificate) {
         if (port < 1 || port > MAX_PORT) {
             throw new IllegalArgumentException("Invalid clamd port");
         }
         this.port = port;
+        this.certificate = certificate;
     }
 
     public String scan(byte[] content) {
         String result = ERROR;
         if (content != null && content.length > 0 && content.length <= MAX_CONTENT) {
-            try (Socket socket = new Socket()) {
-                socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), TIMEOUT_MS);
+            try (SSLSocket socket = (SSLSocket) scannerContext().getSocketFactory().createSocket()) {
+                SSLParameters parameters = socket.getSSLParameters();
+                parameters.setEndpointIdentificationAlgorithm("HTTPS");
+                parameters.setProtocols(new String[] {"TLSv1.3", "TLSv1.2"});
+                socket.setSSLParameters(parameters);
+                // Docker publishes only IPv4 loopback; retain the IP certificate identity.
+                String loopback = InetAddress.getByAddress(
+                        new byte[] {IPV4_LOOPBACK_FIRST_OCTET, 0, 0, 1}).getHostAddress();
+                socket.connect(new InetSocketAddress(loopback, port), TIMEOUT_MS);
                 socket.setSoTimeout(TIMEOUT_MS);
+                socket.startHandshake();
                 try (DataOutputStream output = new DataOutputStream(socket.getOutputStream());
                         InputStream input = socket.getInputStream()) {
                     output.write("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII));
@@ -41,14 +67,30 @@ public final class ProjectClamAvClient {
                     output.flush();
                     result = readOutcome(socket, input);
                 }
-            } catch (IOException exception) {
+            } catch (IOException | GeneralSecurityException exception) {
                 result = ERROR;
             }
         }
         return result;
     }
 
-    private static String readOutcome(Socket socket, InputStream input) throws IOException {
+    private SSLContext scannerContext() throws IOException, GeneralSecurityException {
+        X509Certificate trusted;
+        try (InputStream input = Files.newInputStream(certificate)) {
+            trusted = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(input);
+        }
+        trusted.checkValidity();
+        KeyStore trustStore = KeyStore.getInstance(KeyStore.getDefaultType());
+        trustStore.load(null, null);
+        trustStore.setCertificateEntry("epms-clamav", trusted);
+        TrustManagerFactory trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        trust.init(trustStore);
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, trust.getTrustManagers(), null);
+        return context;
+    }
+
+    private static String readOutcome(SSLSocket socket, InputStream input) throws IOException {
         String result = ERROR;
         byte[] buffer = new byte[MAX_RESPONSE];
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MS);
