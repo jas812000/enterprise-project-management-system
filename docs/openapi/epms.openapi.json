@@ -37902,7 +37902,7 @@
           "reference_event_id",
           "occurred_at"
         ],
-        "description": "Database row returned as JSON by protected commands. DDL-derived fields; nullable columns remain present when returned. Certain fields are omitted according to authorization. Source: V109__protected_operational_delivery_evidence.sql V109 READ: external_evidence_id, evidence and reason are omitted together for external-evidence events when the reader is not a Delivery member. Recipient-only readers also omit attendees.",
+        "description": "Database row returned as JSON by protected commands. DDL-derived fields; nullable columns remain present when returned. Certain fields are omitted according to access rules. Source: migration V109 (protected operational delivery evidence). Read visibility: external_evidence_id, evidence and reason are omitted together for external-evidence events when the reader is not a Delivery member. Recipient-only readers also omit attendees.",
         "dependentRequired": {
           "external_evidence_id": [
             "evidence",

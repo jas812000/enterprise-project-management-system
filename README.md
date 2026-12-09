@@ -154,15 +154,15 @@ them in `x-verification-scope`; these include additional source/branch detail
 that was not exhaustively reviewed and runtime variants not independently
 executed. The `x-contract-source-index` is source navigation, not an exhaustive
 permission matrix. Representative runtime verification is not exhaustive.
-The final reconciliation corrects identified contract discrepancies without
-changing executable inputs. Final focused validation and mandatory PR CI
-remain required before release acceptance.
+The reconciliation corrects identified contract discrepancies without
+changing production application code. Final focused validation passed.
+Mandatory pull request CI checks remain required before merge.
 
 ### Planned technologies and integrations
 
 | Technology | Intended purpose |
 | --- | --- |
-| React and TypeScript | Interactive, typed frontend development beginning in Phase 18. |
+| React and TypeScript | Interactive, typed frontend development. |
 | Kubernetes | Container orchestration and deployment management in a later phase. |
 
 Docker is already used for local testing and malware scanning; full application
@@ -172,17 +172,16 @@ containerization and production deployment remain future work.
 
 **In Development**
 
-EPMS is currently under active development. The Phase 17 API documentation and representative HTTP workflows have passed
-local formal validation and representative runtime testing. The final G–J
-documentation candidate incorporates the source-confirmed corrections; final
-focused validation and mandatory pull request checks remain required. The backend includes organization
+EPMS is currently under active development. The API documentation and representative HTTP workflows have passed
+local formal validation, focused contract verification and representative
+runtime testing. Mandatory pull request checks remain required before merge. The backend includes organization
 and user persistence, authentication and scoped RBAC, Team lifecycle and leadership,
 Project and Task lifecycle operations, project-specific labels, collaboration,
 attachment quarantine and scanning, notifications, time tracking, calendar data,
 reporting and exports. Frontend integration and external email delivery are not
 implemented.
 
-The database migration baseline is Flyway V1–V141. The Phase 17 consolidated
+The database migration baseline is Flyway V1–V141. The consolidated
 backend regression ran 679 tests: 678 passed, zero failures or errors, and one
 expected local-only skip. Authenticated ClamAV testing passed. Separate Postman
 execution accepted eight authentication requests and 120 business workflow
