@@ -95,8 +95,8 @@ Semgrep and Pylint findings at normalized medium severity or above fail the CI
 quality gate, including native warning messages. Low and informational
 findings remain non-blocking under these severity rules; scanner execution
 failures remain subject to the existing fail-closed policy. Local checks
-remain advisory. GitHub required checks and branch protection must be
-configured to make failed CI checks prevent merges.
+remain advisory. GitHub branch protection requires successful quality
+gate and backend verification checks before merging into `main`.
 
 The separate **Backend Verification** GitHub Actions workflow runs Maven
 `clean verify` with Java 25, isolated PostgreSQL Testcontainers and the
@@ -104,8 +104,13 @@ existing authenticated ClamAV service. It runs on pull requests to `main`
 and pushes to `main`, with no production database credentials. The live
 scanner tests are enabled; the local-only live datasource identity audit
 is intentionally excluded. Test failures, missing reports and unexpected
-skips fail the backend check. Both this check and the static analysis
-quality gate must be required by branch protection to prevent merging.
+skips fail the backend check. Both `quality-gate` and `backend-verify`
+are mandatory GitHub Actions status checks on `main`.
+
+Branch protection requires pull requests and up-to-date branches,
+prohibits administrator bypass, and prevents force pushes and deletion
+of `main`. Controlled acceptance testing verified that medium-severity
+quality findings and backend test failures independently block merges.
 
 | Tool | Purpose | Local status |
 | --- | --- | --- |
