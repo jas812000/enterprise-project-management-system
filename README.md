@@ -91,6 +91,13 @@ analysis, security scanning and reports. Local checks are advisory; the required
 GitHub Actions quality gate enforces the pull request policy. The configured
 scope and enforcement rules differ between local and CI execution.
 
+Semgrep and Pylint findings at normalized medium severity or above fail the CI
+quality gate, including native warning messages. Low and informational
+findings remain non-blocking under these severity rules; scanner execution
+failures remain subject to the existing fail-closed policy. Local checks
+remain advisory. GitHub required checks and branch protection must be
+configured to make failed CI checks prevent merges.
+
 | Tool | Purpose | Local status |
 | --- | --- | --- |
 | TruffleHog | Detects potentially exposed credentials and secrets. | Enabled |
