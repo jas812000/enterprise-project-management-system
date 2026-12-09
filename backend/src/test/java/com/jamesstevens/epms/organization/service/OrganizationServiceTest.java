@@ -146,6 +146,8 @@ class OrganizationServiceTest {
                         )
                 );
 
+        OrganizationResponse persisted = organizationService.getOrganization();
+
         OrganizationResponse updated =
                 organizationService.updateOrganization(
                         new UpdateOrganizationRequest(
@@ -161,10 +163,10 @@ class OrganizationServiceTest {
 
         assertEquals("Updated Organization", updated.name());
         assertEquals("Updated description", updated.description());
-        assertEquals(created.createdAt(), updated.createdAt());
+        assertEquals(persisted.createdAt(), updated.createdAt());
         assertTrue(updated.isActive());
         assertEquals(created.version() + 1, updated.version());
-        assertFalse(updated.updatedAt().isBefore(created.updatedAt()));
+        assertFalse(updated.updatedAt().isBefore(persisted.updatedAt()));
     }
 
     @Test
