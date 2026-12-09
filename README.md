@@ -130,12 +130,39 @@ provide version control, feature branches and reviewed pull requests. For exact
 scanner configuration and execution instructions, see the Quality Gates
 documentation rather than assuming that every scanner runs in both environments.
 
+### API documentation and verification
+
+| Technology | Purpose in EPMS |
+| --- | --- |
+| OpenAPI 3.1.1 | Static, machine-readable API description of 169 explicit operations. |
+| Postman Collection v2.1 | Saved reference requests and isolated authentication and business workflows. |
+| OpenAPI Spec Validator 0.9.0 | Development-only formal specification validation in an isolated Python environment. |
+| Postman CLI 1.97.3 | Development-only execution of actual HTTP requests and assertions. |
+
+- [OpenAPI specification](docs/openapi/epms.openapi.json)
+- [Postman collection](postman/EPMS.postman_collection.json)
+- [Sanitized environment template](postman/EPMS.local.postman_environment.json)
+- [Postman usage and isolation instructions](postman/README.md)
+
+The automated workflows use a temporary Spring Boot HTTP server and disposable
+PostgreSQL test data, not the persistent development database. Never populate
+shared collection or environment files with real credentials. The API uses
+session authentication and CSRF protection, not JWT bearer authentication.
+All 169 operations have source-specific review evidence. The specification
+retains operation-level `x-verification-pending` limitations and classifies
+them in `x-verification-scope`; these include additional source/branch detail
+that was not exhaustively reviewed and runtime variants not independently
+executed. The `x-contract-source-index` is source navigation, not an exhaustive
+permission matrix. Representative runtime verification is not exhaustive.
+The reconciliation corrects identified contract discrepancies without
+changing production application code. Final focused validation passed.
+Mandatory pull request CI checks remain required before merge.
+
 ### Planned technologies and integrations
 
 | Technology | Intended purpose |
 | --- | --- |
-| OpenAPI and Postman | API documentation, request collections and API verification (Phase 17). |
-| React and TypeScript | Interactive, typed frontend development beginning in Phase 18. |
+| React and TypeScript | Interactive, typed frontend development. |
 | Kubernetes | Container orchestration and deployment management in a later phase. |
 
 Docker is already used for local testing and malware scanning; full application
@@ -145,20 +172,24 @@ containerization and production deployment remain future work.
 
 **In Development**
 
-EPMS is currently under active development. The Phase 16 backend testing release
-candidate has passed local technical acceptance. The backend includes organization
+EPMS is currently under active development. The API documentation and representative HTTP workflows have passed
+local formal validation, focused contract verification and representative
+runtime testing. Mandatory pull request checks remain required before merge. The backend includes organization
 and user persistence, authentication and scoped RBAC, Team lifecycle and leadership,
 Project and Task lifecycle operations, project-specific labels, collaboration,
 attachment quarantine and scanning, notifications, time tracking, calendar data,
 reporting and exports. Frontend integration and external email delivery are not
 implemented.
 
-The database migration baseline is Flyway V1–V141. Phase 16 added 56 tests, for
-674 distinct tests with passing evidence across the full regression, focused live
-scanner recovery and separate live datasource audit. These are combined results,
-not a single uninterrupted full-suite pass. All eight enabled local quality scanners
-passed; HTMLHint and Stylelint remain disabled. Local checks are advisory and do
-not replace the required pull request and GitHub Actions quality-gate check.
+The database migration baseline is Flyway V1–V141. The consolidated
+backend regression ran 679 tests: 678 passed, zero failures or errors, and one
+expected local-only skip. Authenticated ClamAV testing passed. Separate Postman
+execution accepted eight authentication requests and 120 business workflow
+requests against disposable data. Formal OpenAPI and Postman schema validation
+passed. All eight enabled local quality scanners passed with no new reportable
+findings or scanner errors; SpotBugs retained 27 unchanged approved baseline
+findings. HTMLHint and Stylelint remain disabled. Local checks are advisory and
+do not replace the required pull request and GitHub Actions checks.
 
 Known limitations: the historical V31 Team activation failure has not been
 reproduced; its original cause remains unconfirmed. Three previously accepted

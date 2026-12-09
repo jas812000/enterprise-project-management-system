@@ -155,7 +155,7 @@ def _is_known_safe_jdbc_url(record: dict, file_path: str | None) -> bool:
     if not config:
         return False
     try:
-        repo = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd()))
+        repo = Path(os.environ.get("GITHUB_WORKSPACE", str(Path.cwd())))
         rules = load(repo, Path(config))["safe_jdbc_urls"]
     except (OSError, ValueError, TypeError):
         return False
