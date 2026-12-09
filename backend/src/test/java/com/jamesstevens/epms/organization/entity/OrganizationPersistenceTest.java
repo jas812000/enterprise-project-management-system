@@ -133,14 +133,14 @@ class OrganizationPersistenceTest {
         entityManager.flush();
 
         UUID organizationId = organization.getOrganizationId();
-        OffsetDateTime originalCreatedAt = organization.getCreatedAt();
-        OffsetDateTime originalUpdatedAt = organization.getUpdatedAt();
-        Long originalVersion = organization.getVersion();
-
         entityManager.clear();
 
         Organization managedOrganization =
                 entityManager.find(Organization.class, organizationId);
+
+        OffsetDateTime originalCreatedAt = managedOrganization.getCreatedAt();
+        OffsetDateTime originalUpdatedAt = managedOrganization.getUpdatedAt();
+        Long originalVersion = managedOrganization.getVersion();
 
         managedOrganization.updateDetails(
                 "Updated Organization",
