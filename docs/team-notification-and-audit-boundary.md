@@ -1,6 +1,6 @@
-# Team notifications and audit boundary — B8 (V38)
+# Team notifications and audit boundary
 
-## Durable in-app delivery
+## Durable in-app delivery (V38 foundation)
 
 Existing immutable Team operation and lifecycle events are pending work. A current SYSTEM_ADMIN or ORG_ADMIN invokes a bounded dispatch operation **after** the original transaction commits. The dispatch marker and per-recipient notifications commit together; the unique source and recipient constraints make repeated dispatch safe. Failed dispatch leaves events pending. Dispatch uses a separate advisory lock `(1832,38)`; no notification insert, trigger, provider call or scheduler is part of the account/leadership security mutation. Database row-lock contention remains a runtime acceptance consideration.
 
@@ -10,7 +10,7 @@ Current account, role, organization and resource scope are checked again for eve
 
 ## Critical alerts and readiness
 
-The existing NO_ELIGIBLE_SUCCESSOR event is persisted before Team deactivation by the protected security operation; V38 does not change that operation. The administrator alert queue reads the original alerts directly, even if no dispatch has happened. Any current authorized organization administrator can see unresolved alerts. Acknowledgements are individual and do not close an alert. An explicit, justified resolution is accepted only when an eligible leader exists or the Team has been archived; it records an acknowledgement and immutable resolution. An unresolved deliberately inactive Team with no eligible leader stays in the alert queue. This conservative resolution guard needs product acceptance before broadening it. Administrator alternate readiness returns two priority slots with ELIGIBLE, MISSING or INELIGIBLE; no alternate identity is returned.
+The existing NO_ELIGIBLE_SUCCESSOR event is persisted before Team deactivation by the protected security operation; V38 does not change that operation. The administrator alert queue reads the original alerts directly, even if no dispatch has happened. Any current authorized organization administrator can see unresolved alerts. Acknowledgements are individual and do not close an alert. An explicit, justified resolution is accepted only when an eligible leader exists or the Team has been archived; it records an acknowledgement and immutable resolution. An unresolved deliberately inactive Team with no eligible leader stays in the alert queue. Preserve this conservative resolution guard unless a change is explicitly approved. Administrator alternate readiness returns two priority slots with ELIGIBLE, MISSING or INELIGIBLE; no alternate identity is returned.
 
 ## Confidential audit history
 
@@ -32,11 +32,11 @@ All require an authenticated session; POST additionally requires CSRF. No caller
 | GET | /api/teams/{teamId}/alternate-readiness | Administrative readiness warning |
 | GET | /api/teams/{teamId}/history | Administrative sanitized event metadata |
 
-## Acceptance limits and next batch
+## Delivery scope
 
-V38 is the durable in-app processing and confidential metadata boundary, **not** an external delivery implementation. Dispatch is an explicit admin command, not a background worker or automatic email delivery. Re-running the bounded dispatch retries pending events without duplication. No email delivery attempts, backoff/lease policy, three-attempt escalation, timed acknowledgement reminders, or automatic recipient routing for future project/organization leadership domains are claimed. These require the delivery-worker/transport implementation and verified recipient policy, plus concurrency and failure-path acceptance. No new transport dependencies, credentials or external providers have been added. The critical queue is durable and independent of dispatch, but is not a timed escalation service. The V31 intermittent invariant issue remains a release blocker. Full HTTP-to-database, live datasource, production migration and CI acceptance remain outstanding.
+Delivery is durable and in-app. Manual administrative dispatch remains available; automatic dispatch, retry and escalation are described below. External email and push delivery are not provided by this Team notification implementation.
 
-## B8.1A — V39 system dispatch, retry and escalation
+## System dispatch, retry and escalation (V39)
 
 V39 retains the V38 recipient selection and manual administrative command. System processing uses the existing
 restricted RBAC JDBC datasource and two fixed actor-free commands, with no HTTP path to system execution.
@@ -80,12 +80,9 @@ responses expose count, latest escalation timestamp and stage. Escalation is an 
 new alert or a resolution; a concurrent acknowledgement/resolution can supersede an observation. Existing
 resolution checks remain authoritative. This is durable in-app escalation metadata, not a guaranteed push or
 email delivery channel. An authorized client must poll/display the critical queue. No external provider or
-worker process is introduced. Actual application restart with a persistent database, production
-lock contention and full HTTP-to-database verification remain acceptance requirements.
+worker process is introduced. Clean application restart recovery is covered below. Production lock contention and abrupt process interruption remain separate operational concerns.
 
-Full confidential event fields remain denied pending an explicitly approved field/role/scope policy, mandatory
-access justification and access audit. This batch does not grant SYSTEM_ADMIN, ORG_ADMIN or AUDITOR access
-to raw private reasons, snapshots or account lifecycle records. External email delivery remains deferred.
+The V39 dispatch mechanism itself grants no confidential event access. The V40 policy below defines the later authorized single-event access boundary. External email delivery remains deferred.
 
 ## Confidential Team audit (V40)
 
@@ -104,36 +101,13 @@ arbitrary secret-detection or redaction guarantee. No list or bulk detail endpoi
 The response uses Cache-Control: no-store. Access-log retrieval and broader security audit review
 remain restricted to future explicitly authorized operations.
 
-External delivery, real application restart recovery and row-lock contention acceptance remain open.
+External delivery and production-scale row-lock contention remain open; see the restart recovery section below.
 
-## B9B additional transaction acceptance
+## Account lifecycle concurrency (V42)
 
-The automation integration scenario holds a real uncommitted restricted dispatch transaction during
-emergency leadership removal. It checks that emergency revocation completes, that the competing
-worker cannot duplicate dispatch, that a rollback leaves no committed marker or attempt, and that
-subsequent processing recovers pending work. This is a database transaction interruption test, not a
-full application process restart. Account deactivation can acquire additional user-row locks; its
-contention behavior remains a separate acceptance question. Security-filter denial auditing and
-authorized access-history retrieval also remain outstanding. No applied migration is changed.
+Notification recipient foreign-key checks can hold KEY SHARE on users. Account lifecycle updates non-key fields only; V42 uses NO KEY UPDATE, preserving writer exclusion while permitting key-share locks. Keep revocation independent of dispatch and preserve foreign-key integrity. Transaction rollback leaves uncommitted notification markers and attempts absent; pending work can be recovered.
 
-## B9C acceptance additions
-
-The automated integration scenario closes and recreates an isolated Spring notification worker context
-against the same disposable database, checks the persisted retry deadline, then invokes the recreated
-worker to recover the event. This is a worker-context restart, not a full JVM or application restart.
-It also tests account-security deactivation during a real uncommitted restricted dispatch and checks
-revocation, rollback and subsequent delivery. These tests require local execution. Confidential
-security-filter rejection logging and authorized access-history retrieval remain outstanding; existing
-single-event database audit denial records are not a substitute. External transport remains deferred.
-
-## B9D account lifecycle concurrency correction
-
-Notification recipient FK checks can hold KEY SHARE on users. Account lifecycle updates non-key
-fields only; V42 uses NO KEY UPDATE, preserving writer exclusion while permitting key-share locks.
-The existing test must prove account deactivation commits before dispatch rollback. No timeout increase,
-assertion removal or notification FK removal is permitted. Failed lock tests must retain diagnostic data.
-
-## B9D final: access metadata and full-process restart acceptance
+## Confidential access metadata and restart recovery (V43)
 
 V43 adds protected, paginated SYSTEM_ADMIN-only access-history metadata. It never reads credential
 records and omits free-text justification. The original immutable V40 records remain unchanged.

@@ -1,4 +1,6 @@
-# Team REST API — B7 initial boundary
+# Team REST API
+
+> Existing implementation reference covering incremental API additions through V44. Reconcile all routes, DTOs and authorization against current controllers before relying on this document as a complete API specification.
 
 All endpoints require the existing authenticated session; all mutations and conflict review POST require CSRF. Controllers are enabled only with epms.rbac.enabled=true. Actor identity is derived by the existing service, never from a request DTO. No new role or database grants. Scope checks remain in V37. Permission evaluation stays internal rather than exposing a generic authorization oracle. No migration is required.
 
