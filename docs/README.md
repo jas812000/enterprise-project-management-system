@@ -45,3 +45,5 @@ services, migrations and tests remain the authoritative implementation.
 Internal release reports, progress trackers, temporary scripts and superseded
 milestone notes are maintained outside the repository. Current requirements,
 security decisions, API contracts and reproducible procedures remain versioned.
+
+- [OpenAPI working specification](openapi/epms.openapi.json) and [Postman usage](../postman/README.md).

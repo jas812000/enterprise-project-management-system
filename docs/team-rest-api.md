@@ -1,6 +1,6 @@
 # Team REST API
 
-> Existing implementation reference covering incremental API additions through V44. Reconcile all routes, DTOs and authorization against current controllers before relying on this document as a complete API specification.
+> Historical Team API reference covering incremental additions through V44. For the current consolidated route inventory and documented contracts, see [EPMS OpenAPI specification](openapi/epms.openapi.json). The historical tables below are not a complete current specification.
 
 All endpoints require the existing authenticated session; all mutations and conflict review POST require CSRF. Controllers are enabled only with epms.rbac.enabled=true. Actor identity is derived by the existing service, never from a request DTO. No new role or database grants. Scope checks remain in V37. Permission evaluation stays internal rather than exposing a generic authorization oracle. No migration is required.
 
@@ -23,7 +23,7 @@ All endpoints require the existing authenticated session; all mutations and conf
 
 Conflict review returns the existing database snapshot as a JSON string; display its contents and return it unchanged with override=true and justification. No separate conflict-list request is necessary. Exact duplicates remain forbidden. Service validation remains authoritative for operation codes and page limits. A null replacement means no replacement, subject to business constraints. No hard-delete endpoint. ProblemDetail: 400 invalid request, 401 unauthenticated, 403 denied or missing CSRF, 404 unavailable profile, 409 conflict, 503 database unavailable. Global MVC validation and unexpected error handling are retained.
 
-Initial HTTP tests exercise the real filter chain with mocked session eligibility and service boundaries, not actual login or end-to-end HTTP-to-database command execution. Existing Spring service integration continues to verify database behavior. Full HTTP operation coverage, strict unknown-field policy review, snapshot display contract, live security and end-to-end rollback tests remain acceptance work before release. Deferred project/viewer/auditor scopes remain denied. No notification or history endpoint is introduced here.
+Initial HTTP tests exercise the real filter chain with mocked session eligibility and service boundaries, not actual login or end-to-end HTTP-to-database command execution. Existing Spring service integration continues to verify database behavior. This paragraph describes the original incremental test scope. Phase 17 representative live authentication and business HTTP workflows passed locally; consult the consolidated specification for remaining operation-specific limitations. Deferred project/viewer/auditor scopes remain denied. No notification or history endpoint is introduced here.
 
 ## B8 notification boundary
 
