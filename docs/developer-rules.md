@@ -3,7 +3,7 @@
 These rules supplement the existing EPMS domain rules and security contracts.
 
 1. Keep the single-organization architecture and approved Java 25, Spring Boot
-   4.1.1, PostgreSQL 18 and Flyway stack. Do not add runtime DDL access.
+   4.1.3, PostgreSQL 18 and Flyway stack. Do not add runtime DDL access.
 2. Keep Flyway separate from the web application. Runtime `spring.flyway.enabled`
    remains false and Hibernate `ddl-auto` remains validate. Integration tests
    use disposable PostgreSQL databases, not the developer database.

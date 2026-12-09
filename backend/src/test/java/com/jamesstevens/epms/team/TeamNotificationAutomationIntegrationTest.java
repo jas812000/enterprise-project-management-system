@@ -15,6 +15,7 @@ import com.jamesstevens.epms.team.service.TeamNotificationService;
 import com.jamesstevens.epms.team.service.TeamOperationsService;
 import com.jamesstevens.epms.team.service.TeamProfileService;
 import java.sql.Connection;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.time.OffsetDateTime;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,6 +45,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** System dispatch, durable retry, concurrency and escalation against disposable PostgreSQL. */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(properties = {"epms.team.notifications.automatic.enabled=true",
         "epms.team.notifications.automatic.initial-delay-ms=600000",
         "epms.team.notifications.automatic.base-retry-seconds=300",
@@ -245,7 +248,7 @@ class TeamNotificationAutomationIntegrationTest {
         String javaExecutable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         var builder = new ProcessBuilder(javaExecutable, "-cp", classpath,
                 TeamNotificationRestartProcess.class.getName());
-        builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        builder.redirectErrorStream(true);
         var environment = builder.environment();
         environment.keySet().removeIf(key -> key.startsWith("EPMS_") || key.startsWith("SPRING_")
                 || key.startsWith("FLYWAY_") || key.startsWith("PG") || key.equals("JAVA_TOOL_OPTIONS")
@@ -262,9 +265,14 @@ class TeamNotificationAutomationIntegrationTest {
         }
         Process process = null;
         try {
+            Path outputDirectory = Path.of(System.getProperty("epms.test.restart.log-dir",
+                    "target/surefire-reports"));
+            Files.createDirectories(outputDirectory);
+            Path output = Files.createTempFile(outputDirectory, "team-notification-restart-", ".log");
+            builder.redirectOutput(output.toFile());
             process = builder.start();
-            assertTrue(process.waitFor(120, TimeUnit.SECONDS), "Separate EPMS application did not exit");
-            assertEquals(0, process.exitValue(), "Separate EPMS application failed");
+            assertTrue(process.waitFor(120, TimeUnit.SECONDS), "Separate EPMS application did not exit: " + output);
+            assertEquals(0, process.exitValue(), "Separate EPMS application failed: " + output);
         } catch (java.io.IOException failure) {
             throw new AssertionError("Cannot start disposable EPMS process", failure);
         } catch (InterruptedException failure) {

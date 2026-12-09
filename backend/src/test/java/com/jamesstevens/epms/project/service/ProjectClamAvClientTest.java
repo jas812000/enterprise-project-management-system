@@ -25,6 +25,42 @@ class ProjectClamAvClientTest {
     }
 
     @Test
+    void invalidPortsAreRejected() {
+        assertThrows(IllegalArgumentException.class, () -> new ProjectClamAvClient(0));
+        assertThrows(IllegalArgumentException.class, () -> new ProjectClamAvClient(65_536));
+    }
+
+    @Test
+    void completeInfectedResponseIsRecognized() throws Exception {
+        verifyResponse("stream: Fixture FOUND\0", "INFECTED");
+    }
+
+    @Test
+    void oversizedResponseFailsClosed() throws Exception {
+        verifyResponse("x".repeat(1024) + "\0", "ERROR");
+    }
+
+    private void verifyResponse(String response, String expected) throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+                var executor = Executors.newSingleThreadExecutor()) {
+            var result = executor.submit(() -> {
+                try (Socket socket = server.accept();
+                        DataInputStream input = new DataInputStream(socket.getInputStream())) {
+                    socket.setSoTimeout(3000);
+                    assertArrayEquals("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII), input.readNBytes(10));
+                    assertEquals(1, input.readInt());
+                    assertEquals(1, input.readUnsignedByte());
+                    assertEquals(0, input.readInt());
+                    socket.getOutputStream().write(response.getBytes(StandardCharsets.US_ASCII));
+                    return true;
+                }
+            });
+            assertEquals(expected, new ProjectClamAvClient(server.getLocalPort()).scan(new byte[] {1}));
+            result.get(15, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void unterminatedCleanResponseIsNotAccepted() throws Exception {
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
                 var executor = Executors.newSingleThreadExecutor()) {
