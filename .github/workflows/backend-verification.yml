@@ -1,0 +1,111 @@
+name: Backend Verification
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  backend-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Start isolated TLS malware scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker info >/dev/null
+          cert_dir="$HOME/.config/epms/clamav-tls"
+          install -d -m 700 "$cert_dir"
+          umask 077
+          openssl req -x509 -newkey rsa:3072 -nodes -days 1 \
+            -subj '/CN=127.0.0.1' \
+            -addext 'subjectAltName=IP:127.0.0.1' \
+            -addext 'extendedKeyUsage=serverAuth' \
+            -keyout "$cert_dir/server.key" -out "$cert_dir/server.crt"
+          chmod 600 "$cert_dir/server.key"
+          EPMS_SCANNER_UID="$(id -u)" EPMS_SCANNER_GID="$(id -g)" \
+            docker compose -f docker/clamav/compose.yaml up -d --build --wait --wait-timeout 600
+          python3 docker/clamav/probe.py
+
+      - name: Run complete backend regression
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/epms-restart-logs"
+          ./mvnw -B -ntp clean verify \
+            -Depms.test.clamav.port=3311 \
+            -Depms.live.audit=false \
+            "-Depms.clamav.certificate=$HOME/.config/epms/clamav-tls/server.crt" \
+            "-Depms.test.restart.log-dir=$RUNNER_TEMP/epms-restart-logs"
+
+      - name: Verify test execution and publish counts
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          reports = sorted(Path('backend/target/surefire-reports').glob('TEST-*.xml'))
+          if not reports:
+              raise SystemExit('No Surefire reports found')
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          skipped = []
+          live_scanner_passed = False
+          for report in reports:
+              suite = ET.parse(report).getroot()
+              cases = suite.findall('testcase')
+              for key in totals:
+                  totals[key] += int(suite.get(key, '0'))
+              if len(cases) != int(suite.get('tests', '0')):
+                  raise SystemExit('Incomplete test report: ' + report.name)
+              for case in cases:
+                  name = case.get('classname', '')
+                  if case.find('skipped') is not None:
+                      skipped.append(name + '#' + case.get('name', ''))
+                  elif (name.endswith('.ProjectLiveClamAvAcceptanceTest')
+                        and case.find('failure') is None and case.find('error') is None):
+                      live_scanner_passed = True
+          expected_skip = ('com.jamesstevens.epms.security.rbac.LiveDatasourceIdentityOptInTest'
+                           '#actualSpringManagedConnectionsUseLeastPrivilegeRoles')
+          if (totals['tests'] <= 1 or totals['failures'] or totals['errors']
+                  or totals['skipped'] != 1 or skipped != [expected_skip]
+                  or not live_scanner_passed):
+              raise SystemExit(f'Unexpected test execution: {totals}; skips={skipped}; '
+                               f'live scanner passed={live_scanner_passed}')
+          summary = ('## Backend verification\n\n'
+                     f'- Tests: {totals["tests"]}\n'
+                     f'- Passed: {totals["tests"] - totals["skipped"]}\n'
+                     '- Failures/errors: 0\n'
+                     '- Expected local-only audit skip: 1\n'
+                     '- Live TLS malware scanner: PASS\n')
+          print(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as handle:
+              handle.write(summary)
+          PYTHON
+
+      - name: Stop disposable scanner services
+        if: always()
+        shell: bash
+        run: docker compose -f docker/clamav/compose.yaml down --volumes

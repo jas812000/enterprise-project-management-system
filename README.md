@@ -98,6 +98,15 @@ failures remain subject to the existing fail-closed policy. Local checks
 remain advisory. GitHub required checks and branch protection must be
 configured to make failed CI checks prevent merges.
 
+The separate **Backend Verification** GitHub Actions workflow runs Maven
+`clean verify` with Java 25, isolated PostgreSQL Testcontainers and the
+existing authenticated ClamAV service. It runs on pull requests to `main`
+and pushes to `main`, with no production database credentials. The live
+scanner tests are enabled; the local-only live datasource identity audit
+is intentionally excluded. Test failures, missing reports and unexpected
+skips fail the backend check. Both this check and the static analysis
+quality gate must be required by branch protection to prevent merging.
+
 | Tool | Purpose | Local status |
 | --- | --- | --- |
 | TruffleHog | Detects potentially exposed credentials and secrets. | Enabled |
