@@ -62,7 +62,7 @@ class ProjectClamAvClientTest {
         Files.write(directory.resolve(name + ".crt"), keys.getCertificate(name).getEncoded());
         KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         managers.init(keys, fixturePassword.toCharArray());
-        SSLContext context = SSLContext.getInstance("TLS");
+        SSLContext context = SSLContext.getInstance("TLSv1.3");
         context.init(managers.getKeyManagers(), null, null);
         return context;
     }
@@ -89,17 +89,17 @@ class ProjectClamAvClientTest {
 
     @Test
     void completeInfectedResponseIsRecognized() throws Exception {
-        verifyResponse("stream: Fixture FOUND\0", "INFECTED");
+        verifyResponse("stream: Fixture FOUND\0", "INFECTED", "TLSv1.3");
     }
 
     @Test
     void oversizedResponseFailsClosed() throws Exception {
-        verifyResponse("x".repeat(1024) + "\0", ERROR);
+        verifyResponse("x".repeat(1024) + "\0", ERROR, "TLSv1.3");
     }
 
     @Test
     void unterminatedCleanResponseIsNotAccepted() throws Exception {
-        verifyResponse("stream: OK", ERROR);
+        verifyResponse("stream: OK", ERROR, "TLSv1.2");
     }
 
     @Test
@@ -109,7 +109,8 @@ class ProjectClamAvClientTest {
         assertEquals(ERROR, ProjectClamAvClient.outcome("stream: INSTREAM size limit exceeded. ERROR"));
         assertEquals(ERROR, ProjectClamAvClient.outcome("OK"));
         assertEquals(ERROR, ProjectClamAvClient.outcome("stream: OK garbage"));
-        verifyResponse("stream: OK\0", "CLEAN");
+        verifyResponse("stream: OK\0", "CLEAN", "TLSv1.2");
+        verifyResponse("stream: OK\0", "CLEAN", "TLSv1.3");
     }
 
     @Test
@@ -162,14 +163,16 @@ class ProjectClamAvClientTest {
         return server;
     }
 
-    private static void verifyResponse(String response, String expected) throws Exception {
+    private static void verifyResponse(String response, String expected, String protocol) throws Exception {
         byte[] bytes = "clean test".getBytes(StandardCharsets.US_ASCII);
         try (SSLServerSocket server = server(trustedServer); var executor = Executors.newSingleThreadExecutor()) {
+            server.setEnabledProtocols(new String[] {protocol});
             var observed = executor.submit(() -> {
                 try (SSLSocket socket = (SSLSocket) server.accept();
                         DataInputStream input = new DataInputStream(socket.getInputStream())) {
                     socket.setSoTimeout(5000);
                     socket.startHandshake();
+                    assertEquals(protocol, socket.getSession().getProtocol());
                     assertArrayEquals("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII), input.readNBytes(10));
                     assertEquals(bytes.length, input.readInt());
                     assertArrayEquals(bytes, input.readNBytes(bytes.length));
