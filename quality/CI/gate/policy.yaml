@@ -105,24 +105,24 @@ tools:
   # ----------------------------------------------------------
   # Semgrep (Multi-language SAST)
   # ----------------------------------------------------------
-  # Intent: Block on high severity and above.
+  # Intent: Block on medium severity and above.
   # ----------------------------------------------------------
   semgrep:
     blocking: true
     description: "Multi-language security analysis"
     fail_on:
-      severity: "high_and_above"
+      severity: "medium_and_above"
 
   # ----------------------------------------------------------
   # Pylint (Python Static Analysis)
   # ----------------------------------------------------------
-  # Intent: Block on errors and fatal issues only.
+  # Intent: Block on warnings, errors and fatal issues.
   # ----------------------------------------------------------
   pylint:
     blocking: true
     description: "Python static analysis (style + correctness)"
     fail_on:
-      severity: "high_and_above"
+      severity: "medium_and_above"
 
   # ----------------------------------------------------------
   # Bandit (Python Security SAST)

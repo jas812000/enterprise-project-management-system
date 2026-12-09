@@ -171,8 +171,8 @@ The CI Quality Gate currently registers 12 scanners covering secrets detection, 
 | Checkstyle       | Static code analysis          | Java                 | Yes      | Any violation     |
 | PMD              | Static code analysis          | Java                 | Yes      | Medium and above  |
 | SpotBugs         | Static code analysis          | Java                 | Yes      | Medium and above  |
-| Semgrep          | Static security analysis      | Multiple languages   | Yes      | High and above    |
-| Pylint           | Static code analysis          | Python               | Yes      | High and above    |
+| Semgrep          | Static security analysis      | Multiple languages   | Yes      | Medium and above    |
+| Pylint           | Static code analysis          | Python               | Yes      | Medium and above    |
 | Bandit           | Static security analysis      | Python               | Yes      | Medium and above  |
 | HTMLHint         | Static code analysis          | HTML                 | Yes      | Any violation     |
 | Stylelint        | Static code analysis          | CSS/SCSS             | Yes      | Any violation     |
@@ -993,8 +993,8 @@ All 12 are configured as blocking.
 | Checkstyle       | Yes      | Violation count greater than zero |
 | PMD              | Yes      | Medium severity and above         |
 | SpotBugs         | Yes      | Medium severity and above         |
-| Semgrep          | Yes      | High severity and above           |
-| Pylint           | Yes      | High severity and above           |
+| Semgrep          | Yes      | Medium severity and above           |
+| Pylint           | Yes      | Medium severity and above           |
 | Bandit           | Yes      | Medium severity and above         |
 | HTMLHint         | Yes      | Violation count greater than zero |
 | Stylelint        | Yes      | Violation count greater than zero |
