@@ -71,7 +71,7 @@ class OrganizationServiceTest {
                 organizationService.createOrganization(request);
 
         assertNotNull(response.organizationId());
-        assertEquals(8, response.organizationId().version());
+        assertEquals(7, response.organizationId().version());
         assertEquals("EPMS Organization", response.name());
         assertEquals("Initial organization", response.description());
         assertTrue(response.isActive());
