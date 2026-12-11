@@ -5,7 +5,7 @@
   "java_source": "backend/src/main/java",
   "maven_project": "backend",
   "python_source": "quality",
-  "javascript_source": "",
+  "javascript_source": "frontend/src",
   "safe_jdbc_urls": [
     {
       "file": "backend/src/main/resources/application.properties",

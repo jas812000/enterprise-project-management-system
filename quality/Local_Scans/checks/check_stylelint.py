@@ -78,9 +78,11 @@ def run(repo_root, work_dir, tools_dir):
     def valid_report(data):
         return (
             isinstance(data, list)
+            and bool(data)
             and all(
                 isinstance(item, dict)
                 and isinstance(item.get("warnings"), list)
+                and all(isinstance(warning, dict) for warning in item["warnings"])
                 and not item.get("parseErrors")
                 and not item.get("invalidOptionWarnings")
                 and not item.get("deprecations")
@@ -95,10 +97,11 @@ def run(repo_root, work_dir, tools_dir):
             *files,
             "--config", str(config),
             "--formatter", "json",
+            "--output-file", str(work / "stylelint.json"),
         ],
         work,
         "stylelint.json",
-        ScannerValidation({0, 2}, valid_report),
+        ScannerValidation({0, 2}, valid_report, explicit_output=True),
     )
 
 

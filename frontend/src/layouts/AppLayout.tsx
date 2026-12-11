@@ -1,0 +1,2 @@
+import { NavLink, Outlet } from 'react-router';
+export function AppLayout() { return <><a className="skip-link" href="#main">Skip to content</a><header className="header"><strong>EPMS</strong><span>Enterprise Project Management System</span></header><div className="shell"><nav aria-label="Main navigation"><NavLink to="/" end>Home</NavLink><NavLink to="/about">About</NavLink></nav><main id="main" tabIndex={-1}><Outlet /></main></div><footer>Enterprise Project Management System</footer></>; }
