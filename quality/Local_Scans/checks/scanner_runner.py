@@ -34,6 +34,7 @@ class ScannerValidation(NamedTuple):
     valid_exit_codes: set[int]
     validator: Callable[[Any], bool]
     env: dict[str, str] | None = None
+    explicit_output: bool = False
 
 
 def run_json_scanner(
@@ -52,12 +53,21 @@ def run_json_scanner(
     (work_dir / f"{name}.status.json").unlink(missing_ok=True)
 
     try:
-        completed = run_scanner_to_file(command, output, env=validation.env)
+        if validation.explicit_output:
+            with (work_dir / f"{name}.diagnostics.log").open(
+                "w", encoding="utf-8"
+            ) as diagnostics:
+                completed = subprocess.run(  # nosec B603 - fixed scanner argv
+                    command, stdout=diagnostics, stderr=subprocess.STDOUT,
+                    env=validation.env, check=False,
+                )
+        else:
+            completed = run_scanner_to_file(command, output, env=validation.env)
 
         exit_code = completed.returncode
 
         valid = False
-        if exit_code in validation.valid_exit_codes and output.stat().st_size:
+        if exit_code in validation.valid_exit_codes and output.is_file() and output.stat().st_size:
             try:
                 data = json.loads(output.read_text(encoding="utf-8"))
                 valid = validation.validator(data)

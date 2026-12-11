@@ -935,7 +935,9 @@ jobs:
             find "${RESOLVED_ROOT}" -type f \
               \( -name "*.css" -o -name "*.scss" \) \
               ! -path "*/node_modules/*" \
-              ! -path "*/build/*"
+              ! -path "*/build/*" \
+              ! -path "*/dist/*" \
+              ! -path "*/target/*"
           )
 
           if [[ "${#CSS_FILES[@]}" -eq 0 ]]; then
@@ -967,7 +969,7 @@ jobs:
               "${CSS_FILES[@]}" \
               --config "${CONFIG}" \
               --formatter json \
-              > "${OUT}" || STYLELINT_EXIT=$?
+              --output-file "${OUT}" || STYLELINT_EXIT=$?
           fi
 
           echo "Stylelint exit code: ${STYLELINT_EXIT}"
@@ -984,6 +986,7 @@ jobs:
 
               valid = (
                   isinstance(data, list)
+                  and bool(data)
                   and all(
                       isinstance(item, dict)
                       and isinstance(item.get("warnings"), list)
