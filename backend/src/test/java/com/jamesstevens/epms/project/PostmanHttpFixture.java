@@ -133,17 +133,29 @@ class PostmanHttpFixture {
 
     private JSONObject authenticationData() {
         Actor actor = actor(MEMBER);
-        return new JSONObject().put("username", actor.address()).put("password", actor.password());
+        JSONObject data = new JSONObject().put("username", actor.address()).put("password", actor.password());
+        if (Boolean.getBoolean("epms.postman.authentication-ui")) {
+            Actor mandatory = actor(MEMBER, true);
+            data.put("userId", actor.id().toString());
+            loginData(data, "mandatory", mandatory);
+            loginData(data, "administrator", actor("SYSTEM_ADMIN"));
+            loginData(data, "manual", actor(MEMBER, true));
+        }
+        return data;
     }
 
     private Actor actor(String role) {
+        return actor(role, false);
+    }
+
+    private Actor actor(String role, boolean mustChangePassword) {
         String address = "postman-" + UUID.randomUUID() + "@example.invalid";
         String password = "Fixture!Aa7-" + UUID.randomUUID();
         UUID id = new TransactionTemplate(transactions).execute(status -> {
             UUID actorId = users.createUser(new CreateUserRequest(null, null, HUMAN,
                     "PM-" + UUID.randomUUID().toString().substring(0, 12),
                     "Postman", "Fixture", address)).userId();
-            credentials.saveAndFlush(new UserCredential(actorId, encoder.encode(password), "ARGON2ID", false));
+            credentials.saveAndFlush(new UserCredential(actorId, encoder.encode(password), "ARGON2ID", mustChangePassword));
             fixtures.update("""
                     INSERT INTO public.security_user_roles(user_id,role_id)
                     SELECT ?,role_id FROM public.security_roles WHERE code=?
