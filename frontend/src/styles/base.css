@@ -118,3 +118,13 @@ footer {
   }
 
 }
+
+.auth-panel {
+  max-width: 28rem;
+  margin-inline: auto;
+}
+
+.auth-form {
+  display: grid;
+  gap: 1rem;
+}

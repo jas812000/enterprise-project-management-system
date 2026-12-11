@@ -39,6 +39,7 @@ export async function request<T = unknown>(path: string, options: Options = {}):
     headers.set(csrf.headerName, csrf.token);
   }
   const result = await send(url, { method, headers, body, signal: options.signal });
+  if (result.status === 401 && !['/api/auth/login', '/api/auth/me', '/api/auth/logout', '/api/auth/change-password', '/api/auth/csrf'].includes(url)) window.dispatchEvent(new Event('epms:session-expired'));
   await check(result);
   if (result.status === 204 || result.status === 205 || method === 'HEAD') return undefined as T;
   if (options.response === 'blob') return await result.blob() as T;
