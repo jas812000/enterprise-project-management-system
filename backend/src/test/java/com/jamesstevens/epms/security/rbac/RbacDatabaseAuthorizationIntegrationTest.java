@@ -236,4 +236,82 @@ class RbacDatabaseAuthorizationIntegrationTest {
         }
     }
 
+
+    @Test
+    void cybersecurityIsPrivilegedAndHasOnlySecurityRecoveryPermissions() {
+        assertThrows(DataAccessException.class, () -> assign(orgAdmin, target, "CYBERSECURITY"));
+        assertThrows(DataAccessException.class, () -> assign(ordinary, target, "CYBERSECURITY"));
+        assertThrows(DataAccessException.class, () -> assign(systemAdmin, systemAdmin, "CYBERSECURITY"));
+        UUID assignment = assign(systemAdmin, target, "CYBERSECURITY");
+        assertNotNull(assignment);
+        assertEquals(java.util.List.of("PASSWORD_RECOVERY_ADMIN_ASSIST", "SECURITY_AUDIT_READ"), setup.queryForList("""
+                SELECT permission_code FROM public.security_effective_user_permissions WHERE user_id=?
+                ORDER BY permission_code
+                """, String.class, target));
+        assertThrows(DataAccessException.class, () -> assign(target, ordinary, "VIEWER"));
+        assertThrows(DataAccessException.class, () -> assign(systemAdmin, target, "AUDITOR"));
+        assertThrows(DataAccessException.class, () -> revoke(orgAdmin, assignment));
+        assertThrows(DataAccessException.class, () -> revoke(target, assignment));
+        assertEquals(assignment, revoke(systemAdmin, assignment));
+        assertEquals(2, setup.queryForObject("""
+                SELECT count(*) FROM public.security_role_assignment_history
+                WHERE assignment_id=? AND actor_user_id=?
+                """, Integer.class, assignment, systemAdmin));
+        assertEquals(java.util.List.of(), setup.queryForList("""
+                SELECT permission_code FROM public.security_effective_user_permissions WHERE user_id=?
+                """, String.class, target));
+        assign(systemAdmin, target, "AUDITOR");
+        assertThrows(DataAccessException.class, () -> assign(systemAdmin, target, "CYBERSECURITY"));
+    }
+
+    @Test
+    void recoveryClassificationAndRecipientsFollowCurrentRoles() {
+        assertTrue(Boolean.TRUE.equals(setup.queryForObject(
+                "SELECT public.epms_recovery_is_privileged(?)", Boolean.class, systemAdmin)));
+        assertTrue(Boolean.TRUE.equals(setup.queryForObject(
+                "SELECT public.epms_recovery_is_privileged(?)", Boolean.class, orgAdmin)));
+        assertFalse(Boolean.TRUE.equals(setup.queryForObject(
+                "SELECT public.epms_recovery_is_privileged(?)", Boolean.class, ordinary)));
+        UUID assignment = assign(systemAdmin, target, "CYBERSECURITY");
+        assertTrue(Boolean.TRUE.equals(setup.queryForObject(
+                "SELECT public.epms_recovery_is_privileged(?)", Boolean.class, target)));
+        java.util.List<UUID> recipients = setup.queryForList(
+                "SELECT user_id FROM public.epms_recovery_security_recipients()", UUID.class);
+        assertTrue(recipients.contains(systemAdmin));
+        assertTrue(recipients.contains(target));
+        assertFalse(recipients.contains(orgAdmin));
+        assertFalse(recipients.contains(ordinary));
+        assertThrows(DataAccessException.class, () -> restricted.queryForList(
+                "SELECT user_id FROM public.epms_recovery_security_recipients()"));
+        assertThrows(DataAccessException.class, () -> restricted.queryForObject(
+                "SELECT public.epms_recovery_is_privileged(?)", Boolean.class, target));
+        assertEquals(assignment, revoke(systemAdmin, assignment));
+        assertFalse(Boolean.TRUE.equals(setup.queryForObject(
+                "SELECT public.epms_recovery_is_privileged(?)", Boolean.class, target)));
+        assertFalse(setup.queryForList("SELECT user_id FROM public.epms_recovery_security_recipients()",
+                UUID.class).contains(target));
+        assign(systemAdmin, target, "AUDITOR");
+        assertTrue(Boolean.TRUE.equals(setup.queryForObject(
+                "SELECT public.epms_recovery_is_privileged(?)", Boolean.class, target)));
+        assertFalse(setup.queryForList("SELECT user_id FROM public.epms_recovery_security_recipients()",
+                UUID.class).contains(target));
+    }
+
+    @Test
+    void recoveryAuditCatalogAcceptsNewEventsWithoutGrantingMutation() {
+        UUID event = setup.queryForObject("""
+                INSERT INTO public.authentication_security_events(event_type,target_user_id,outcome)
+                VALUES ('PASSWORD_RECOVERY_REQUESTED',?,'ACCEPTED') RETURNING event_id
+                """, UUID.class, target);
+        assertNotNull(event);
+        assertThrows(DataAccessException.class, () -> restricted.update(
+                "DELETE FROM public.authentication_security_events WHERE event_id=?", event));
+        assertThrows(DataAccessException.class, () -> setup.update("""
+                INSERT INTO public.authentication_security_events(event_type,outcome)
+                VALUES ('UNAPPROVED_RECOVERY_EVENT','ACCEPTED')
+                """));
+        assertFalse(Boolean.TRUE.equals(setup.queryForObject("""
+                SELECT has_table_privilege('epms_app','public.authentication_security_events','UPDATE,DELETE')
+                """, Boolean.class)));
+    }
 }

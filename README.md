@@ -1,12 +1,14 @@
 # Enterprise Project Management System
 
+![EPMS A1 Structured E](frontend/src/assets/epms-a1-light.png)
+
 The Enterprise Project Management System (EPMS) is an organization-based project management application being developed as a portfolio-quality full-stack system using modern enterprise Java technologies.
 
-EPMS is a single-organization application: each deployed instance serves one organization. Organization, user, security, Team, Project, Task and Label backend capabilities are implemented. Frontend integration and production deployment remain on the roadmap.
+EPMS is a single-organization application: each deployed instance serves one organization. Organization, user, security, Team, Project, Task and Label backend capabilities are implemented. The React frontend provides session authentication, password recovery, Organization settings and account appearance preferences. Dedicated Team, Project, Task and Label browser workflows and production deployment remain in development.
 
 ## Technology Stack
 
-The following technologies support the implemented backend and its development
+The following technologies support the implemented application and its development
 workflow. Planned technologies are listed separately; they are not claims of
 completed functionality.
 
@@ -15,7 +17,7 @@ completed functionality.
 | Technology | Purpose in EPMS |
 | --- | --- |
 | Java 25 LTS | Primary backend language for typed domain models, business services and secure application logic. |
-| Spring Boot 4.1.3 | Application framework providing configuration, dependency injection and REST service infrastructure. |
+| Spring Boot (see `backend/pom.xml`) | Application framework providing configuration, dependency injection and REST service infrastructure. |
 | Spring MVC | HTTP request routing, REST controllers and response handling. |
 | Spring Security | Authentication, session protection, CSRF protection and scoped authorization. |
 | Jakarta Bean Validation / Hibernate Validator | Validates incoming request data before business operations. |
@@ -122,8 +124,8 @@ quality findings and backend test failures independently block merges.
 | Pylint | Analyzes Python code for quality and maintainability issues. | Enabled |
 | Bandit | Identifies common Python security weaknesses. | Enabled |
 | Trivy | Detects known dependency vulnerabilities and other configured security findings. | Enabled |
-| HTMLHint | Checks HTML source against configured rules. | Disabled |
-| Stylelint | Checks CSS and related stylesheets against configured rules. | Disabled |
+| HTMLHint | Checks HTML source against configured rules. | Enabled |
+| Stylelint | Checks CSS and related stylesheets against configured rules. | Enabled |
 
 GitHub Actions automates CI validation and pull request checks. Git and GitHub
 provide version control, feature branches and reviewed pull requests. For exact
@@ -134,7 +136,7 @@ documentation rather than assuming that every scanner runs in both environments.
 
 | Technology | Purpose in EPMS |
 | --- | --- |
-| OpenAPI 3.1.1 | Static, machine-readable API description of 169 explicit operations. |
+| OpenAPI 3.1.1 | Static, machine-readable API description of 177 explicit operations. |
 | Postman Collection v2.1 | Saved reference requests and isolated authentication and business workflows. |
 | OpenAPI Spec Validator 0.9.0 | Development-only formal specification validation in an isolated Python environment. |
 | Postman CLI 1.97.3 | Development-only execution of actual HTTP requests and assertions. |
@@ -148,7 +150,7 @@ The automated workflows use a temporary Spring Boot HTTP server and disposable
 PostgreSQL test data, not the persistent development database. Never populate
 shared collection or environment files with real credentials. The API uses
 session authentication and CSRF protection, not JWT bearer authentication.
-All 169 operations have source-specific review evidence. The specification
+The original 169 operations retain their source-specific review evidence. Two Organization profile operations have been added; isolated runtime acceptance is required. The specification
 retains operation-level `x-verification-pending` limitations and classifies
 them in `x-verification-scope`; these include additional source/branch detail
 that was not exhaustively reviewed and runtime variants not independently
@@ -158,49 +160,38 @@ The reconciliation corrects identified contract discrepancies without
 changing production application code. Final focused validation passed.
 Mandatory pull request CI checks remain required before merge.
 
+### Frontend development
+
+| Technology | Purpose in EPMS |
+| --- | --- |
+| React 19 and TypeScript | Typed components, state and business screens. |
+| Node.js 24, npm and Vite | Reproducible frontend dependencies, development server and production build. |
+| React Router | Application navigation and protected workspace routes. |
+| Native CSS and Fetch | Responsive styling and same-origin API integration. |
+| Vitest, React Testing Library and jsdom | Component, behavior and integration-contract tests. |
+| ESLint | TypeScript and React source checks. |
+
 ### Planned technologies and integrations
 
 | Technology | Intended purpose |
 | --- | --- |
-| React and TypeScript | Interactive, typed frontend development. |
-| Kubernetes | Container orchestration and deployment management in a later phase. |
+| Kubernetes | Container orchestration and deployment management for production deployment. |
 
 Docker is already used for local testing and malware scanning; full application
 containerization and production deployment remain future work.
 
-## Project Status
+## Application capabilities and limitations
 
-**In Development**
+The backend implements organization and user persistence, authentication and scoped RBAC, Team leadership and lifecycle, Project and Task workflows, labels, collaboration, attachments, notifications, calendar data, time tracking, reporting and exports. The browser interface currently supports Sign In, password changes, account recovery, Organization profile, terminology, calendar settings, branding and appearance preferences. Other business capabilities remain API-backed; their dedicated browser workflows are not yet available.
 
-EPMS is currently under active development. The API documentation and representative HTTP workflows have passed
-local formal validation, focused contract verification and representative
-runtime testing. Mandatory pull request checks remain required before merge. The backend includes organization
-and user persistence, authentication and scoped RBAC, Team lifecycle and leadership,
-Project and Task lifecycle operations, project-specific labels, collaboration,
-attachment quarantine and scanning, notifications, time tracking, calendar data,
-reporting and exports. Frontend integration and external email delivery are not
-implemented.
+Recovery is disabled by default. Ordinary email recovery and two-person face-to-face assistance are implemented, including sole-System-Administrator recovery by two eligible Cybersecurity officers. Production activation requires verified staffing, SMTP/TLS and emergency operational readiness. See [password recovery](docs/security/password-recovery.md) and [emergency recovery](docs/security/emergency-recovery.md).
 
-The database migration baseline is Flyway V1–V141. The consolidated
-backend regression ran 679 tests: 678 passed, zero failures or errors, and one
-expected local-only skip. Authenticated ClamAV testing passed. Separate Postman
-execution accepted eight authentication requests and 120 business workflow
-requests against disposable data. Formal OpenAPI and Postman schema validation
-passed. All eight enabled local quality scanners passed with no new reportable
-findings or scanner errors; SpotBugs retained 27 unchanged approved baseline
-findings. HTMLHint and Stylelint remain disabled. Local checks are advisory and
-do not replace the required pull request and GitHub Actions checks.
-
-Known limitations: the historical V31 Team activation failure has not been
-reproduced; its original cause remains unconfirmed. Three previously accepted
-embedded test-only dependency advisories remain subject to upstream remediation;
-36 unique IDE-reported CVEs were addressed through coordinated dependency upgrades;
-post-upgrade verification passed and refreshed IntelliJ analysis reported no vulnerabilities.
+Use the independent migration operator before starting the backend. Local tests, API checks and Quality Gates supplement the required hosted checks; they do not establish complete endpoint coverage or production readiness.
 
 ## Repository Structure
 
-- `backend/` — Spring Boot backend application
-- `frontend/` — React frontend application
+- [`backend/`](backend/README.md) — Spring Boot backend application
+- [`frontend/`](frontend/README.md) — React frontend application
 - `database/` — Database-related scripts and resources
 - `docs/` — Project documentation
 - `tools/database/` — Independent Flyway operator, migration prerequisites and tests
@@ -282,6 +273,23 @@ On the shared macOS installation, `~/.config/epms/env` points to
 `/Volumes/DevDatabase/config/epms/env`. Do not export bootstrap database passwords.
 Flyway remains disabled in the web runtime.
 
+### Starting and verifying the React frontend
+
+From the repository root, with the local Spring Boot backend running:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. The Vite development proxy forwards `/api`
+requests to `http://127.0.0.1:8080` by default. Session cookies and fresh
+CSRF tokens are used; browser storage is not used for credentials.
+Use `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`
+for frontend verification. See [frontend instructions](frontend/README.md)
+and [Organization profile and settings](docs/organization-profile.md).
+
 ### Local account setup and troubleshooting
 
 Use the [initial administrator bootstrap operator contract](docs/security/initial-system-admin-bootstrap-operator.md)
@@ -308,7 +316,7 @@ for database boundary verification.
 ### Ending the Workday
 
 1. Save all changes and finish running tests and Quality Gates.
-2. Stop EPMS and close IntelliJ.
+2. Stop the Vite frontend and Spring Boot backend with Control+C in their respective terminals, then close IntelliJ. If Mailpit was started for isolated testing, stop it using `docker compose -f docker/mailpit/compose.yaml stop`.
 3. Stop ClamAV:
 
    ```sh
@@ -452,3 +460,15 @@ The utility requires explicit authorization and prompts for the administrator
 password without displaying it when temporary elevation is necessary. Verify
 cleanup; if cleanup fails, follow the recovery journal and audit before continuing.
 Never permanently elevate application or migration roles for convenience.
+
+### Account appearance and organization branding
+
+The protected backend supports per-account appearance preferences and quarantined organization logo management. See [appearance and branding contracts](docs/appearance-and-branding.md). The application logo is independent of organization branding. The existing opt-in attachment scanner must be configured and healthy before a submitted logo can be published. Frontend appearance integration is verified separately.
+
+### Application appearance
+
+EPMS uses the approved A1 branding, shared appearance themes and account-level display preferences. See [Branding and Appearance](docs/frontend/branding-and-appearance.md). Organization logos are independently managed and scanned before publication.
+
+Organization authorization: the System Administrator edits the organization name, the Organization Administrator edits the description, and either administrator may upload, replace or remove the organization logo. Other authenticated users retain read-only profile and published-logo access. See the organization profile and branding documentation for details.
+
+See [RBAC policy](docs/security/rbac-permission-matrix.md) for authorization, [password recovery](docs/security/password-recovery.md) for configuration and local mail testing, and [emergency recovery](docs/security/emergency-recovery.md) for production prerequisites.

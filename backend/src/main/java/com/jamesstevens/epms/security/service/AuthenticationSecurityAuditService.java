@@ -75,10 +75,37 @@ public class AuthenticationSecurityAuditService {
                 """, type, target, actor, hmac, remote, agent, stage, failures, reason, outcome);
     }
 
+    /** Account-key protection for recovery monitoring, including unrecognized email addresses. */
+    public String recoveryAccountDigest(String email) {
+        return digest(normalize(email));
+    }
+
+    /** Must share the credential reset transaction. Returns the non-secret audit reference for notification. */
+    public UUID recoveryCompleted(UUID userId, byte[] tokenDigest) {
+        String reason = jdbc.queryForObject("SELECT public.epms_recovery_completion_reason(?,?)",
+                String.class, userId, tokenDigest);
+        if (reason == null) {
+            throw new IllegalStateException("Recovery completion evidence missing");
+        }
+        return jdbc.queryForObject("""
+                INSERT INTO authentication_security_events(event_type,target_user_id,actor_user_id,reason,outcome)
+                VALUES('PASSWORD_RECOVERY_COMPLETED',?,?,?,'ACCEPTED') RETURNING event_id
+                """, UUID.class, userId, userId, reason);
+    }
+
+    /** Recovery rejection audit records only a source digest and a fixed reason. */
+    public void recoveryRejected(String sourceDigest, String reason) {
+        jdbc.update("""
+                INSERT INTO authentication_security_events(event_type,source_ip_hmac,reason,outcome)
+                VALUES('PASSWORD_RECOVERY_REJECTED',?,?,'REJECTED')
+                """, sourceDigest, reason);
+    }
+
     /** Mandatory, independent audit write. Rate-limit events never store a raw source IP. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordRateLimited(String policy, String sourceHmac, HttpServletRequest request) {
-        if (!java.util.Set.of("LOGIN", "CHANGE_PASSWORD", "ADMIN_UNLOCK").contains(policy)) {
+        if (!java.util.Set.of("LOGIN", "CHANGE_PASSWORD", "ADMIN_UNLOCK",
+                "PASSWORD_RECOVERY", "PASSWORD_RECOVERY_COMPLETE", "PASSWORD_RECOVERY_ASSISTANCE").contains(policy)) {
             throw new IllegalArgumentException("Unsupported rate-limit policy");
         }
         if (sourceHmac == null || !sourceHmac.matches("[0-9a-f]{64}")) {
@@ -116,7 +143,8 @@ public class AuthenticationSecurityAuditService {
                 Instant now = Instant.now();
                 boolean blocked = ProgressiveLoginLockoutPolicy.isBlocked(credential.getLoginLockoutState(), now);
                 if (!blocked && maybeUser.get().isActive() && !maybeUser.get().isArchived()
-                        && "ARGON2ID".equals(credential.getPasswordAlgorithmCode())) {
+                        && "ARGON2ID".equals(credential.getPasswordAlgorithmCode())
+                        && !"RECOVERY_REQUIRED".equals(credential.getScreeningStatus())) {
                     credential.registerLoginFailure(now);
                     credentials.saveAndFlush(credential);
                 }

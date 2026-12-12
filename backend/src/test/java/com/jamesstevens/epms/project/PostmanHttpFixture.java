@@ -62,6 +62,15 @@ class PostmanHttpFixture {
         registry.add("epms.rbac.jdbc-url", postgres::getJdbcUrl);
         registry.add("epms.rbac.username", () -> "epms_rbac_runtime");
         registry.add("epms.rbac.password", () -> "rbac-test-only-local-container-password");
+        if (Boolean.getBoolean("epms.postman.branding")) {
+            registry.add("epms.project.attachments.scanner.enabled", () -> true);
+            registry.add("epms.project.attachments.scanner.jdbc-url", postgres::getJdbcUrl);
+            registry.add("epms.project.attachments.scanner.username", () -> "epms_attachment_scanner");
+            registry.add("epms.project.attachments.scanner.password",
+                    () -> "scanner-test-only-local-container-password");
+            registry.add("epms.project.attachments.scanner.port", () -> 3311);
+            registry.add("epms.project.attachments.scanner.delay-ms", () -> 500);
+        }
     }
 
     @Autowired DataSource dataSource;
@@ -94,7 +103,10 @@ class PostmanHttpFixture {
         }
         assertEquals("epms_rbac_runtime", restricted.queryForObject("SELECT current_user", String.class));
         assertEquals(0L, fixtures.queryForObject("SELECT count(*) FROM public.organizations", Long.class));
-        organizations.createOrganization(new CreateOrganizationRequest("Postman isolated acceptance", "Synthetic"));
+        boolean branding = Boolean.getBoolean("epms.postman.branding");
+        organizations.createOrganization(new CreateOrganizationRequest(
+                branding ? "Acme Enterprises" : "Postman isolated acceptance",
+                branding ? "Fictional engineering and project delivery organization." : "Synthetic"));
         boolean business = Boolean.getBoolean("epms.postman.business");
         JSONObject data = business ? prepareBusiness() : authenticationData();
         data.put("baseUrl", "http://127.0.0.1:" + port);
@@ -106,7 +118,7 @@ class PostmanHttpFixture {
             Files.move(temporary, ready, StandardCopyOption.ATOMIC_MOVE);
             Instant deadline = Instant.now().plus(DEADLINE);
             Path stop = work.resolve("fixture-stop");
-            while (!Files.exists(stop) && Instant.now().isBefore(deadline)) {
+            while (!Files.exists(stop) && (branding || Instant.now().isBefore(deadline))) {
                 Thread.sleep(200);
             }
             assertTrue(Files.exists(stop), "Local fixture driver did not finish before timeout");
@@ -139,9 +151,23 @@ class PostmanHttpFixture {
             data.put("userId", actor.id().toString());
             loginData(data, "mandatory", mandatory);
             loginData(data, "administrator", actor("SYSTEM_ADMIN"));
+            if (Boolean.getBoolean("epms.postman.branding")) {
+                loginData(data, "organizationAdministrator", actor("ORG_ADMIN"));
+            }
             loginData(data, "manual", actor(MEMBER, true));
         }
         return data;
+    }
+
+    private static String brandingName(String role, boolean mandatory) {
+        if (mandatory) {
+            return "Password Review";
+        }
+        return switch (role) {
+            case "SYSTEM_ADMIN" -> "System Administrator";
+            case "ORG_ADMIN" -> "Organization Administrator";
+            default -> "Member";
+        };
     }
 
     private Actor actor(String role) {
@@ -154,7 +180,9 @@ class PostmanHttpFixture {
         UUID id = new TransactionTemplate(transactions).execute(status -> {
             UUID actorId = users.createUser(new CreateUserRequest(null, null, HUMAN,
                     "PM-" + UUID.randomUUID().toString().substring(0, 12),
-                    "Postman", "Fixture", address)).userId();
+                    Boolean.getBoolean("epms.postman.branding") ? "Acme" : "Postman",
+                    Boolean.getBoolean("epms.postman.branding") ? brandingName(role, mustChangePassword) : "Fixture",
+                    address)).userId();
             credentials.saveAndFlush(new UserCredential(actorId, encoder.encode(password), "ARGON2ID", mustChangePassword));
             fixtures.update("""
                     INSERT INTO public.security_user_roles(user_id,role_id)

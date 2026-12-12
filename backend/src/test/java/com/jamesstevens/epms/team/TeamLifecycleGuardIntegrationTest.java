@@ -14,7 +14,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Real PostgreSQL 18 verification of Phase 12 schema and privilege isolation. */
+/** Real PostgreSQL 18 verification of Team schema and privilege isolation. */
 @Testcontainers
 class TeamLifecycleGuardIntegrationTest {
     @Container

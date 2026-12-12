@@ -185,7 +185,7 @@ Completed tasks are considered finished and cannot subsequently be placed On Hol
 - **Cancelled** — The task will not be completed and no further work is expected.
 
 
-### Phase 14 — Approved Task policy (TB01–TB14)
+### Task policy (TB01–TB14)
 
 - TB01: Each Task is owned by exactly one participating Development Team, including unassigned Tasks.
 - TB02: Project Managers and authorized Development Team Leads create Tasks within their scope.
@@ -210,7 +210,7 @@ Completed tasks are considered finished and cannot subsequently be placed On Hol
 
 V128 establishes closed persistence only. Protected operations, current eligibility, cross-resource schedule and lifecycle guards,
 sequential nonoverlapping assignment periods, dependency cycle checks, corrective Task integration, time entries and supporting
-capabilities must be implemented and tested before enabling Task writes. Phase 15 owns labels and Task-label relationships.
+capabilities must be implemented and tested before enabling Task writes. Label management governs labels and Task-label relationships.
 
 ## 7. Labels
 
@@ -222,7 +222,7 @@ A task may have multiple labels, allowing its work to be categorized in more tha
 
 Labels can be used for categories such as the type of work, area of responsibility, or other project-specific classifications.
 
-Phase 15 approved policy: labels have a required name (100 characters maximum), optional description and optional
+Labels have a required name (100 characters maximum), optional description and optional
 `#RRGGBB` color. Names are whitespace-normalized, case-insensitively unique within their Project (including archived
 labels), and confusingly similar names require a Project Manager's documented override. An exact duplicate cannot be
 overridden. The effective Project Manager manages the catalog; current participating Development Team Leads may
@@ -405,3 +405,7 @@ The initial architecture should avoid unnecessary design decisions that would pr
 External or client user accounts are outside the scope of the initial EPMS application.
 
 The initial EPMS application is intended for users who belong to the organization represented by the EPMS instance. External stakeholders or clients will not receive direct EPMS accounts as part of the initial implementation.
+
+### Account recovery and cybersecurity
+
+EPMS provides secure five-minute single-use email recovery links, a rolling 15-minute three-email limit, priority alerts beginning with the fourth request, and mandatory immutable security audit and notifications. Privileged accounts require two independently authorized participants and external identity verification. Cybersecurity has explicit security audit and recovery authority, not implicit business permissions. Emergency recovery retains dual control. Full Cybersecurity workspace and broader incident response remain deferred to the security-hardening phase.

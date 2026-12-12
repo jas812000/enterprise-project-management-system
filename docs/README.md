@@ -9,7 +9,7 @@ services, migrations and tests remain the authoritative implementation.
 
 - [Business requirements](business-requirements.md)
 - [Domain rules](domain-rules.md)
-- [Project backend requirements](phase13-project-backend-requirements.md)
+- [Project backend requirements](project-backend-requirements.md)
 
 ## Database design and operations
 
@@ -17,10 +17,12 @@ services, migrations and tests remain the authoritative implementation.
 - [Database naming conventions](database-naming-conventions.md)
 - [Database decision register](database-decision-register.md)
 - [Database migration operations](database-migration-operations.md)
-- [Project physical design](phase13-project-physical-design.md) — design reference.
+- [Project physical design](project-physical-design.md) — design reference.
 - [Migration utility](../tools/database/README.md)
 
 ## API and module references
+
+- [Organization profile and settings](organization-profile.md) — profile permissions, concurrency and settings contracts.
 
 - [Team REST API](team-rest-api.md) — existing endpoint reference, subject to
   reconciliation against the implemented API before the consolidated specification.
@@ -28,10 +30,13 @@ services, migrations and tests remain the authoritative implementation.
 - [Team profile service boundary](team-profile-service-boundary.md)
 - [Team operations service boundary](team-operations-service-boundary.md)
 - [Team business service acceptance](team-business-service-acceptance.md) — historical reference.
-- [Label backend](phase15-label-backend.md) — implementation reference.
+- [Label backend](label-backend.md) — implementation reference.
 
 ## Security and operational behavior
 
+- [Password recovery and transactional email](security/password-recovery.md) — protected core, transport configuration and activation restrictions.
+
+- [Emergency recovery policy](security/emergency-recovery.md) — operational prerequisites and escalation.
 - [RBAC permission matrix](security/rbac-permission-matrix.md)
 - [Initial system administrator bootstrap](security/initial-system-admin-bootstrap-operator.md)
 - [Team notifications and audit boundary](team-notification-and-audit-boundary.md)
@@ -39,6 +44,8 @@ services, migrations and tests remain the authoritative implementation.
 
 ## Development and verification
 
+- [Backend development](../backend/README.md)
+- [Frontend development](../frontend/README.md)
 - [Developer rules](developer-rules.md)
 - [Quality Gates Framework](../quality/README.md)
 
@@ -47,3 +54,7 @@ milestone notes are maintained outside the repository. Current requirements,
 security decisions, API contracts and reproducible procedures remain versioned.
 
 - [OpenAPI working specification](openapi/epms.openapi.json) and [Postman usage](../postman/README.md).
+
+- [Account appearance and organizational branding](appearance-and-branding.md) — protected settings, logo validation and scanning contracts.
+
+- [Branding and Appearance Standard](frontend/branding-and-appearance.md)

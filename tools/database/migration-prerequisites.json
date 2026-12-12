@@ -677,7 +677,7 @@
   "_maven": {
     "backend/.mvn/wrapper/maven-wrapper.properties": "488e1b3f2e641779d4636abf9390845f901e64607261bc3c0b0bfe4fe96e6706",
     "backend/mvnw": "cae96cef89ebea3531221f4ae17c23cf8edf67d00eae8306d4186ae1bbed4d02",
-    "backend/pom.xml": "45fc2b351b06d62b7921990938147eb8382572264c229bcc7fa317ce8189ece5"
+    "backend/pom.xml": "85e26e3935db1003b37fe24af2c502a984c76e1954c857d80f71471bb2348605"
   },
   "127": {
     "owners": [
@@ -766,5 +766,56 @@
       "epms_rbac_function_owner"
     ],
     "sha256": "1e65697b0c539d8ed1613d1365e4effdfbc373ca05537f13f0a21bbc7ca15713"
+  },
+  "142": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "bb5fb817c14b681d0fb3d9b9ba046cd12fbfb8d582872768fd6af05d9a1af683"
+  },
+  "143": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "0da77f02abfe3bcaecaeda7ae388b827dfb22f4dd56033c78ae9443ebf281140"
+  },
+  "144": {
+    "owners": [
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "eb1ce9d268c054021516f6f1d691366fd854985a14727857e017a2fdd1fceddb"
+  },
+  "145": {
+    "owners": [
+      "epms_auth_function_owner"
+    ],
+    "sha256": "9373f8b3fae98d04f3f158342316d4d0f4482b99ef84ac23d9af1532c219bc91"
+  },
+  "146": {
+    "owners": [
+      "epms_auth_function_owner"
+    ],
+    "sha256": "c55e2fcc2e78613b622a38363bc6657d4746ce0bb35a0ca7a2b982331c3226cc"
+  },
+  "147": {
+    "owners": [
+      "epms_auth_function_owner",
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "ed1db7e616e49531476b408919f39e32fd682a3ba2f0c0116835725f03325a95"
+  },
+  "148": {
+    "owners": [
+      "epms_auth_function_owner",
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "93a2af372c2081ae6e2335270458753dcb06b0a87f32db48c3e67ca7ea74df74"
+  },
+  "149": {
+    "owners": [
+      "epms_auth_function_owner",
+      "epms_rbac_function_owner"
+    ],
+    "sha256": "64bbe61b4c8167c74b545ad4f4cb0d85f619d942f28b9a71c2722d590529b8c2"
   }
 }

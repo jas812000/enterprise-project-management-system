@@ -62,6 +62,11 @@
 
 	<dependencies>
 
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+
 		<!-- Native report exports; review transitive dependency security and licenses before release. -->
 		<dependency>
 			<groupId>org.apache.poi</groupId>

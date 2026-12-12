@@ -15,8 +15,7 @@ import java.util.UUID;
  * rather than grant authorization permissions.</p>
  *
  * <p>This entity maps the existing account_types table.
- * Account-type administration is outside the scope of
- * Phase 10.</p>
+ * Account-type administration is not provided by this entity.</p>
  */
 @Entity
 @Table(name = "account_types")

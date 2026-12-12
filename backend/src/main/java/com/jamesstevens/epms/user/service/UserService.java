@@ -33,7 +33,7 @@ import java.util.UUID;
  * supervisor relationships are validated before persistence.</p>
  *
  * <p>Authentication, authorization, email verification, and
- * user deactivation workflows are outside Phase 10.</p>
+ * user deactivation workflows are handled separately from this service.</p>
  */
 @Service
 public class UserService {

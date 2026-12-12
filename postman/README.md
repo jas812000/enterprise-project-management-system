@@ -31,3 +31,15 @@ The business folder contains 120 named HTTP requests, including login/logout as 
 The multipart request includes only a synthetic text payload. Automatic attachment scanning is disabled in this fixture to make quarantine assertions deterministic; the existing live scanner regression separately verifies real clean/infected scanning. Binary export headers are checked by Postman and native document contents remain covered by existing integration tests. Use the Newman-compatible JSON reporter option with Postman CLI; Newman itself is not required. The CLI runs locally with no account login.
 
 Representative business acceptance is not proof of every endpoint, nested historical projection, authorization combination or error branch. Refer to the source implementation and outstanding contract notes until reviewed.
+
+## Organization profile reference
+
+The OrganizationProfileController reference folder contains GET and PUT requests. Use only a verified disposable fixture and the existing reference opt-in. Read the current version first; for PUT, authenticate as SYSTEM_ADMIN, refresh CSRF, and supply a synthetic name, optional description and that version in `OrganizationProfileController_update_body`. An authenticated nonadministrator may read but must receive 403 on update; a stale authorized version must receive 409. The existing calendar and terminology reference requests retain their own role requirements. The new profile references are not part of the historical 120-request business workflow.
+
+## Appearance and branding reference
+
+The AppearanceController reference folder includes six operations. Use the existing disposable-fixture and single-request opt-in guards. For preferences, retrieve the current version and supply a synthetic request body. For logo submission, select a synthetic PNG manually. The scanner must be configured before publication can be observed. Do not run these reference requests against the persistent development database.
+
+Organization authorization: the System Administrator edits the organization name, the Organization Administrator edits the description, and either administrator may upload, replace or remove the organization logo. Other authenticated users retain read-only profile and published-logo access. See the organization profile and branding documentation for details.
+
+Recovery reference requests must use disposable accounts and explicit opt-in. The supported face-to-face workflow requires two independent eligible officers, each confirming their current password; the temporary password is conveyed in person, then used on the ordinary Sign In page. Ordinary email recovery uses a five-minute single-use link. Never persist reset tokens or temporary passwords in Postman. See [password recovery](../docs/security/password-recovery.md) for current behavior and configuration.

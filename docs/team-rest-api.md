@@ -23,13 +23,13 @@ All endpoints require the existing authenticated session; all mutations and conf
 
 Conflict review returns the existing database snapshot as a JSON string; display its contents and return it unchanged with override=true and justification. No separate conflict-list request is necessary. Exact duplicates remain forbidden. Service validation remains authoritative for operation codes and page limits. A null replacement means no replacement, subject to business constraints. No hard-delete endpoint. ProblemDetail: 400 invalid request, 401 unauthenticated, 403 denied or missing CSRF, 404 unavailable profile, 409 conflict, 503 database unavailable. Global MVC validation and unexpected error handling are retained.
 
-Initial HTTP tests exercise the real filter chain with mocked session eligibility and service boundaries, not actual login or end-to-end HTTP-to-database command execution. Existing Spring service integration continues to verify database behavior. This paragraph describes the original incremental test scope. Phase 17 representative live authentication and business HTTP workflows passed locally; consult the consolidated specification for remaining operation-specific limitations. Deferred project/viewer/auditor scopes remain denied. No notification or history endpoint is introduced here.
+Initial HTTP tests exercise the real filter chain with mocked session eligibility and service boundaries, not actual login or end-to-end HTTP-to-database command execution. Existing Spring service integration continues to verify database behavior. This paragraph describes the original incremental test scope. Representative live authentication and business HTTP workflows supplement these tests; consult the consolidated specification for operation-specific limitations. Deferred project/viewer/auditor scopes remain denied. No notification or history endpoint is introduced here.
 
-## B8 notification boundary
+## Notification boundary
 
 See [Team notifications and audit boundary](team-notification-and-audit-boundary.md) for the V38 inbox, critical alert, receipt, dispatch, readiness and sanitized history endpoints.
 
-## B8.1A notification automation diagnostics
+## Notification automation diagnostics
 
 `GET /api/team-notifications/dispatch-failures?limit=50&offset=0` returns pending failed dispatch metadata
 for current organization administrators only. The existing administrative alert response adds

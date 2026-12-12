@@ -186,6 +186,66 @@ public class UserCredentialService {
                 0, 0, null, "ACCEPTED");
     }
 
+    /** A verified recovery token authorizes only its own account, never a caller-selected user ID. */
+    @Transactional
+    public RecoveryCompletion recoverPassword(byte[] tokenDigest, String newPassword) {
+        String normalized = PasswordPolicy.normalizeAndValidate(newPassword);
+        // Recovery must fail closed on a screening outage; do not issue a provisional recovery password.
+        if (screeningDecision(normalized) != PasswordScreeningDecisionService.Decision.VERIFIED) {
+            throw new IllegalArgumentException("Password screening is temporarily unavailable");
+        }
+        UUID userId = (UUID) entityManager.createNativeQuery("SELECT public.epms_recovery_consume(:digest)")
+                .setParameter("digest", tokenDigest).getSingleResult();
+        RecoveryCompletion completion = null;
+        if (userId != null) {
+            // The SQL function holds RBAC and credential advisory locks through this transaction.
+            // Any credential or audit failure rolls back both token consumption and session revocation.
+            UserCredential credential = credentialRepository.findByUserIdForUpdate(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("User credentials not found"));
+            if (!PASSWORD_ALGORITHM.equals(credential.getPasswordAlgorithmCode())
+                    || passwordEncoder.matches(normalized, credential.getPasswordHash())) {
+                throw new IllegalArgumentException("New password must differ from current password");
+            }
+            credential.changePassword(passwordEncoder.encode(normalized), PASSWORD_ALGORITHM);
+            credentialRepository.saveAndFlush(credential);
+            completion = new RecoveryCompletion(userId, audit.recoveryCompleted(userId, tokenDigest));
+        }
+        return completion;
+    }
+
+    /** The server-held restricted capability authorizes only its associated account. */
+    @Transactional
+    public boolean completeAssistedPassword(byte[] sessionDigest, String newPassword) {
+        String normalized = PasswordPolicy.normalizeAndValidate(newPassword);
+        if (screeningDecision(normalized) != PasswordScreeningDecisionService.Decision.VERIFIED) {
+            throw new IllegalArgumentException("Password screening is temporarily unavailable");
+        }
+        String newHash = passwordEncoder.encode(normalized);
+        UUID userId = (UUID) entityManager.createNativeQuery(
+                "SELECT (SELECT user_id FROM public.epms_assisted_session(:digest,true))")
+                .setParameter("digest", sessionDigest).getSingleResult();
+        boolean completed = false;
+        if (userId != null) {
+            UserCredential credential = credentialRepository.findByUserIdForUpdate(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("User credentials not found"));
+            if (!"RECOVERY_REQUIRED".equals(credential.getScreeningStatus())
+                    || credential.getLoginLockoutState().administratorUnlockRequired()
+                    || passwordEncoder.matches(normalized, credential.getPasswordHash())) {
+                throw new IllegalArgumentException("Password change rejected");
+            }
+            credential.changePassword(newHash, PASSWORD_ALGORITHM);
+            // The protected recovery capability rechecked that administrative unlock was not required.
+            credential.administratorUnlockLogin();
+            credentialRepository.saveAndFlush(credential);
+            audit.event("PASSWORD_RECOVERY_COMPLETED", userId, userId, null, null,
+                    0, 0, "FACE_TO_FACE_ASSISTED", "ACCEPTED");
+            completed = true;
+        }
+        return completed;
+    }
+
+    public record RecoveryCompletion(UUID userId, UUID eventId) { }
+
     /** Compromised passwords fail before encoding or persistence; outages are explicitly classified. */
     private PasswordScreeningDecisionService.Decision screeningDecision(String normalizedPassword) {
         PasswordScreeningDecisionService.Decision decision = screeningDecisions.decide(normalizedPassword);

@@ -3,7 +3,7 @@
   "info": {
     "title": "EPMS API",
     "version": "1.0.0-draft",
-    "description": "Source-derived OpenAPI 3.1.1 contract for 169 implemented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination."
+    "description": "Source-derived OpenAPI 3.1.1 contract for 171 implemented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination. Organization profile GET/PUT are source-defined additions; their isolated runtime acceptance is pending."
   },
   "servers": [
     {
@@ -128,7 +128,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/label/web/LabelCommandController.java",
@@ -322,7 +322,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/label/web/LabelCommandController.java",
@@ -515,7 +515,7 @@
             "expectedStatus": 409
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/label/web/LabelCommandController.java",
@@ -704,7 +704,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/label/web/LabelCommandController.java",
@@ -891,7 +891,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/label/web/LabelCommandController.java",
@@ -1101,7 +1101,7 @@
             "expectedStatus": 409
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/label/web/LabelCommandController.java",
@@ -1307,7 +1307,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/label/web/LabelCommandController.java",
@@ -1514,7 +1514,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
@@ -1701,7 +1701,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
@@ -1911,7 +1911,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
@@ -4232,7 +4232,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-policy-review": {
           "migration": "V138",
           "scope": "source-reviewed authorization and successful response; unexercised variants remain"
@@ -4450,7 +4450,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-policy-review": {
           "migration": "V138",
           "scope": "source-reviewed authorization and successful response; unexercised variants remain"
@@ -5389,7 +5389,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-policy-review": {
           "migration": "V122/V138",
           "scope": "source-reviewed authorization and successful response; unexercised variants remain"
@@ -5926,7 +5926,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectCommunicationController.java",
@@ -6126,7 +6126,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectCommunicationController.java",
@@ -6353,7 +6353,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectCommunicationController.java",
@@ -6558,7 +6558,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectCommunicationController.java",
@@ -7492,7 +7492,7 @@
             "expectedStatus": 201
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
@@ -7662,7 +7662,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
@@ -7845,7 +7845,7 @@
             "expectedStatus": 409
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
@@ -8024,7 +8024,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
@@ -8095,7 +8095,7 @@
           "ProjectDraft"
         ],
         "summary": "Schedule",
-        "description": "Application operation implemented by ProjectDraftController.schedule. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_schedule (V80__protected_management_revocation.sql).  Protected policy (V80__protected_management_revocation.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_READ required. Returns current schedule snapshot.",
+        "description": "Application operation implemented by ProjectDraftController.schedule. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_schedule (V80__protected_management_revocation.sql).  Protected policy (V144__cybersecurity_and_recovery_audit_foundation.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_READ required. Returns current schedule snapshot.",
         "security": [
           {
             "sessionCookie": []
@@ -8269,7 +8269,7 @@
           "ProjectDraft"
         ],
         "summary": "Save schedule",
-        "description": "Application operation implemented by ProjectDraftController.saveSchedule. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_schedule (V80__protected_management_revocation.sql).  Protected policy (V80__protected_management_revocation.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_UPDATE required. Mutation allowed in Pending Setup without lifecycle status, or finalized PLANNED or IN_PROGRESS; current project version required. OBJECTIVE or MILESTONE; title 1–200 trimmed characters, description at most 10,000; objectives cannot have a due date or completed flag; supplied due date must respect project dates.",
+        "description": "Application operation implemented by ProjectDraftController.saveSchedule. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_schedule (V80__protected_management_revocation.sql).  Protected policy (V144__cybersecurity_and_recovery_audit_foundation.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_UPDATE required. Mutation allowed in Pending Setup without lifecycle status, or finalized PLANNED or IN_PROGRESS; current project version required. OBJECTIVE or MILESTONE; title 1–200 trimmed characters, description at most 10,000; objectives cannot have a due date or completed flag; supplied due date must respect project dates.",
         "security": [
           {
             "sessionCookie": []
@@ -10257,7 +10257,7 @@
           "ProjectDraft"
         ],
         "summary": "Remove schedule item",
-        "description": "Application operation implemented by ProjectDraftController.removeScheduleItem. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_schedule (V80__protected_management_revocation.sql).  Protected policy (V80__protected_management_revocation.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_UPDATE required. Mutation allowed in Pending Setup without lifecycle status, or finalized PLANNED or IN_PROGRESS; current project version required. Removal requires existing item and trimmed reason of 1–500 characters.",
+        "description": "Application operation implemented by ProjectDraftController.removeScheduleItem. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_schedule (V80__protected_management_revocation.sql).  Protected policy (V144__cybersecurity_and_recovery_audit_foundation.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_UPDATE required. Mutation allowed in Pending Setup without lifecycle status, or finalized PLANNED or IN_PROGRESS; current project version required. Removal requires existing item and trimmed reason of 1–500 characters.",
         "security": [
           {
             "sessionCookie": []
@@ -10554,7 +10554,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
@@ -10743,7 +10743,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
@@ -10931,7 +10931,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
@@ -13237,7 +13237,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
@@ -17076,7 +17076,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectNotificationController.java",
@@ -17250,7 +17250,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectNotificationController.java",
@@ -17443,7 +17443,7 @@
             "expectedStatus": 400
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectNotificationController.java",
@@ -17959,7 +17959,7 @@
           "migration": "V113",
           "scope": "source-reviewed policy; not exhaustive runtime verification"
         },
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectNotificationController.java",
@@ -18572,7 +18572,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -18869,7 +18869,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -19465,7 +19465,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -20057,7 +20057,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -20346,7 +20346,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -20640,7 +20640,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -21109,7 +21109,7 @@
             "expectedStatus": 400
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -22820,7 +22820,7 @@
           "RbacAdministration"
         ],
         "summary": "Assign",
-        "description": "Application operation implemented by RbacAdministrationController.assign. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Protected policy (V13__rbac_administration.sql): Protected function requires current eligible HUMAN actor with PRIVILEGED_ROLE_ASSIGN for SYSTEM_ADMIN, AUDITOR or ORG_ADMIN, otherwise OPERATIONAL_ROLE_ASSIGN. Self-action prohibited; trimmed reason 1–500 characters. Target must be active nonarchived HUMAN; role active; duplicate unrevoked assignment rejected. Records grant or revocation history. Additional service policy applies. Service resolves actor from authenticated email, rejects anonymous, missing, inactive or archived actors, and validates nonblank reason up to 500 UTF-16 units after trimming. Database authority checks remain mandatory. A database P0001 business rejection maps to 409, not necessarily 403.",
+        "description": "Application operation implemented by RbacAdministrationController.assign. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Protected policy (V144__cybersecurity_and_recovery_audit_foundation.sql): Protected function requires current eligible HUMAN actor with PRIVILEGED_ROLE_ASSIGN for SYSTEM_ADMIN, AUDITOR, ORG_ADMIN or CYBERSECURITY, otherwise OPERATIONAL_ROLE_ASSIGN. Self-action prohibited; trimmed reason 1–500 characters. Target must be active nonarchived HUMAN; role active; duplicate unrevoked assignment rejected. Records grant or revocation history. Additional service policy applies. Service resolves actor from authenticated email, rejects anonymous, missing, inactive or archived actors, and validates nonblank reason up to 500 UTF-16 units after trimming. Database authority checks remain mandatory. A database P0001 business rejection maps to 409, not necessarily 403.",
         "security": [
           {
             "sessionCookie": []
@@ -22991,7 +22991,7 @@
           "RbacAdministration"
         ],
         "summary": "Revoke",
-        "description": "Application operation implemented by RbacAdministrationController.revoke. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Protected policy (V80__protected_management_revocation.sql): Protected function requires current eligible HUMAN actor with PRIVILEGED_ROLE_ASSIGN for SYSTEM_ADMIN, AUDITOR or ORG_ADMIN, otherwise OPERATIONAL_ROLE_ASSIGN. Self-action prohibited; trimmed reason 1–500 characters. Assignment must exist and be unrevoked; reconciles management security after revocation. Records grant or revocation history. Additional service policy applies. Service resolves actor from authenticated email, rejects anonymous, missing, inactive or archived actors, and validates nonblank reason up to 500 UTF-16 units after trimming. Database authority checks remain mandatory. A database P0001 business rejection maps to 409, not necessarily 403.",
+        "description": "Application operation implemented by RbacAdministrationController.revoke. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Protected policy (V144__cybersecurity_and_recovery_audit_foundation.sql): Protected function requires current eligible HUMAN actor with PRIVILEGED_ROLE_ASSIGN for SYSTEM_ADMIN, AUDITOR, ORG_ADMIN or CYBERSECURITY, otherwise OPERATIONAL_ROLE_ASSIGN. Self-action prohibited; trimmed reason 1–500 characters. Assignment must exist and be unrevoked; reconciles management security after revocation. Records grant or revocation history. Additional service policy applies. Service resolves actor from authenticated email, rejects anonymous, missing, inactive or archived actors, and validates nonblank reason up to 500 UTF-16 units after trimming. Database authority checks remain mandatory. A database P0001 business rejection maps to 409, not necessarily 403.",
         "security": [
           {
             "sessionCookie": []
@@ -23709,7 +23709,7 @@
             "expectedStatus": 201
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -23906,7 +23906,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -24105,7 +24105,7 @@
             "expectedStatus": 409
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -24504,7 +24504,7 @@
           "migration": "V136",
           "scope": "source-reviewed policy; not exhaustive runtime verification"
         },
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -24924,7 +24924,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -25308,7 +25308,7 @@
             "expectedStatus": 201
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -25515,7 +25515,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -25723,7 +25723,7 @@
             "expectedStatus": 409
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -25911,7 +25911,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -26181,7 +26181,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskCommandController.java",
@@ -26711,7 +26711,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
@@ -26936,7 +26936,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
@@ -27171,7 +27171,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
@@ -27406,7 +27406,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
@@ -29258,7 +29258,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/team/web/TeamNotificationController.java",
@@ -29830,7 +29830,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/team/web/TeamOperationsController.java",
@@ -30183,7 +30183,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/team/web/TeamOperationsController.java",
@@ -30875,7 +30875,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/team/web/TeamOperationsController.java",
@@ -31255,7 +31255,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/team/web/TeamProfileController.java",
@@ -31436,7 +31436,7 @@
             "expectedStatus": 403
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/team/web/TeamProfileController.java",
@@ -31631,7 +31631,7 @@
             "expectedStatus": 404
           }
         ],
-        "x-runtime-evidence": "Representative business workflow passed locally on 2026-12-09 (120 requests; report epms_phase17b_business_validation_20261209_182107_429493Z); not exhaustive.",
+        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/team/web/TeamProfileController.java",
@@ -32060,24 +32060,51 @@
           "SecurityConfig"
         ],
         "summary": "Login",
-        "description": "Submit username and password as form fields with the session CSRF token. Login changes the servlet session ID. The success handler revokes an existing bound persistent session, requires versioned successful-login audit and registers a new persistent session before binding its ID, user ID and credential timestamp. Successful response is HTTP 200 with authenticated=true; servlet idle interval is 1800 seconds. Rejected login returns generic 401 without disclosing account existence; required audit or rate-limit failures return 503. Refresh the CSRF token after login.",
+        "description": "Submit email and password once. The server selects the credential family from the account recovery state. A temporary credential establishes only a restricted session.",
         "security": [],
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Persistent session registered and bound; authenticated=true.",
+            "description": "Normal authentication or a restricted password-change session after valid temporary authentication.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "authenticated"
-                  ],
-                  "properties": {
-                    "authenticated": {
-                      "const": true
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "authenticated"
+                      ],
+                      "properties": {
+                        "authenticated": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "authenticated",
+                        "recoveryRequired",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "authenticated": {
+                          "type": "boolean",
+                          "const": false
+                        },
+                        "recoveryRequired": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -32272,6 +32299,1204 @@
             }
           ],
           "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
+        }
+      }
+    },
+    "/api/organization": {
+      "get": {
+        "operationId": "OrganizationProfileController_read",
+        "tags": [
+          "OrganizationProfile"
+        ],
+        "summary": "Read Organization profile",
+        "description": "Authenticated human reads the organization and current field-specific capabilities.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current profile and capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session invalid."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/OrganizationProfileController.java",
+          "line": "35",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_organization_profile",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Isolated HTTP and database acceptance of the new profile operations is pending."
+        ]
+      },
+      "put": {
+        "operationId": "OrganizationProfileController_update",
+        "tags": [
+          "OrganizationProfile"
+        ],
+        "summary": "Update Organization profile",
+        "description": "System Administrator may change name only; Organization Administrator may change description only. Submit the current unchanged value for the other field, expected version and fresh CSRF. Unauthorized field changes are rejected atomically; stale updates return 409.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current profile and capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session invalid."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          },
+          "400": {
+            "description": "Invalid profile request."
+          },
+          "409": {
+            "description": "Stale version or data conflict."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/OrganizationProfileController.java",
+          "line": "40",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_organization_profile",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Isolated HTTP and database acceptance of the new profile operations is pending."
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationProfileRequest"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/settings/appearance": {
+      "get": {
+        "operationId": "AppearanceController_preferences",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Read account appearance",
+        "description": "Current account only. Defaults: SYSTEM, COMFORTABLE, EXPANDED, version 0.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current protected resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAppearance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "45",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_appearance_preferences",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Runtime acceptance of the new operation remains to be verified."
+        ]
+      },
+      "put": {
+        "operationId": "AppearanceController_savePreferences",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Update account appearance",
+        "description": "Current account only; expected version and fresh CSRF required.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current protected resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAppearance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "409": {
+            "description": "Stale appearance version."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "51",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_appearance_preferences",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Runtime acceptance of the new operation remains to be verified."
+        ],
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountAppearance"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/organization/branding": {
+      "get": {
+        "operationId": "AppearanceController_branding",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Read organization branding",
+        "description": "Authenticated human reads published branding; administrator sees pending status.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current protected resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBranding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "56",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_organization_branding",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Runtime acceptance of the new operation remains to be verified."
+        ]
+      }
+    },
+    "/api/organization/branding/logo": {
+      "get": {
+        "operationId": "AppearanceController_logo",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Read published organization logo",
+        "description": "Published clean PNG only; no pending or rejected content.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clean published PNG.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          },
+          "404": {
+            "description": "No published logo."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "61",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_organization_logo",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Runtime acceptance of the new operation remains to be verified."
+        ]
+      },
+      "post": {
+        "operationId": "AppearanceController_upload",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Submit organization logo",
+        "description": "Current System Administrator with configuration authority or current Organization Administrator; fresh CSRF; quarantined until clean scanner completion. Existing published logo is retained until successful replacement.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current protected resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBranding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "413": {
+            "description": "Request exceeds server multipart limit."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "70",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_organization_branding",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Runtime acceptance of the new operation remains to be verified."
+        ],
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PNG only; maximum 1 MiB, 2048 × 2048 pixels."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "AppearanceController_remove",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Remove organization logo",
+        "description": "Current System Administrator with configuration authority or current Organization Administrator; clears the published logo and cancels a pending replacement.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current protected resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBranding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          },
+          "400": {
+            "description": "Invalid request."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "82",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_organization_branding",
+          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+        },
+        "x-verification-pending": [
+          "Runtime acceptance of the new operation remains to be verified."
+        ],
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/auth/recovery/status": {
+      "get": {
+        "operationId": "RecoveryAvailabilityController_status",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Global recovery availability",
+        "description": "Returns only whether recovery is enabled; never reveals account existence.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Successful request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryAvailability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or recovery rejected."
+          },
+          "403": {
+            "description": "CSRF or authorization rejected."
+          },
+          "503": {
+            "description": "Recovery temporarily unavailable."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/RecoveryAvailabilityController.java",
+          "line": "19",
+          "condition": ""
+        }
+      }
+    },
+    "/api/auth/recovery/request": {
+      "post": {
+        "operationId": "RecoveryController_request",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Request a password reset link",
+        "description": "Same response for eligible, unknown, disabled, rate-limited and privileged accounts. Only an eligible ordinary account receives a five-minute link. CSRF required. An optional assisted flag requests face-to-face recovery; the response remains generic and no reset credential is issued by initiation.",
+        "security": [],
+        "responses": {
+          "202": {
+            "description": "Successful request."
+          },
+          "400": {
+            "description": "Invalid request or recovery rejected."
+          },
+          "403": {
+            "description": "CSRF or authorization rejected."
+          },
+          "503": {
+            "description": "Recovery temporarily unavailable."
+          },
+          "404": {
+            "description": "Operation disabled or case unavailable."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryRequest"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/RecoveryController.java",
+          "line": "39",
+          "condition": "epms.security.recovery.enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/complete": {
+      "post": {
+        "operationId": "RecoveryController_complete",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Complete password recovery",
+        "description": "Consumes a valid single-use link, enforces current account and approval authority, screens and hashes the password and revokes sessions. No automatic sign-in. CSRF required.",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Successful request."
+          },
+          "400": {
+            "description": "Invalid request or recovery rejected."
+          },
+          "403": {
+            "description": "CSRF or authorization rejected."
+          },
+          "503": {
+            "description": "Recovery temporarily unavailable."
+          },
+          "404": {
+            "description": "Operation disabled or case unavailable."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryReset"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/RecoveryController.java",
+          "line": "45",
+          "condition": "epms.security.recovery.enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/administration": {
+      "get": {
+        "operationId": "RecoveryAssistanceController_capability",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Read own recovery-assistance capability",
+        "description": "Requires an authenticated unrestricted session; current System Administrator or Cybersecurity permission is resolved server-side. Legacy V147 mode only; unavailable when face-to-face assisted recovery is enabled.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCapability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or recovery rejected."
+          },
+          "403": {
+            "description": "CSRF or authorization rejected."
+          },
+          "503": {
+            "description": "Recovery temporarily unavailable."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "404": {
+            "description": "Operation disabled or case unavailable."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/RecoveryAssistanceController.java",
+          "line": "58",
+          "condition": "epms.security.recovery.enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/administration/cases": {
+      "post": {
+        "operationId": "RecoveryAssistanceController_start",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Initiate identity-verified recovery",
+        "description": "Requires current recovery authority, external identity verification and non-secret reference; no self-recovery. Emergency mode is restricted to a System Administrator target. CSRF required. Legacy V147 mode only; unavailable when face-to-face assisted recovery is enabled.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCaseReference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or recovery rejected."
+          },
+          "403": {
+            "description": "CSRF or authorization rejected."
+          },
+          "503": {
+            "description": "Recovery temporarily unavailable."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "404": {
+            "description": "Operation disabled or case unavailable."
+          },
+          "409": {
+            "description": "Recovery case not accepted or approval did not issue a usable link."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryAssistanceStart"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/RecoveryAssistanceController.java",
+          "line": "63",
+          "condition": "epms.security.recovery.enabled=true"
+        }
+      },
+      "get": {
+        "summary": "List pending independently approvable recovery cases",
+        "operationId": "listPendingRecoveryCases",
+        "responses": {
+          "200": {
+            "description": "Pending cases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecoveryAssistanceCase"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Recovery authority required"
+          }
+        },
+        "description": " Legacy V147 mode only; unavailable when face-to-face assisted recovery is enabled."
+      }
+    },
+    "/api/auth/recovery/administration/cases/{caseId}": {
+      "get": {
+        "operationId": "RecoveryAssistanceController_inspect",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Review a recovery case",
+        "description": "Current recovery authority is required; target cannot inspect own case. No token or password is returned. Legacy V147 mode only; unavailable when face-to-face assisted recovery is enabled.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryAssistanceCase"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or recovery rejected."
+          },
+          "403": {
+            "description": "CSRF or authorization rejected."
+          },
+          "503": {
+            "description": "Recovery temporarily unavailable."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "404": {
+            "description": "Operation disabled or case unavailable."
+          }
+        },
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/RecoveryAssistanceController.java",
+          "line": "72",
+          "condition": "epms.security.recovery.enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/administration/cases/{caseId}/approve": {
+      "post": {
+        "operationId": "RecoveryAssistanceController_approve",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Independently approve recovery",
+        "description": "A different current authorized administrator independently verifies the target. Self-approval, expired cases and over-limit issuance are rejected. The token is delivered only to the registered email. CSRF required. Legacy V147 mode only; unavailable when face-to-face assisted recovery is enabled.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful request."
+          },
+          "400": {
+            "description": "Invalid request or recovery rejected."
+          },
+          "403": {
+            "description": "CSRF or authorization rejected."
+          },
+          "503": {
+            "description": "Recovery temporarily unavailable."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "404": {
+            "description": "Operation disabled or case unavailable."
+          },
+          "409": {
+            "description": "Recovery case not accepted or approval did not issue a usable link."
+          }
+        },
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryAssistanceApproval"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/RecoveryAssistanceController.java",
+          "line": "79",
+          "condition": "epms.security.recovery.enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/assisted/capability": {
+      "get": {
+        "operationId": "AssistedRecoveryController_capability",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Check current assisted recovery authority",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistedOfficerCapability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or rejected request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "404": {
+            "description": "Disabled or unavailable"
+          },
+          "409": {
+            "description": "Approval rejected"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/AssistedRecoveryController.java",
+          "condition": "epms.security.recovery.enabled=true and epms.security.recovery.assisted-enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/assisted/queue": {
+      "get": {
+        "operationId": "AssistedRecoveryController_queue",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "List eligible first and second approval requests",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssistedQueueEntry"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or rejected request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "404": {
+            "description": "Disabled or unavailable"
+          },
+          "409": {
+            "description": "Approval rejected"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/AssistedRecoveryController.java",
+          "condition": "epms.security.recovery.enabled=true and epms.security.recovery.assisted-enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/assisted/queue/{requestId}/approve": {
+      "post": {
+        "operationId": "AssistedRecoveryController_approve",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Record independent approval; second approval issues a one-time password",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistedApprovalResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or rejected request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "404": {
+            "description": "Disabled or unavailable"
+          },
+          "409": {
+            "description": "Approval rejected"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/AssistedRecoveryController.java",
+          "condition": "epms.security.recovery.enabled=true and epms.security.recovery.assisted-enabled=true"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistedApprovalRequest"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/auth/recovery/assisted/sign-in": {
+      "post": {
+        "operationId": "AssistedRecoveryController_signIn",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Consume temporary password and establish restricted session",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistedDeadline"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or rejected request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "404": {
+            "description": "Disabled or unavailable"
+          },
+          "409": {
+            "description": "Approval rejected"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/AssistedRecoveryController.java",
+          "condition": "epms.security.recovery.enabled=true and epms.security.recovery.assisted-enabled=true"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistedTemporaryLogin"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/auth/recovery/assisted/session": {
+      "get": {
+        "operationId": "AssistedRecoveryController_status",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Check restricted recovery session deadline",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistedDeadline"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or rejected request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "404": {
+            "description": "Disabled or unavailable"
+          },
+          "409": {
+            "description": "Approval rejected"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/AssistedRecoveryController.java",
+          "condition": "epms.security.recovery.enabled=true and epms.security.recovery.assisted-enabled=true"
+        }
+      }
+    },
+    "/api/auth/recovery/assisted/change-password": {
+      "post": {
+        "operationId": "AssistedRecoveryController_changePassword",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Establish screened permanent password using restricted session",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Successful request"
+          },
+          "400": {
+            "description": "Invalid or rejected request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "404": {
+            "description": "Disabled or unavailable"
+          },
+          "409": {
+            "description": "Approval rejected"
+          },
+          "503": {
+            "description": "Temporarily unavailable"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/security/web/AssistedRecoveryController.java",
+          "condition": "epms.security.recovery.enabled=true and epms.security.recovery.assisted-enabled=true"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistedPermanentPassword"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
         }
       }
     }
@@ -40951,6 +42176,495 @@
           "alternateAssignmentId"
         ],
         "additionalProperties": false
+      },
+      "OrganizationProfile": {
+        "type": "object",
+        "required": [
+          "organizationId",
+          "name",
+          "description",
+          "active",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "canEditProfile",
+          "canManageTerminology",
+          "canReadCalendar",
+          "canEditCalendar",
+          "canEditName",
+          "canEditDescription"
+        ],
+        "properties": {
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "canEditProfile": {
+            "type": "boolean",
+            "description": "True when at least one profile field is editable; use the field-specific capabilities for UI controls."
+          },
+          "canManageTerminology": {
+            "type": "boolean"
+          },
+          "canReadCalendar": {
+            "type": "boolean"
+          },
+          "canEditCalendar": {
+            "type": "boolean"
+          },
+          "canEditName": {
+            "type": "boolean"
+          },
+          "canEditDescription": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrganizationProfileRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AccountAppearance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "theme",
+          "density",
+          "sidebar",
+          "version"
+        ],
+        "properties": {
+          "theme": {
+            "type": "string",
+            "enum": [
+              "SYSTEM",
+              "LIGHT",
+              "DARK"
+            ]
+          },
+          "density": {
+            "type": "string",
+            "enum": [
+              "COMFORTABLE",
+              "COMPACT"
+            ]
+          },
+          "sidebar": {
+            "type": "string",
+            "enum": [
+              "EXPANDED",
+              "COLLAPSED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "OrganizationBranding": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hasLogo",
+          "logoId",
+          "canManageLogo",
+          "status"
+        ],
+        "properties": {
+          "hasLogo": {
+            "type": "boolean"
+          },
+          "logoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "canManageLogo": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "QUARANTINED",
+              "ERROR",
+              "INFECTED",
+              "CLEAN",
+              "CANCELLED"
+            ]
+          }
+        }
+      },
+      "RecoveryAvailability": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "assistedEnabled": {
+            "type": "boolean",
+            "description": "Global assisted initiation feature flag; false until the complete workflow is enabled."
+          }
+        }
+      },
+      "RecoveryRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "assisted": {
+            "type": "boolean",
+            "default": false,
+            "description": "Request unverified face-to-face assisted recovery when globally enabled. No credential is issued."
+          }
+        }
+      },
+      "RecoveryReset": {
+        "type": "object",
+        "required": [
+          "token",
+          "newPassword"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "newPassword": {
+            "type": "string",
+            "writeOnly": true
+          }
+        }
+      },
+      "RecoveryCapability": {
+        "type": "object",
+        "required": [
+          "canAssist"
+        ],
+        "properties": {
+          "canAssist": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecoveryAssistanceStart": {
+        "type": "object",
+        "required": [
+          "email",
+          "emergency",
+          "verificationReference",
+          "identityVerified"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "emergency": {
+            "type": "boolean"
+          },
+          "verificationReference": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "identityVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecoveryAssistanceApproval": {
+        "type": "object",
+        "required": [
+          "verificationReference",
+          "identityVerified"
+        ],
+        "properties": {
+          "verificationReference": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "identityVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecoveryCaseReference": {
+        "type": "object",
+        "required": [
+          "caseId"
+        ],
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "RecoveryAssistanceCase": {
+        "type": "object",
+        "required": [
+          "caseId",
+          "targetEmail",
+          "mode",
+          "expiresAt",
+          "approved",
+          "canApprove"
+        ],
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetEmail": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ADMIN_ASSISTED",
+              "EMERGENCY"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "canApprove": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AssistedQueueEntry": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetEmail": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "FIRST",
+              "SECOND"
+            ]
+          },
+          "approvalDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "targetRoles": {
+            "type": "string"
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstOfficerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstOfficerRoles": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "targetEmail",
+          "stage",
+          "approvalDeadline",
+          "targetName",
+          "targetRoles",
+          "department",
+          "firstOfficerName",
+          "firstOfficerRoles"
+        ]
+      },
+      "AssistedApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "FIRST",
+              "SECOND"
+            ]
+          },
+          "identityVerified": {
+            "type": "boolean"
+          },
+          "officerPassword": {
+            "type": "string",
+            "maxLength": 256,
+            "writeOnly": true,
+            "description": "Current password of authenticated recovery officer; never stored or logged."
+          }
+        },
+        "required": [
+          "stage",
+          "officerPassword",
+          "identityVerified"
+        ]
+      },
+      "AssistedApprovalResult": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "FIRST",
+              "SECOND"
+            ]
+          },
+          "temporaryPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 12,
+            "maxLength": 12
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "AssistedTemporaryLogin": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "AssistedDeadline": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "expiresAt"
+        ]
+      },
+      "AssistedPermanentPassword": {
+        "type": "object",
+        "properties": {
+          "newPassword": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 128,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "newPassword"
+        ]
+      },
+      "AssistedOfficerCapability": {
+        "type": "object",
+        "properties": {
+          "canAssist": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canAssist"
+        ]
       }
     },
     "securitySchemes": {
@@ -40961,24 +42675,5 @@
         "description": "Servlet session cookie; obtain via login; CSRF header required for unsafe requests."
       }
     }
-  },
-  "x-phase17-acceptance-scope": {
-    "tracker": "Progress Tracker v3.7",
-    "requirements": {
-      "17.2": "Generate OpenAPI descriptions for implemented endpoints.",
-      "17.6": "Run focused verification after each file or small change; wait for results before proceeding."
-    },
-    "documentedOperations": 169,
-    "operationsWithSpecificReviewEvidence": 169,
-    "operationsWithRetainedLimitations": 155,
-    "operationsWithAdditionalSourceOrBranchDetailLimitations": 105,
-    "finalReviewOperations": 48,
-    "runtimeEvidence": {
-      "authenticationRequests": 8,
-      "businessRequests": 120,
-      "businessOperationIds": 57
-    },
-    "status": "local-final-validation-pending",
-    "qualification": "All concrete discrepancies identified in this final review are corrected; additional source/branch detail and runtime coverage limitations are preserved, not waived or counted as failed endpoints. No exhaustive semantic certification is claimed."
   }
 }

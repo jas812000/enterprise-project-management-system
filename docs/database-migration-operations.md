@@ -566,7 +566,7 @@ and security-sensitive database objects require their own validation.
 - `docs/database-decision-register.md`
 - `docs/database-naming-conventions.md`
 
-## 11. Local migration management utility (Phase 12 B5.4)
+## 11. Local migration management utility
 
 The standard operator entry point is `tools/database/migrate.py` from the
 repository root. See the [utility README](../tools/database/README.md) and

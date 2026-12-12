@@ -1,5 +1,42 @@
 # EPMS frontend
 
-Requires Node.js 24 and npm. From this directory run `npm ci`, `npm run dev`, `npm test`, `npm run lint`, `npm run typecheck` and `npm run build`.
+React, TypeScript and Vite provide the browser interface for the single-organization EPMS application. The Spring Boot server remains authoritative for authentication, business rules and authorization.
 
-Vite listens on loopback. Copy `.env.example` to `.env.local` if a different local Spring Boot port is needed. The development proxy forwards relative `/api` paths; production hosting must provide equivalent same-origin routing. The API client retrieves a fresh CSRF token before each mutation, never retries writes and uses server-managed session cookies. The UI supports sign-in, session restoration, sign-out and password changes with server-managed sessions. Business screens are not yet implemented.
+## Start the frontend
+
+Requires Node.js 24 and npm. Start the database and backend first using the [backend instructions](../backend/README.md). From the repository root:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. Vite listens on loopback and forwards `/api` to `http://127.0.0.1:8080` by default. For a different local backend origin, copy `.env.example` to `.env.local` and configure `EPMS_BACKEND_URL`. The proxy accepts only loopback HTTP(S) origins. Stop Vite with Control+C. Production hosting must provide equivalent same-origin API routing; the Vite development server is not a production server.
+
+## Implemented browser functionality
+
+- Sign In, session restoration, sign-out, required and voluntary password changes, accessible clear and password-visibility controls.
+- Forgot Password when enabled: ordinary email reset and two-person face-to-face assistance. Eligible officers use the Account Recovery queue; each review expands within its request card. Temporary credentials use the regular Sign In page and open only a restricted password-change session. See [password recovery](../docs/security/password-recovery.md).
+- Home, About EPMS, protected navigation and user-facing role names.
+- Organization profile, project terminology, manager titles and Calendar Settings with timezone identifiers and date-specific UTC offsets. Versioned profile and terminology writes require current versions; the calendar API does not use this version contract. Reload organization after conflicting or uncertain writes.
+- Account appearance preferences: Light, Dark or System theme; Comfortable or Compact density; expanded or collapsed sidebar. Organization logo uploads are quarantined and require a clean scan before publication. See [branding and appearance](../docs/frontend/branding-and-appearance.md).
+
+The System Administrator edits the organization name; the Organization Administrator edits its description. Either may manage its logo. Other authenticated users can read the profile and published logo. The server rechecks permissions for every operation. Dedicated Team, Project, Task, Label and user-administration browser workflows are not yet available.
+
+## Security and integration
+
+The API client uses server-managed session cookies and obtains a fresh CSRF token before each mutation. Writes are not automatically retried. Credentials, reset tokens and temporary recovery passwords must not be persisted in browser storage or logs. Recovery features default to disabled and must only be enabled under the documented operational safeguards. Use disposable accounts and Mailpit for local email verification.
+
+## Verification
+
+From `frontend/`:
+
+```sh
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
+
+Vitest, React Testing Library and jsdom cover components and interaction contracts; TypeScript checks static types, ESLint checks source, and the production build creates the deployable browser assets in `dist/`. Run repository [Quality Gates](../quality/README.md) for integrated scanner checks. Browser acceptance and backend integration testing supplement these tests.
