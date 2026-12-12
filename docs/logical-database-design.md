@@ -7,7 +7,7 @@
 
 ## 1. Purpose and source of truth
 
-This document describes the logical data model extracted from the supplied multi-page diagrams and the design rules approved during the Phase 5 review. The diagram is the authoritative inventory of table and column names. Rules explicitly described below are design requirements even when the diagram does not encode them.
+This document describes the logical data model extracted from the supplied multi-page diagrams and the approved logical design rules. The diagram is the authoritative inventory of table and column names. Rules explicitly described below are design requirements even when the diagram does not encode them.
 
 The ERD contains **101 tables**, **166 relationship connectors**, and **23 diagram pages** (overview plus 11 table and 11 relationship pages).
 
@@ -1959,5 +1959,5 @@ The list below captures the connector endpoints as diagrammed. It is an inventor
 
 - The table/relationship inventories were extracted from the latest uploaded ERD.
 - Cardinality markers and FK labels represent intended logical structure; they do not enforce constraints by themselves.
-- No JPA entities, DDL, migrations, indexes, triggers, or deployment configurations are authorized by this Phase 5 document.
-- Final review should verify FK targets, nullability, lifecycle checks, and organizational scoping before Phase 5 sign-off.
+- No JPA entities, DDL, migrations, indexes, triggers, or deployment configurations are authorized by this logical design document.
+- Final review should verify FK targets, nullability, lifecycle checks, and organizational scoping during logical design review.

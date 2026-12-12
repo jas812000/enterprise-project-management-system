@@ -17,8 +17,7 @@ import java.util.UUID;
  *
  * <p>This entity supports department eligibility checks
  * during user creation and profile updates. Full department
- * management and lifecycle operations are outside the
- * scope of Phase 10.</p>
+ * management and lifecycle operations are not provided by this entity.</p>
  *
  * <p>The database schema is managed by Flyway.</p>
  */

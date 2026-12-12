@@ -19,7 +19,7 @@
   ],
   "item": [
     {
-      "name": "Authentication smoke \u2014 isolated test only",
+      "name": "Authentication smoke — isolated test only",
       "item": [
         {
           "name": "Unauthenticated me",
@@ -247,7 +247,7 @@
       ]
     },
     {
-      "name": "Business acceptance \u2014 disposable fixture only",
+      "name": "Business acceptance — disposable fixture only",
       "event": [
         {
           "listen": "prerequest",
@@ -4320,7 +4320,7 @@
       ]
     },
     {
-      "name": "Scoped project smoke \u2014 prepared fixture only",
+      "name": "Scoped project smoke — prepared fixture only",
       "event": [
         {
           "listen": "prerequest",
@@ -4781,7 +4781,7 @@
       ]
     },
     {
-      "name": "Task smoke \u2014 prepared fixture only",
+      "name": "Task smoke — prepared fixture only",
       "event": [
         {
           "listen": "prerequest",
@@ -5109,7 +5109,7 @@
       ]
     },
     {
-      "name": "Manual functional examples \u2014 isolated fixtures only",
+      "name": "Manual functional examples — isolated fixtures only",
       "event": [
         {
           "listen": "prerequest",
@@ -5683,7 +5683,7 @@
       ]
     },
     {
-      "name": "LabelCommandController \u2014 reference only",
+      "name": "LabelCommandController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -5903,7 +5903,7 @@
       ]
     },
     {
-      "name": "OrganizationMessageController \u2014 reference only",
+      "name": "OrganizationMessageController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -5927,7 +5927,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "Returns the authenticated actor\u2019s permitted independent organization messages; no automatic visibility of other recipients\u2019 messages. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
+            "description": "Returns the authenticated actor’s permitted independent organization messages; no automatic visibility of other recipients’ messages. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
           },
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -5991,7 +5991,7 @@
       ]
     },
     {
-      "name": "ProjectAssuranceController \u2014 reference only",
+      "name": "ProjectAssuranceController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6143,7 +6143,7 @@
       ]
     },
     {
-      "name": "ProjectAttachmentController \u2014 reference only",
+      "name": "ProjectAttachmentController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6487,7 +6487,7 @@
       ]
     },
     {
-      "name": "ProjectCalendarSettingsController \u2014 reference only",
+      "name": "ProjectCalendarSettingsController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6554,7 +6554,7 @@
       ]
     },
     {
-      "name": "ProjectCommunicationController \u2014 reference only",
+      "name": "ProjectCommunicationController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6672,7 +6672,7 @@
       ]
     },
     {
-      "name": "ProjectDeliveryController \u2014 reference only",
+      "name": "ProjectDeliveryController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6790,7 +6790,7 @@
       ]
     },
     {
-      "name": "ProjectDraftController \u2014 reference only",
+      "name": "ProjectDraftController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -7367,7 +7367,7 @@
       ]
     },
     {
-      "name": "ProjectExternalEvidenceController \u2014 reference only",
+      "name": "ProjectExternalEvidenceController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -7502,7 +7502,7 @@
       ]
     },
     {
-      "name": "ProjectGovernanceController \u2014 reference only",
+      "name": "ProjectGovernanceController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -7671,7 +7671,7 @@
       ]
     },
     {
-      "name": "ProjectLifecycleController \u2014 reference only",
+      "name": "ProjectLifecycleController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8163,7 +8163,7 @@
       ]
     },
     {
-      "name": "ProjectManagementAlternateController \u2014 reference only",
+      "name": "ProjectManagementAlternateController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8298,7 +8298,7 @@
       ]
     },
     {
-      "name": "ProjectNotificationController \u2014 reference only",
+      "name": "ProjectNotificationController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8343,7 +8343,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "Authenticated actor updates own routine communication preference through required communicationEnabled query parameter and CSRF protection; other users\u2019 preferences unaffected. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
+            "description": "Authenticated actor updates own routine communication preference through required communicationEnabled query parameter and CSRF protection; other users’ preferences unaffected. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
           },
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -8449,7 +8449,7 @@
       ]
     },
     {
-      "name": "ProjectPadManagementController \u2014 reference only",
+      "name": "ProjectPadManagementController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8516,7 +8516,7 @@
       ]
     },
     {
-      "name": "ProjectPortfolioController \u2014 reference only",
+      "name": "ProjectPortfolioController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8719,7 +8719,7 @@
       ]
     },
     {
-      "name": "ProjectTeamChangeController \u2014 reference only",
+      "name": "ProjectTeamChangeController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8803,7 +8803,7 @@
       ]
     },
     {
-      "name": "AdministrativeSessionController \u2014 reference only",
+      "name": "AdministrativeSessionController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8938,7 +8938,7 @@
       ]
     },
     {
-      "name": "MemberProvisioningController \u2014 reference only",
+      "name": "MemberProvisioningController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8988,7 +8988,7 @@
       ]
     },
     {
-      "name": "RbacAdministrationController \u2014 reference only",
+      "name": "RbacAdministrationController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9072,7 +9072,7 @@
       ]
     },
     {
-      "name": "AccountUnlockController \u2014 reference only",
+      "name": "AccountUnlockController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9122,7 +9122,7 @@
       ]
     },
     {
-      "name": "AuthenticationController \u2014 reference only",
+      "name": "AuthenticationController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9219,7 +9219,7 @@
       ]
     },
     {
-      "name": "TaskCommandController \u2014 reference only",
+      "name": "TaskCommandController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9677,7 +9677,7 @@
       ]
     },
     {
-      "name": "TaskReportController \u2014 reference only",
+      "name": "TaskReportController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9761,7 +9761,7 @@
       ]
     },
     {
-      "name": "TeamAccountLifecycleController \u2014 reference only",
+      "name": "TeamAccountLifecycleController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9811,7 +9811,7 @@
       ]
     },
     {
-      "name": "TeamNotificationController \u2014 reference only",
+      "name": "TeamNotificationController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10081,7 +10081,7 @@
       ]
     },
     {
-      "name": "TeamOperationsController \u2014 reference only",
+      "name": "TeamOperationsController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10369,7 +10369,7 @@
       ]
     },
     {
-      "name": "TeamProfileController \u2014 reference only",
+      "name": "TeamProfileController — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10521,7 +10521,7 @@
       ]
     },
     {
-      "name": "SecurityConfig \u2014 reference only",
+      "name": "SecurityConfig — reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10614,6 +10614,716 @@
           }
         }
       ]
+    },
+    {
+      "name": "OrganizationProfileController — reference only",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get(\"allowReferenceRequests\") !== \"I_HAVE_VERIFIED_ISOLATED_TEST_DATA\" || pm.variables.get(\"referenceRequestName\") !== pm.info.requestName) { pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "GET /api/organization",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/organization",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Read current field-specific profile capabilities. Reference only: explicitly enable this one request on a disposable fixture."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "PUT /api/organization",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/organization",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "System Administrator edits name only; Organization Administrator edits description only. Include the current unchanged other field and expected version. Fresh CSRF required. Reference only: explicitly enable this one request on a disposable fixture.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{OrganizationProfileController_update_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "AppearanceController — reference only",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get(\"allowReferenceRequests\") !== \"I_HAVE_VERIFIED_ISOLATED_TEST_DATA\" || pm.variables.get(\"referenceRequestName\") !== pm.info.requestName) { pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "GET /api/settings/appearance",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/settings/appearance",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Read current account preferences. Reference only: explicitly enable this one request on a disposable fixture. Fresh CSRF required for writes."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "PUT /api/settings/appearance",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/settings/appearance",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Save current account preferences using the current version. Reference only: explicitly enable this one request on a disposable fixture. Fresh CSRF required for writes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{AppearanceController_savePreferences_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "GET /api/organization/branding",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/organization/branding",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Read branding metadata. Reference only: explicitly enable this one request on a disposable fixture. Fresh CSRF required for writes."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "GET /api/organization/branding/logo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/organization/branding/logo",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "image/png"
+              }
+            ],
+            "description": "Retrieve only the clean published PNG. Reference only: explicitly enable this one request on a disposable fixture. Fresh CSRF required for writes."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "POST /api/organization/branding/logo",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/organization/branding/logo",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "System Administrator or Organization Administrator may manage organization logos. Reference only: explicitly enable this one request on a disposable fixture. Fresh CSRF required for writes.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "DELETE /api/organization/branding/logo",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/organization/branding/logo",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "System Administrator or Organization Administrator may manage organization logos. Reference only: explicitly enable this one request on a disposable fixture. Fresh CSRF required for writes."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Password Recovery — reference only",
+      "description": "Disposable fixtures only. Requests are intentionally skipped during collection runs. Never store real reset tokens in Postman environments.",
+      "item": [
+        {
+          "name": "Global recovery availability",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/recovery/status",
+            "header": [],
+            "description": "Returns only whether recovery is enabled; never reveals account existence. Reference only; use isolated fixture."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Request a password reset link",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/recovery/request",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Same response for eligible, unknown, disabled, rate-limited and privileged accounts. Only an eligible ordinary account receives a five-minute link. CSRF required. Reference only; use isolated fixture.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{recoveryEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Complete password recovery",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/recovery/complete",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Consumes a valid single-use link, enforces current account and approval authority, screens and hashes the password and revokes sessions. No automatic sign-in. CSRF required. Reference only; use isolated fixture.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{disposableRecoveryToken}}\",\n  \"newPassword\": \"{{disposableNewPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Read own recovery-assistance capability",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/recovery/administration",
+            "header": [],
+            "description": "Requires an authenticated unrestricted session; current System Administrator or Cybersecurity permission is resolved server-side. Reference only; use isolated fixture."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Initiate identity-verified recovery",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/recovery/administration/cases",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Requires current recovery authority, external identity verification and non-secret reference; no self-recovery. Emergency mode is restricted to a System Administrator target. CSRF required. Reference only; use isolated fixture.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{recoveryEmail}}\",\n  \"emergency\": false,\n  \"verificationReference\": \"fixture-ticket\",\n  \"identityVerified\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Review a recovery case",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/recovery/administration/cases/{{recoveryCaseId}}",
+            "header": [],
+            "description": "Current recovery authority is required; target cannot inspect own case. No token or password is returned. Reference only; use isolated fixture."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Independently approve recovery",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/recovery/administration/cases/{{recoveryCaseId}}/approve",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "A different current authorized administrator independently verifies the target. Self-approval, expired cases and over-limit issuance are rejected. The token is delivered only to the registered email. CSRF required. Reference only; use isolated fixture.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationReference\": \"fixture-independent-ticket\",\n  \"identityVerified\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "List pending independent recovery approvals",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/recovery/administration/cases",
+            "header": [],
+            "description": "Lists only unexpired cases the current officer can independently approve. Reference only; use isolated fixture."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Face-to-face assisted recovery (V148)",
+      "item": [
+        {
+          "name": "Check face-to-face recovery authority",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/recovery/assisted/capability",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recovery",
+                "assisted",
+                "capability"
+              ]
+            },
+            "description": "Disposable assisted recovery only. Use the current session CSRF token; never save a real temporary or permanent password in Postman."
+          },
+          "response": []
+        },
+        {
+          "name": "List face-to-face recovery queue",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/recovery/assisted/queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recovery",
+                "assisted",
+                "queue"
+              ]
+            },
+            "description": "Disposable assisted recovery only. Use the current session CSRF token; never save a real temporary or permanent password in Postman."
+          },
+          "response": []
+        },
+        {
+          "name": "Independently approve recovery",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/recovery/assisted/queue/{{assistedRequestId}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recovery",
+                "assisted",
+                "queue",
+                "{{assistedRequestId}}",
+                "approve"
+              ]
+            },
+            "description": "Disposable assisted recovery only. Use the current session CSRF token; never save a real temporary or permanent password in Postman.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stage\": \"{{approvalStage}}\",\n  \"officerPassword\": \"{{officerPassword}}\",\n  \"identityVerified\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Restricted temporary sign-in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/recovery/assisted/sign-in",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recovery",
+                "assisted",
+                "sign-in"
+              ]
+            },
+            "description": "Disposable assisted recovery only. Use the current session CSRF token; never save a real temporary or permanent password in Postman.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{recoveryEmail}}\",\n  \"password\": \"{{temporaryRecoveryPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Restricted session deadline",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/recovery/assisted/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recovery",
+                "assisted",
+                "session"
+              ]
+            },
+            "description": "Disposable assisted recovery only. Use the current session CSRF token; never save a real temporary or permanent password in Postman."
+          },
+          "response": []
+        },
+        {
+          "name": "Establish permanent password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/recovery/assisted/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "recovery",
+                "assisted",
+                "change-password"
+              ]
+            },
+            "description": "Disposable assisted recovery only. Use the current session CSRF token; never save a real temporary or permanent password in Postman.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newPassword\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "officerPassword",
+      "value": "",
+      "type": "string",
+      "description": "Supply own current password at execution time; do not save or export a populated value."
     }
   ]
 }

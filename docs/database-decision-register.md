@@ -8,7 +8,7 @@
 
 | ID | Topic | Question | Decision | Status |
 |---|---|---|---|---|
-| D-001 | Phase boundary | What belongs in Phase 5, and what must wait until physical implementation? | Phase 5 defines the logical model only; defer SQL/JPA/physical schema. | Approved |
+| D-001 | Design boundary | How do logical and physical design differ? | The logical model defines entities and relationships; SQL, JPA and physical constraints belong to physical design. | Approved |
 | D-002 | Identity | Which identifier type and generation approach should EPMS use? | UUID entity identifiers; UUIDv7 preferred for generation. | Approved |
 | D-003 | Organization boundary | How should EPMS prevent relationships across organization boundaries? | Single organization per deployment; prohibit cross-organization assignment and enforce eligibility transactionally. | Approved |
 | D-004 | Status and history | Should EPMS store current statuses, status history, or both? | Persist current statuses and separate status histories. | Approved |
@@ -35,6 +35,6 @@
 
 - Approved logical decisions are **not** proof of implemented database constraints.
 - The ERD does not label every column as nullable or non-nullable. The future physical schema must complete that mapping.
-- Before Phase 5 sign-off, review the generated inventory against the diagram and confirm FK target columns, organization boundaries, and conditional lifecycle rules.
-- Constraint names, index designs, and concrete enforcement mechanisms belong to the physical design phase.
+- Review the generated inventory against the diagram and confirm FK target columns, organization boundaries, and conditional lifecycle rules.
+- Constraint names, index designs, and concrete enforcement mechanisms belong to the physical design.
 - The reference-catalog decision is resolved: a dedicated project-team participation end-reason catalog is included.

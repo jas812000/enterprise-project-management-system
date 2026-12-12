@@ -89,7 +89,7 @@ Offline tests:
 python3 -B -m unittest discover -s tools/database/tests -v
 ```
 
-The Phase 12 validation harness additionally creates an isolated Docker PostgreSQL
+The historical migration validation harness creates an isolated Docker PostgreSQL
 18 database on a randomly assigned loopback port, provisions restricted roles,
 executes the actual V1–V44 migrations with the restricted migrator and verifies
 cleanup following an injected failure. It also exercises synthetic V41 logical backup

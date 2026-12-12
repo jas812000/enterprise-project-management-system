@@ -9,9 +9,7 @@ import java.util.UUID;
 /**
  * Repository for reading department persistence data.
  *
- * <p>During Phase 10, department access is limited to
- * validating user department assignments. Full department
- * management is outside the scope of this phase.</p>
+ * <p>Department eligibility reads support validation of user department assignments.</p>
  */
 @SuppressWarnings("PMD.ImplicitFunctionalInterface")
 public interface DepartmentRepository

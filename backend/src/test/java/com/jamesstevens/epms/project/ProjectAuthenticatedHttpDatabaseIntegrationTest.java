@@ -197,6 +197,9 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         assertEquals("epms_rbac_runtime", restricted.queryForObject("SELECT current_user", String.class));
         MockHttpSession system = login("SYSTEM_ADMIN");
         MockHttpSession admin = login("ORG_ADMIN");
+        verifyOrganizationProfile(system, admin, systemActor, orgActor);
+        verifyAppearanceHttp(system, admin);
+        verifyBrandingHttp(system, admin);
         UUID section = fixtures.queryForObject("""
                 SELECT section_id FROM public.project_organizational_sections
                 WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
@@ -236,6 +239,135 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyProtectedDraftHttp(system);
         verifyInitialAppointmentHttp(system, orgActor, systemActor);
     }
+
+    private void verifyOrganizationProfile(MockHttpSession system, MockHttpSession admin, UUID actor,
+            UUID organizationActor) throws Exception {
+        String path = "/api/organization";
+        String memberAddress = "profile-member@example.invalid";
+        createActor("MEMBER", memberAddress);
+        MockHttpSession member = loginAddress(memberAddress);
+        String nameOnly = "{\"version\":0,\"name\":\"Updated Organization\",\"description\":\"Test only\"}";
+        String descOnly = "{\"version\":1,\"name\":\"Updated Organization\","
+                + "\"description\":\"Synthetic profile\"}";
+        String both = "{\"version\":0,\"name\":\"Unauthorized\",\"description\":\"Unauthorized\"}";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEditName").value(true))
+                .andExpect(jsonPath("$.canEditDescription").value(false))
+                .andExpect(jsonPath("$.canManageTerminology").value(false))
+                .andExpect(jsonPath("$.canEditCalendar").value(false));
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEditName").value(false))
+                .andExpect(jsonPath("$.canEditDescription").value(true))
+                .andExpect(jsonPath("$.canManageTerminology").value(true))
+                .andExpect(jsonPath("$.canEditCalendar").value(true));
+        mvc.perform(get(path).session(member)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEditName").value(false))
+                .andExpect(jsonPath("$.canEditDescription").value(false));
+        mvc.perform(put(path).session(system).contentType(MediaType.APPLICATION_JSON).content(nameOnly))
+                .andExpect(status().isForbidden());
+        for (MockHttpSession session : List.of(system, admin, member)) {
+            mvc.perform(put(path).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(both))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(nameOnly))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"name\":\"  \"}")).andExpect(status().isBadRequest());
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"name\":\"Valid\",\"active\":false}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(nameOnly))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.name").value("Updated Organization"))
+                .andExpect(jsonPath("$.description").value("Test only"));
+        assertEquals(actor, fixtures.queryForObject("SELECT updated_by_user_id FROM public.organizations", UUID.class));
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(nameOnly))
+                .andExpect(status().isConflict());
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(descOnly))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).session(member).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(descOnly))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(descOnly))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.name").value("Updated Organization"))
+                .andExpect(jsonPath("$.description").value("Synthetic profile"));
+        assertEquals(organizationActor, fixtures.queryForObject(
+                "SELECT updated_by_user_id FROM public.organizations", UUID.class));
+        mvc.perform(get(path).session(member)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.description").value("Synthetic profile"));
+        assertEquals(2, fixtures.queryForObject("SELECT count(*) FROM public.organization_profile_history "
+                + "WHERE operation='UPDATE'", Integer.class));
+        assertEquals(6, fixtures.queryForObject("SELECT count(*) FROM public.organization_profile_history "
+                + "WHERE operation='DENIED'", Integer.class));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> restricted.update(
+                "UPDATE public.organizations SET name='Unauthorized direct write'"));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> fixtures.update(
+                "DELETE FROM public.organization_profile_history"));
+    }
+
+
+    private void verifyAppearanceHttp(MockHttpSession system, MockHttpSession admin) throws Exception {
+        String path = "/api/settings/appearance";
+        String body = "{\"version\":0,\"theme\":\"DARK\",\"density\":\"COMPACT\",\"sidebar\":\"COLLAPSED\"}";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.theme").value("SYSTEM")).andExpect(jsonPath("$.version").value(0));
+        mvc.perform(put(path).session(system).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.theme").value("DARK"))
+                .andExpect(jsonPath("$.density").value("COMPACT")).andExpect(jsonPath("$.sidebar").value("COLLAPSED"));
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.theme").value("SYSTEM")).andExpect(jsonPath("$.version").value(0));
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("DARK", "INVALID"))).andExpect(status().isBadRequest());
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("{", "{\"userId\":\"" + UUID.randomUUID() + "\",")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(path).session(system)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+    }
+
+    private void verifyBrandingHttp(MockHttpSession system, MockHttpSession admin) throws Exception {
+        String path = "/api/organization/branding";
+        String logo = path + "/logo";
+        byte[] png = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canManageLogo").value(true)).andExpect(jsonPath("$.hasLogo").value(false));
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canManageLogo").value(true));
+        mvc.perform(get(logo).session(admin)).andExpect(status().isNotFound());
+        var image = new org.springframework.mock.web.MockMultipartFile("file", "logo.png", "image/png", png);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(logo)
+                .file(image).session(system)).andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(logo)
+                .file(image).session(admin).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("QUARANTINED"));
+        var invalid = new org.springframework.mock.web.MockMultipartFile("file", "logo.png", "image/png", new byte[64]);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(logo)
+                .file(invalid).session(system).with(csrf())).andExpect(status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(logo)
+                .file(image).session(system).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("QUARANTINED"));
+        mvc.perform(get(logo).session(admin)).andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(logo)
+                .session(admin).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("NONE"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(logo)
+                .session(system).with(csrf())).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NONE"));
+    }
+
 
     private UUID createTeam(MockHttpSession system) throws Exception {
         mvc.perform(post(TEAMS).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -376,7 +508,10 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyDenied(system, section, terminology, classification);
         for (String role : List.of("PROJECT_MANAGER", "MEMBER", "VIEWER", "AUDITOR")) {
             createActor(role);
-            verifyDenied(login(role), section, terminology, classification);
+            MockHttpSession session = login(role);
+            mvc.perform(get("/api/organization").session(session)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.canEditProfile").value(false));
+            verifyDenied(session, section, terminology, classification);
         }
     }
 

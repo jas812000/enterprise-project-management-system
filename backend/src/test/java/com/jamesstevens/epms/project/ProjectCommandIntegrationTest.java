@@ -158,6 +158,10 @@ class ProjectCommandIntegrationTest {
             UUID clean = queuedScanFixture(c, org, project, manager, "EPMS clean fixture");
             String testSignature = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
             UUID infected = queuedScanFixture(c, org, project, manager, testSignature);
+            UUID brandingAdmin = user(c, org, "scannerBrandingAdmin");
+            grantNotificationTestRole(c, brandingAdmin, "SYSTEM_ADMIN");
+            byte[] logo = brandingPng(false);
+            branding(runtimeJdbc(), brandingAdmin, "UPLOAD", logo);
             try (var context = new AnnotationConfigApplicationContext()) {
                 context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("scanner-test",
                         java.util.Map.of("epms.project.attachments.scanner.enabled", "true",
@@ -176,8 +180,138 @@ class ProjectCommandIntegrationTest {
                 assertEquals("CLEAN", scalar(c, "SELECT public.epms_project_attachment_effective_status(?)", clean));
                 assertEquals("INFECTED", scalar(c, "SELECT public.epms_project_attachment_effective_status(?)", infected));
                 assertTrue(flag(c, "SELECT count(*)=0 FROM public.project_attachment_scan_leases"));
+                assertTrue(java.util.Arrays.equals(logo, publishedLogo(runtimeJdbc(), brandingAdmin)));
             }
         }
+    }
+
+    @Test
+    void appearancePreferencesAreAccountScopedAndVersioned() throws SQLException {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Appearance fixture') RETURNING organization_id");
+            UUID first = user(c, org, "appearanceFirst");
+            UUID second = user(c, org, "appearanceSecond");
+            JdbcTemplate jdbc = runtimeJdbc();
+            String command = "SELECT public.epms_appearance_preferences(?,?,?,?,?,?)";
+            String defaults = jdbc.queryForObject(command, String.class, first, false, null, null, null, null);
+            assertNotNull(defaults);
+            assertTrue(defaults.contains("\"theme\": \"SYSTEM\""));
+            String saved = jdbc.queryForObject(command, String.class, first, true, 0L, "DARK", "COMPACT", "COLLAPSED");
+            assertNotNull(saved);
+            assertTrue(saved.contains("\"version\": 1"));
+            assertEquals(saved, jdbc.queryForObject(command, String.class, first, false, null, null, null, null));
+            assertEquals(defaults, jdbc.queryForObject(command, String.class, second, false, null, null, null, null));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, String.class,
+                    first, true, 0L, "LIGHT", "COMFORTABLE", "EXPANDED"));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, String.class,
+                    first, true, 1L, "OTHER", "COMPACT", "COLLAPSED"));
+            assertThrows(DataAccessException.class, () -> jdbc.update("DELETE FROM public.user_appearance_preferences"));
+            assertNull(jdbc.queryForObject(command, String.class, UUID.randomUUID(), false, null, null, null, null));
+        }
+    }
+
+    @Test
+    void organizationLogoLeasePreservesPublishedContent() throws SQLException {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Branding fixture') RETURNING organization_id");
+            UUID admin = user(c, org, "brandingAdmin");
+            UUID member = user(c, org, "brandingMember");
+            UUID organizationAdmin = user(c, org, "brandingOrgAdmin");
+            UUID securityAdmin = user(c, org, "brandingSecurityAdmin");
+            grantNotificationTestRole(c, admin, "SYSTEM_ADMIN");
+            grantNotificationTestRole(c, organizationAdmin, "ORG_ADMIN");
+            grantNotificationTestRole(c, securityAdmin, "SYSTEM_ADMIN");
+            JdbcTemplate jdbc = runtimeJdbc();
+            byte[] first = brandingPng(false);
+            byte[] second = brandingPng(true);
+            assertNull(branding(jdbc, member, "UPLOAD", first));
+            assertNull(branding(jdbc, member, "REMOVE", null));
+            assertNull(publishedLogo(jdbc, member));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                    "SELECT count(*) FROM public.organization_branding", Integer.class));
+            assertTrue(flag(c, "SELECT public.epms_project_scanner_boundary_valid()"));
+            try (Connection scanner = DriverManager.getConnection(testJdbcUrl, "epms_attachment_scanner",
+                    "scanner-test-only-local-container-password")) {
+                assertThrows(SQLException.class, () -> scalar(scanner, "SELECT count(*) FROM public.organization_branding"));
+                assertThrows(SQLException.class, () -> scalar(scanner, "SELECT public.epms_organization_logo(?)", member));
+                assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                        "SELECT count(*) FROM public.epms_project_scanner_claim()", Integer.class));
+                assertTrue(branding(jdbc, admin, "UPLOAD", first).contains("QUARANTINED"));
+                assertNull(publishedLogo(jdbc, member));
+                finishBranding(scanner, "CLEAN");
+                assertTrue(java.util.Arrays.equals(first, publishedLogo(jdbc, member)));
+                verifyBrandingReplacement(c, scanner, jdbc, org, admin, member, first, second);
+                assertTrue(branding(jdbc, organizationAdmin, "UPLOAD", first).contains("QUARANTINED"));
+                finishBranding(scanner, "CLEAN");
+                assertTrue(java.util.Arrays.equals(first, publishedLogo(jdbc, member)));
+                assertTrue(branding(jdbc, organizationAdmin, "REMOVE", null).contains("NONE"));
+                assertNull(publishedLogo(jdbc, member));
+                branding(jdbc, admin, "UPLOAD", second);
+                finishBranding(scanner, "CLEAN");
+                branding(jdbc, organizationAdmin, "UPLOAD", first);
+                revokeManagementRole(c, admin, organizationAdmin, "ORG_ADMIN");
+                finishBranding(scanner, "CLEAN");
+                assertTrue(java.util.Arrays.equals(second, publishedLogo(jdbc, member)));
+                assertTrue(flag(c, "SELECT status='CANCELLED' FROM public.organization_branding"));
+                assertNull(branding(jdbc, organizationAdmin, "REMOVE", null));
+                branding(jdbc, admin, "UPLOAD", first);
+                revokeManagementRole(c, securityAdmin, admin, "SYSTEM_ADMIN");
+                finishBranding(scanner, "CLEAN");
+                assertTrue(java.util.Arrays.equals(second, publishedLogo(jdbc, member)));
+                assertTrue(flag(c, "SELECT status='CANCELLED' FROM public.organization_branding"));
+            }
+            assertTrue(branding(jdbc, securityAdmin, "REMOVE", null).contains("NONE"));
+            assertNull(publishedLogo(jdbc, member));
+            assertTrue(flag(c, "SELECT count(*)=3 FROM public.organization_branding_history WHERE operation='DENIED'"));
+            assertThrows(SQLException.class, () -> execute(c, "DELETE FROM public.organization_branding_history"));
+        }
+    }
+
+    private static void verifyBrandingReplacement(Connection c, Connection scanner, JdbcTemplate jdbc,
+            UUID org, UUID admin, UUID member, byte[] first, byte[] second) throws SQLException {
+        branding(jdbc, admin, "UPLOAD", second);
+        finishBranding(scanner, "ERROR");
+        assertTrue(java.util.Arrays.equals(first, publishedLogo(jdbc, member)));
+        assertTrue(flag(scanner, "SELECT count(*)=0 FROM public.epms_project_scanner_claim()"));
+        execute(c, "UPDATE public.organization_branding SET last_attempt_at=clock_timestamp()-interval '2 minutes' "
+                + "WHERE organization_id=?", org);
+        finishBranding(scanner, "INFECTED");
+        assertTrue(java.util.Arrays.equals(first, publishedLogo(jdbc, member)));
+        assertTrue(flag(c, "SELECT candidate_content IS NULL FROM public.organization_branding WHERE organization_id=?", org));
+        branding(jdbc, admin, "UPLOAD", second);
+        finishBranding(scanner, "CLEAN");
+        assertTrue(java.util.Arrays.equals(second, publishedLogo(jdbc, member)));
+        assertTrue(flag(c, "SELECT count(*)=2 FROM public.organization_branding_history WHERE operation='CLEAN'"));
+    }
+
+    private static void finishBranding(Connection scanner, String outcome) throws SQLException {
+        String finish = "SELECT public.epms_project_scanner_finish(?,?,?,?)";
+        try (PreparedStatement statement = scanner.prepareStatement(
+                "SELECT attachment_id,token,sha256 FROM public.epms_project_scanner_claim()");
+                ResultSet claim = statement.executeQuery()) {
+            assertTrue(claim.next());
+            UUID logoId = claim.getObject(1, UUID.class);
+            UUID token = claim.getObject(2, UUID.class);
+            String hash = claim.getString(3);
+            assertThrows(SQLException.class, () -> flag(scanner, finish, logoId, UUID.randomUUID(), hash, outcome));
+            assertThrows(SQLException.class, () -> flag(scanner, finish, logoId, token, "0".repeat(64), outcome));
+            assertTrue(flag(scanner, finish, logoId, token, hash, outcome));
+            assertThrows(SQLException.class, () -> flag(scanner, finish, logoId, token, hash, outcome));
+        }
+    }
+
+    private static String branding(JdbcTemplate jdbc, UUID actor, String action, byte[] content) {
+        return jdbc.queryForObject("SELECT public.epms_organization_branding(?,?,?)", String.class, actor, action, content);
+    }
+
+    private static byte[] publishedLogo(JdbcTemplate jdbc, UUID actor) {
+        return jdbc.queryForObject("SELECT public.epms_organization_logo(?)", byte[].class, actor);
+    }
+
+    private static byte[] brandingPng(boolean second) {
+        return java.util.Base64.getDecoder().decode(second
+                ? "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
+                : "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
     }
 
     private static UUID queuedScanFixture(Connection c, UUID org, UUID project, UUID manager, String content)

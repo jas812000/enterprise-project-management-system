@@ -3,6 +3,7 @@ package com.jamesstevens.epms.project.web;
 import com.jamesstevens.epms.common.exception.ResourceConflictException;
 import com.jamesstevens.epms.common.exception.ResourceNotFoundException;
 import com.jamesstevens.epms.label.web.LabelCommandController;
+import com.jamesstevens.epms.organization.web.OrganizationProfileController;
 import com.jamesstevens.epms.task.web.TaskCommandController;
 import com.jamesstevens.epms.task.web.TaskReportController;
 import org.springframework.core.Ordered;
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         ProjectNotificationController.class,
         ProjectCommunicationController.class,
         OrganizationMessageController.class,
+        OrganizationProfileController.class,
         ProjectCalendarSettingsController.class,
         ProjectAttachmentController.class,
         ProjectPortfolioController.class,

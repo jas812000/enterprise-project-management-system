@@ -1,0 +1,51 @@
+# EPMS backend
+
+The Spring Boot backend implements the single-organization EPMS application: organization settings and branding, users, authentication, scoped RBAC, Team, Project, Task and Label operations, collaboration, attachment scanning, calendar, reporting and exports. The React frontend consumes the REST API; not every backend workflow has a dedicated browser screen.
+
+## Prerequisites
+
+- Java 25, the Maven Wrapper and PostgreSQL 18.
+- Docker for Testcontainers and the local ClamAV and Mailpit services when needed.
+- The private runtime environment containing the existing application and RBAC database credentials and independent authentication HMAC secrets. Never commit credentials.
+
+Dependency versions are authoritative in [pom.xml](pom.xml). Runtime configuration is in [application.properties](src/main/resources/application.properties).
+
+## Database and startup
+
+Follow the [root README](../README.md) for daily database and ClamAV startup and shutdown. Apply reviewed database migrations separately using the [migration operator](../tools/database/README.md). Flyway is disabled in the web runtime, and Hibernate validates the schema. Runtime roles must not have migration or database administrator privileges.
+
+From the EPMS repository root, after PostgreSQL is ready and reviewed migrations are applied:
+
+```sh
+cd backend
+source ~/.config/epms/env
+env -u EPMS_FLYWAY_URL -u EPMS_FLYWAY_USERNAME -u EPMS_FLYWAY_PASSWORD EPMS_RBAC_ENABLED=true ./mvnw spring-boot:run
+```
+
+The local backend listens at `http://127.0.0.1:8080`. Start the [frontend](../frontend/README.md) separately. Stop the backend with Control+C. Do not bootstrap an initialized database or modify stored credentials directly.
+
+## Source layout
+
+- `src/main/java/com/jamesstevens/epms/` — domain entities, repositories, services, controllers and security configuration, grouped by responsibility.
+- `src/main/resources/` — application configuration and immutable versioned Flyway migrations.
+- `src/test/` — unit, integration, HTTP/security and database-boundary tests.
+
+## Verification
+
+From `backend/`, with Java 25 and Docker available:
+
+```sh
+./mvnw verify
+```
+
+Testcontainers uses disposable databases, not the persistent EPMS database. Live ClamAV and datasource identity tests are opt-in; follow the [root README](../README.md#backend-verification) for prerequisites and commands. From the repository root, run `sh quality/Local_Scans/run-local-checks.sh` for local Quality Gates. Hosted checks remain required before merging.
+
+## API and security references
+
+- [OpenAPI specification](../docs/openapi/epms.openapi.json) and [Postman](../postman/README.md): routes and safe disposable-fixture verification.
+- [RBAC permission matrix](../docs/security/rbac-permission-matrix.md): scoped authority and protected operations.
+- [Password recovery and email](../docs/security/password-recovery.md): ordinary email reset, assisted recovery, feature switches and transport.
+- [Emergency recovery](../docs/security/emergency-recovery.md): operational readiness and escalation.
+- [Secure ClamAV transport](../docs/clamav-secure-transport.md): authenticated TLS and fail-closed scanning.
+
+`HELP.md`, if present, is generated Spring tooling guidance, not the EPMS operational reference.

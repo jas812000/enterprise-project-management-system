@@ -21,7 +21,7 @@ versions, duplicate assignments/names and prohibited state changes return HTTP 4
 follow existing Project API conventions. Audit history is protected, not exposed as a new end-user API.
 
 The legacy eight- and nine-argument SQL Board functions remain available. The new ten-argument version filters by label
-before computing totals or pagination, preserving the existing Task visibility rules. UI work remains in Phase 23.
+before computing totals or pagination, preserving the existing Task visibility rules. Label management is exposed through the backend API; a dedicated browser interface is not yet available.
 
 Acceptance must include the existing Project command and authenticated HTTP integration suites plus full Maven verify
 and the configured quality gates; this document does not certify results before the suites have executed.

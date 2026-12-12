@@ -125,7 +125,7 @@ The existing `V12__rbac_foundation.sql` creates seven roles, 18 permission defin
 
 Changes to already-applied V12 seed policy should be delivered through a later versioned migration, not by rewriting V12.
 
-## 9. Approved B18.32h-5 authorization decisions
+## 9. Authorization decisions
 
 **Approval date:** 2026-11-21. **Status:** Approved policy constraints; application enforcement pending.
 
@@ -144,7 +144,7 @@ The following ten constraints were explicitly approved. This approval does **not
 
 **Implementation boundary:** These rules require authenticated Java enforcement, least-privileged administrative database access, and negative/concurrency tests. The V12 migration is not modified by this record. Any necessary change to an already-applied migration's seed policy must use a subsequent versioned migration.
 
-## 10. Phase 13 B3.1 approved PAD extension
+## 10. PAD authorization extension
 
 V50 adds the eighth role and fourteen approved permissions/mappings. The existing V12 grants are preserved. The 35 V12 mappings were subsequently approved subject to documented scope constraints. Catalog counts after V50: 8 roles, 32 permissions, 49 mappings.
 
@@ -154,4 +154,14 @@ V50 adds the eighth role and fourteen approved permissions/mappings. The existin
 | `PROJECT_MANAGER` | `PROJECT_DEVELOPMENT_TEAM_ALLOCATE`, `PROJECT_PAD_TEAM_REQUEST` |
 | `PROJECT_ASSURANCE_DELIVERY_MANAGER` | `PROJECT_PAD_TEAM_ALLOCATE`, `PROJECT_PAD_OVERSIGHT_READ`, `PROJECT_PAD_REVIEW_COORDINATE`, `PROJECT_PAD_RETURN_COORDINATE`, `PROJECT_PAD_DELIVERY_COORDINATE`, `PROJECT_PAD_CLOSEOUT_VERIFY` |
 
-PAD assignment is closed at the underlying table, including V13 generic assignment. The effective permission view excludes PAD, as it already excludes TEAM_LEAD. No PAD appointment, notification, visibility, or operational command is activated by V50. Existing PM and ORG_ADMIN grants remain; new grants do not authorize a resource operation without a protected command and scope recheck. B3.4/B5 must replace the closed guard with protected appointment synchronization, enforce RB01–RB16 including incompatibility, dormant alternates, revocation freshness and audit; B3.4 must reconcile V37/V38 visibility and personal notifications. Generic PM assignment behavior is unchanged pending protected PM scope integration; never treat that role alone as Project-specific authority.
+PAD assignment is closed at the underlying table, including V13 generic assignment. The effective permission view excludes PAD, as it already excludes TEAM_LEAD. No PAD appointment, notification, visibility, or operational command is activated by V50. Existing PM and ORG_ADMIN grants remain; new grants do not authorize a resource operation without a protected command and scope recheck. Protected appointment integration must replace the closed guard with protected appointment synchronization, enforce RB01–RB16 including incompatibility, dormant alternates, revocation freshness and audit; Scoped authorization must reconcile V37/V38 visibility and personal notifications. Generic PM assignment behavior is unchanged pending protected PM scope integration; never treat that role alone as Project-specific authority.
+
+## Cybersecurity and recovery audit foundation (V144)
+
+The Cybersecurity role (`CYBERSECURITY`) is a system-defined privileged HUMAN role. The System Administrator alone manages its assignment and revocation through the existing protected RBAC operations; self-action, Auditor exclusivity, final-administrator protection and immutable role history remain enforced. Its sole initial permission is `SECURITY_AUDIT_READ`. No business permissions or incident-response operations are granted by this migration. The catalog now contains nine roles, 33 permissions and 51 role-permission mappings. Earlier sections document historical baselines.
+
+V144 extends the authentication audit event catalog and introduces internal current-role classification and security-recipient resolution for subsequent recovery implementation. The four privileged recovery roles are System Administrator, Organization Administrator, Auditor and Cybersecurity. Active System Administrators and Cybersecurity personnel are security notification recipients; account-owner notification is handled separately by the future recovery service. No recovery endpoint, email delivery, or Cybersecurity workspace is activated by V144. The full workspace remains deferred to security hardening.
+
+### Verified account recovery (V147)
+
+`PASSWORD_RECOVERY_ADMIN_ASSIST` is granted explicitly to `SYSTEM_ADMIN` and `CYBERSECURITY` only. It permits initiating and independently approving identity-verified recovery cases, never self-approval or recovery of one's own account. The authority is checked at each operation and again when the reset token is consumed. It does not grant any other business or security administration privileges. Emergency recovery of a System Administrator requires two other authorized people and the same identity verification.

@@ -21,10 +21,14 @@ public class PasswordEncoderConfig {
     private static final int MEMORY_KIB = 19_456;
     private static final int ITERATIONS = 2;
 
+    /** Shared Argon2id parameters; temporary credentials have their own length policy. */
+    public static Argon2PasswordEncoder rawArgon2Encoder() {
+        return new Argon2PasswordEncoder(SALT_LENGTH, HASH_LENGTH, PARALLELISM, MEMORY_KIB, ITERATIONS);
+    }
+
     @Bean
     public PasswordEncoder passwordEncoder() {
-        Argon2PasswordEncoder delegate = new Argon2PasswordEncoder(
-                SALT_LENGTH, HASH_LENGTH, PARALLELISM, MEMORY_KIB, ITERATIONS);
+        Argon2PasswordEncoder delegate = rawArgon2Encoder();
         return new PasswordEncoder() {
             @Override
             public String encode(CharSequence rawPassword) {

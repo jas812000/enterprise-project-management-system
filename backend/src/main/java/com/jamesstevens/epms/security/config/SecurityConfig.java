@@ -1,6 +1,10 @@
 package com.jamesstevens.epms.security.config;
 
 import com.jamesstevens.epms.security.service.EpmsUserDetailsService;
+import com.jamesstevens.epms.security.service.AssistedRecoveryService;
+import com.jamesstevens.epms.security.web.UnifiedRecoveryLoginFilter;
+import com.jamesstevens.epms.security.web.AuthenticationRateLimitFilter;
+import org.springframework.beans.factory.ObjectProvider;
 import com.jamesstevens.epms.security.web.EpmsAuthenticationFailureHandler;
 import com.jamesstevens.epms.security.web.PersistentServletSessionHandler;
 
@@ -67,8 +71,9 @@ public class SecurityConfig {
             DaoAuthenticationProvider provider,
             EpmsAuthenticationFailureHandler failureHandler,
             AuthenticatedSessionValidationFilter sessionValidationFilter,
-            com.jamesstevens.epms.security.web.AuthenticationRateLimitFilter rateLimitFilter,
-            PersistentServletSessionHandler persistentSessions) {
+            AuthenticationRateLimitFilter rateLimitFilter,
+            PersistentServletSessionHandler persistentSessions,
+            ObjectProvider<AssistedRecoveryService> assistedRecovery) {
 
         HttpSessionCsrfTokenRepository csrfRepository =
                 new HttpSessionCsrfTokenRepository();
@@ -78,11 +83,17 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/auth/csrf"
+                                "/api/auth/csrf",
+                                "/api/auth/recovery/status",
+                                "/api/auth/recovery/assisted/session"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/auth/login"
+                                "/api/auth/login",
+                                "/api/auth/recovery/request",
+                                "/api/auth/recovery/complete",
+                                "/api/auth/recovery/assisted/sign-in",
+                                "/api/auth/recovery/assisted/change-password"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
@@ -126,6 +137,7 @@ public class SecurityConfig {
                 );
 
         http.addFilterAfter(rateLimitFilter, org.springframework.security.web.csrf.CsrfFilter.class);
+        http.addFilterAfter(new UnifiedRecoveryLoginFilter(assistedRecovery), AuthenticationRateLimitFilter.class);
 
         http.addFilterAfter(
                 sessionValidationFilter,
@@ -161,9 +173,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    public FilterRegistrationBean<com.jamesstevens.epms.security.web.AuthenticationRateLimitFilter>
-            rateLimitFilterRegistration(com.jamesstevens.epms.security.web.AuthenticationRateLimitFilter filter) {
-        FilterRegistrationBean<com.jamesstevens.epms.security.web.AuthenticationRateLimitFilter> registration =
+    public FilterRegistrationBean<AuthenticationRateLimitFilter>
+            rateLimitFilterRegistration(AuthenticationRateLimitFilter filter) {
+        FilterRegistrationBean<AuthenticationRateLimitFilter> registration =
                 new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;

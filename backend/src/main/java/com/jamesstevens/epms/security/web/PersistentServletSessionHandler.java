@@ -68,6 +68,7 @@ public class PersistentServletSessionHandler {
     private static void bindSession(HttpServletRequest request, HttpServletResponse response,
             EpmsAuthenticatedPrincipal principal, UUID sessionId) throws IOException {
         HttpSession session = request.getSession(true);
+        session.removeAttribute(AssistedRecoveryController.RECOVERY_SESSION_ATTRIBUTE);
         long now = Instant.now().toEpochMilli();
         session.setAttribute(ServletSessionDatabaseAdapter.SESSION_ID_ATTRIBUTE, sessionId);
         session.setAttribute(ServletSessionDatabaseAdapter.USER_ID_ATTRIBUTE, principal.userId());

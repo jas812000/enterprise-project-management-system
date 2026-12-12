@@ -36,6 +36,13 @@ public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(@NonNull HttpServletRequest request,
             @NonNull HttpServletResponse response, @NonNull FilterChain chain)
             throws ServletException, IOException {
+        if (POST_METHOD.equals(request.getMethod()) && LOGIN_PATH.equals(request.getServletPath())
+                && request.getSession(false) != null && request.getSession(false)
+                        .getAttribute(AssistedRecoveryController.RECOVERY_SESSION_ATTRIBUTE) != null) {
+            respond(response, HttpServletResponse.SC_FORBIDDEN, "Restricted Recovery",
+                    "Complete or cancel the restricted recovery session first.");
+            return;
+        }
         String selectedPolicy = policy(request);
         boolean continueChain = selectedPolicy == null;
         boolean applyRateLimit = !continueChain;
