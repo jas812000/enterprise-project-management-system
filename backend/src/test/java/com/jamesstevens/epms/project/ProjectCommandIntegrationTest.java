@@ -13,6 +13,7 @@ import com.jamesstevens.epms.project.repository.ProjectCommandRepository;
 import com.jamesstevens.epms.project.service.ProjectNotificationAutomation;
 import com.jamesstevens.epms.project.service.ProjectTemporalEligibilityAutomation;
 import com.jamesstevens.epms.team.repository.TeamCommandRepository;
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -159,6 +160,7 @@ class ProjectCommandIntegrationTest {
             String testSignature = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
             UUID infected = queuedScanFixture(c, org, project, manager, testSignature);
             UUID brandingAdmin = user(c, org, "scannerBrandingAdmin");
+            EmployeeJobFixture.seed(c, brandingAdmin, "SYSTEM_ADMIN");
             grantNotificationTestRole(c, brandingAdmin, "SYSTEM_ADMIN");
             byte[] logo = brandingPng(false);
             branding(runtimeJdbc(), brandingAdmin, "UPLOAD", logo);
@@ -215,9 +217,12 @@ class ProjectCommandIntegrationTest {
         try (Connection c = connect()) {
             UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Branding fixture') RETURNING organization_id");
             UUID admin = user(c, org, "brandingAdmin");
+            EmployeeJobFixture.seed(c, admin, "SYSTEM_ADMIN");
             UUID member = user(c, org, "brandingMember");
             UUID organizationAdmin = user(c, org, "brandingOrgAdmin");
+            EmployeeJobFixture.seed(c, organizationAdmin, "ORG_ADMIN");
             UUID securityAdmin = user(c, org, "brandingSecurityAdmin");
+            EmployeeJobFixture.seed(c, securityAdmin, "SYSTEM_ADMIN");
             grantNotificationTestRole(c, admin, "SYSTEM_ADMIN");
             grantNotificationTestRole(c, organizationAdmin, "ORG_ADMIN");
             grantNotificationTestRole(c, securityAdmin, "SYSTEM_ADMIN");
@@ -327,14 +332,72 @@ class ProjectCommandIntegrationTest {
     }
 
     @Test
+    void recipientJobLossCannotRestorePriorAgreement() throws SQLException {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Recipient job fixture') RETURNING organization_id");
+            UUID admin = user(c, org, "recipientJobAdmin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
+            grantNotificationTestRole(c, admin, "ORG_ADMIN");
+            UUID systemAdmin = user(c, org, "recipientJobSystemAdmin");
+            EmployeeJobFixture.seed(c, systemAdmin, "SYSTEM_ADMIN");
+            grantNotificationTestRole(c, systemAdmin, "SYSTEM_ADMIN");
+            UUID manager = user(c, org, "recipientJobManager");
+            EmployeeJobFixture.seed(c, manager, "PROJECT_MANAGER");
+            grantNotificationTestRole(c, manager, "PROJECT_MANAGER");
+            UUID recipient = user(c, org, "recipientJobMember");
+            EmployeeJobFixture.department(c, recipient, "PROJECT_MANAGEMENT");
+            grantNotificationTestRole(c, recipient, "MEMBER");
+            JdbcTemplate jdbc = runtimeJdbc();
+            UUID project = jdbc.queryForObject("SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
+                    UUID.class, manager, "CREATE", null, null, "Recipient job loss example", null, null, null, null);
+            assertNotNull(project);
+            assertEquals(1L, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
+                    Long.class, admin, "APPOINT_PM", project, 0L, manager, "Appoint manager"));
+            assertEquals(2L, jdbc.queryForObject(CRITERIA_VERSION, Long.class, manager, "SAVE", project,
+                    1L, null, "Recipient criterion", "Measure", "Evidence"));
+            UUID criterion = id(c, "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?", project);
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(ACCEPTANCE, Long.class, manager,
+                    "DESIGNATE", project, 2L, recipient, null, null, "Baseline grant only"));
+            String job = "SELECT public.epms_employee_job_change(?,?,?,?,?)";
+            long version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", recipient)).longValue();
+            assertEquals("GRANTED", jdbc.queryForObject(job, String.class, systemAdmin, recipient,
+                    version, "MEMBER", "Assign recipient job"));
+            assertEquals(3L, jdbc.queryForObject(ACCEPTANCE, Long.class, manager, "DESIGNATE", project,
+                    2L, recipient, null, null, "Designate eligible recipient"));
+            assertEquals(4L, jdbc.queryForObject(ACCEPTANCE, Long.class, recipient, "AGREEMENT", project,
+                    3L, criterion, 1L, true, "Agree"));
+            assertEquals("AGREED/PENDING", criterionStatus(manager, project));
+            version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", recipient)).longValue();
+            assertEquals("GRANTED", jdbc.queryForObject(job, String.class, systemAdmin, recipient,
+                    version, "NONE", "Remove recipient job"));
+            assertTrue(flag(c, "SELECT public.epms_employee_role_active(?, 'MEMBER')", recipient));
+            assertNull(criterionStatus(recipient, project));
+            assertEquals("PENDING/PENDING", criterionStatus(manager, project));
+            assertTrue(flag(c, """
+                    SELECT count(*)=1 FROM public.project_acceptance_invalidation_history i
+                    JOIN public.project_acceptance_decision_history h ON h.event_id=i.decision_event_id
+                    WHERE h.project_id=? AND i.cause='RECIPIENT_ELIGIBILITY_LOST'
+                    AND i.source_table='employee_job_assignments'
+                    """, project));
+            version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", recipient)).longValue();
+            assertEquals("GRANTED", jdbc.queryForObject(job, String.class, systemAdmin, recipient,
+                    version, "MEMBER", "Restore recipient job"));
+            assertEquals("PENDING/PENDING", criterionStatus(recipient, project));
+            assertEquals(4L, currentVersion(c, project));
+        }
+    }
+
+    @Test
     void restrictedCommandsEnforceCurrentAuthorityAndVersions() throws Exception {
         try (Connection c = connect()) {
             UUID org = id(c, """
                     INSERT INTO public.organizations(name) VALUES ('Governance test') RETURNING organization_id
                     """);
             UUID admin = user(c, org, "admin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
             UUID outsider = user(c, org, "outsider");
             UUID teamAdmin = user(c, org, "teamAdmin");
+            EmployeeJobFixture.seed(c, teamAdmin, "SYSTEM_ADMIN");
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
                     SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'
@@ -391,6 +454,7 @@ class ProjectCommandIntegrationTest {
             verifyProtectedCriteria(c, org);
             verifyInitialRelationships(c, org, admin, teamAdmin);
             UUID emergencyAdmin = user(c, org, "emergencyAdmin");
+            EmployeeJobFixture.seed(c, emergencyAdmin, "ORG_ADMIN");
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
                     SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
@@ -579,6 +643,7 @@ class ProjectCommandIntegrationTest {
     private static void verifyConcurrentDeactivation(Connection c, ProjectCommandRepository commands,
             UUID org, UUID section, UUID securityAdmin) throws Exception {
         UUID actor = user(c, org, "ConcurrentDisable");
+        EmployeeJobFixture.seed(c, actor, "SYSTEM_ADMIN");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
@@ -693,7 +758,9 @@ class ProjectCommandIntegrationTest {
                         RETURNING organization_id
                         """);
                 UUID manager = user(c, org, "temporalManager");
+                EmployeeJobFixture.seed(c, manager, "PROJECT_MANAGER");
                 UUID future = user(c, org, "temporalFuture");
+                EmployeeJobFixture.seed(c, future, "PROJECT_MANAGER");
                 UUID expired = id(c, """
                         INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
                         SELECT ?,role_id,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '2 seconds'
@@ -759,9 +826,13 @@ class ProjectCommandIntegrationTest {
                         RETURNING organization_id
                         """);
                 UUID admin = user(c, org, "temporalSuccessionAdmin");
+                EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
                 UUID incumbent = user(c, org, "temporalSuccessionIncumbent");
+                EmployeeJobFixture.seed(c, incumbent, "PROJECT_MANAGER");
                 UUID first = user(c, org, "temporalSuccessionFirst");
+                EmployeeJobFixture.seed(c, first, "PROJECT_MANAGER");
                 UUID second = user(c, org, "temporalSuccessionSecond");
+                EmployeeJobFixture.seed(c, second, "PROJECT_MANAGER");
                 execute(c, """
                         INSERT INTO public.security_user_roles(user_id,role_id)
                         SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
@@ -851,13 +922,18 @@ class ProjectCommandIntegrationTest {
                         RETURNING organization_id
                         """);
                 UUID admin = user(c, org, "coverageAdmin");
+                EmployeeJobFixture.seed(c, admin, "SYSTEM_ADMIN");
                 UUID leader = user(c, org, "coverageLeader");
+                EmployeeJobFixture.seed(c, leader, "TEAM_LEAD");
                 UUID first = user(c, org, "coverageFirst");
+                EmployeeJobFixture.seed(c, first, "TEAM_LEAD");
                 UUID second = user(c, org, "coverageSecond");
+                EmployeeJobFixture.seed(c, second, "TEAM_LEAD");
                 execute(c, """
                         INSERT INTO public.security_user_roles(user_id,role_id)
                         SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'
                         """, admin);
+                UUID cyber = createRestrictionManager(c, org, admin, "coverageSecurityManager");
                 execute(c, "SET LOCAL ROLE epms_rbac_runtime");
                 UUID team = id(c, "SELECT public.epms_team_command_create(?,?,?,?,?)",
                         admin, "Coverage Team", null, false, "Create");
@@ -878,21 +954,16 @@ class ProjectCommandIntegrationTest {
                         SELECT eligible_count=2 AND severity='NORMAL' FROM public.team_alternate_eligibility_events
                         WHERE team_id=? ORDER BY occurred_at DESC,event_id DESC LIMIT 1
                         """, team));
-                // Give the alternate a conflicting role without changing the dormant designation.
-                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
-                UUID auditor = id(c, "SELECT public.epms_rbac_assign_role(?,?,?,?)",
-                        admin, first, "AUDITOR", "Conflicting role");
-                execute(c, "RESET ROLE");
-                execute(c, "SET CONSTRAINTS public.trg_alt_eligibility_security_user_roles IMMEDIATE");
+                // The approved model does not allow a second, conflicting Auditor job.
+                // A temporary security restriction makes the alternate ineligible without removing the designation.
+                changeRestriction(c, cyber, first, "IMPOSE");
+                execute(c, "SET CONSTRAINTS public.trg_alt_eligibility_users IMMEDIATE");
                 assertTrue(flag(c, """
                         SELECT eligible_count=1 AND severity='HIGH' AND ?=ANY(ineligible_alternate_ids)
                         FROM public.team_alternate_eligibility_events WHERE team_id=?
                         ORDER BY occurred_at DESC,event_id DESC LIMIT 1
                         """, firstSlot, team));
-                execute(c, "SET LOCAL ROLE epms_rbac_runtime");
-                assertEquals(auditor, scalar(c, "SELECT public.epms_rbac_revoke_role(?,?,?)",
-                        admin, auditor, "Remove conflict"));
-                execute(c, "RESET ROLE");
+                changeRestriction(c, cyber, first, "LIFT");
                 assertTrue(flag(c, """
                         SELECT eligible_count=2 AND event_code='RESTORED' AND severity='NORMAL'
                         FROM public.team_alternate_eligibility_events WHERE team_id=?
@@ -920,6 +991,7 @@ class ProjectCommandIntegrationTest {
         try {
             UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", project);
             UUID expiring = user(c, org, "systemHoldManager");
+            EmployeeJobFixture.seed(c, expiring, "PROJECT_MANAGER");
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
                     SELECT ?,role_id,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '5 seconds'
@@ -985,9 +1057,13 @@ class ProjectCommandIntegrationTest {
                     RETURNING organization_id
                     """);
             UUID admin = user(c, org, "sweepAdmin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
             UUID incumbent = user(c, org, "sweepIncumbent");
+            EmployeeJobFixture.seed(c, incumbent, "PROJECT_MANAGER");
             UUID first = user(c, org, "sweepFirst");
+            EmployeeJobFixture.seed(c, first, "PROJECT_MANAGER");
             UUID second = user(c, org, "sweepSecond");
+            EmployeeJobFixture.seed(c, second, "PROJECT_MANAGER");
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
                     SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
@@ -1081,6 +1157,8 @@ class ProjectCommandIntegrationTest {
 
     private static UUID expiredSchedulerRole(Connection c, UUID org) throws SQLException {
         UUID target = user(c, org, "scheduledExpiration");
+        EmployeeJobFixture.seed(c, target, "PROJECT_MANAGER");
+        EmployeeJobFixture.seed(c, target, "PROJECT_MANAGER");
         return id(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
                 SELECT ?,role_id,clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour'
@@ -1152,6 +1230,7 @@ class ProjectCommandIntegrationTest {
 
     private static void verifyConcurrentDrafts(Connection c, UUID organizationId) throws Exception {
         UUID creator = user(c, organizationId, "concurrentDraftCreator");
+        EmployeeJobFixture.seed(c, creator, "PROJECT_MANAGER");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
@@ -1198,7 +1277,9 @@ class ProjectCommandIntegrationTest {
     private static void protectedDraftCommandsPreserveScopeVersionsAndHistory(Connection c, UUID org)
             throws SQLException {
         UUID creator = user(c, org, "draftCreator");
+        EmployeeJobFixture.seed(c, creator, "PROJECT_MANAGER");
         UUID outsider = user(c, org, "draftOutsider");
+        EmployeeJobFixture.seed(c, outsider, "PROJECT_MANAGER");
         for (UUID actor : java.util.List.of(creator, outsider)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -1241,7 +1322,9 @@ class ProjectCommandIntegrationTest {
 
     private static void verifyProtectedSchedule(Connection c, UUID organizationId) throws Exception {
         UUID creator = user(c, organizationId, "scheduleCreator");
+        EmployeeJobFixture.seed(c, creator, "PROJECT_MANAGER");
         UUID outsider = user(c, organizationId, "scheduleOutsider");
+        EmployeeJobFixture.seed(c, outsider, "PROJECT_MANAGER");
         for (UUID actor : List.of(creator, outsider)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -1287,7 +1370,9 @@ class ProjectCommandIntegrationTest {
 
     private static void verifyProtectedCriteria(Connection c, UUID organizationId) throws Exception {
         UUID creator = user(c, organizationId, "criteriaCreator");
+        EmployeeJobFixture.seed(c, creator, "PROJECT_MANAGER");
         UUID outsider = user(c, organizationId, "criteriaOutsider");
+        EmployeeJobFixture.seed(c, outsider, "PROJECT_MANAGER");
         for (UUID actor : List.of(creator, outsider)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -1341,14 +1426,19 @@ class ProjectCommandIntegrationTest {
     private static void verifyInitialRelationships(Connection c, UUID organizationId, UUID revokedAdmin,
             UUID teamAdmin) throws Exception {
         UUID admin = user(c, organizationId, "relationshipAdmin");
+        EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'
                 """, admin);
         UUID creator = user(c, organizationId, "relationshipCreator");
+        EmployeeJobFixture.seed(c, creator, "PROJECT_MANAGER");
         UUID manager = user(c, organizationId, "relationshipManager");
+        EmployeeJobFixture.seed(c, manager, "PROJECT_MANAGER");
         UUID assurance = user(c, organizationId, "relationshipAssurance");
+        EmployeeJobFixture.seed(c, assurance, "PAD_MANAGER");
         UUID leader = user(c, organizationId, "relationshipLeader");
+        EmployeeJobFixture.seed(c, leader, "PAD_TEAM_LEAD");
         for (UUID actor : List.of(creator, manager)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -1431,7 +1521,9 @@ class ProjectCommandIntegrationTest {
         String read = "SELECT public.epms_project_read_pad_appointment(?,?)";
         String replace = "SELECT public.epms_project_replace_pad_manager(?,?,?,?,?,?)";
         UUID candidate = user(c, org, "padReplacementCandidate");
+        EmployeeJobFixture.seed(c, candidate, "PAD_MANAGER");
         UUID alternate = user(c, org, "padReplacementContender");
+        EmployeeJobFixture.seed(c, alternate, "PAD_MANAGER");
         UUID auditor = user(c, org, "padReplacementAuditor");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
@@ -1531,17 +1623,16 @@ class ProjectCommandIntegrationTest {
                 WHERE management_assignment_id=?
                 """, assignment);
         UUID second = user(c, org, "padVacancySecond");
+        EmployeeJobFixture.seed(c, second, "PAD_MANAGER");
+        UUID cyber = createRestrictionManager(c, org, securityAdmin, "padVacancySecurityManager");
         assertNotNull(designateAlternate(admin, project, "PAD", currentVersion(c, project),
                 assignment, 1, previousUser));
         assertNotNull(designateAlternate(admin, project, "PAD", currentVersion(c, project),
                 assignment, 2, second));
         UUID firstSlot = alternateSlot(c, previousUser);
         UUID secondSlot = alternateSlot(c, second);
-        UUID firstConflict = jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
-                securityAdmin, previousUser, "AUDITOR", "Temporary PAD conflict");
-        assertNotNull(firstConflict);
-        assertNotNull(jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
-                securityAdmin, second, "AUDITOR", "Second PAD conflict"));
+        changeRestriction(c, cyber, previousUser, "IMPOSE");
+        changeRestriction(c, cyber, second, "IMPOSE");
         assertEquals(grant, jdbc.queryForObject("SELECT public.epms_rbac_revoke_role(?,?,?)", UUID.class,
                 securityAdmin, grant, "Revoke incumbent authority"));
         long version = currentVersion(c, project);
@@ -1561,8 +1652,7 @@ class ProjectCommandIntegrationTest {
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(appoint, Long.class,
                 admin, "APPOINT_PAD", project, version, previousUser, "Ineligible retained alternate"));
         assertEquals(version, currentVersion(c, project));
-        assertEquals(firstConflict, jdbc.queryForObject("SELECT public.epms_rbac_revoke_role(?,?,?)", UUID.class,
-                securityAdmin, firstConflict, "Restore alternate eligibility"));
+        changeRestriction(c, cyber, previousUser, "LIFT");
         assertTrue(flag(c, "SELECT NOT public.epms_project_pad_has_authority(?,?,'PROJECT_PAD_OVERSIGHT_READ')",
                 previousUser, section));
         Callable<Long> recover = () -> jdbc.queryForObject(appoint, Long.class,
@@ -1590,6 +1680,35 @@ class ProjectCommandIntegrationTest {
         UUID current = alternateIncumbent(c, section, "PAD");
         assertTrue(removeAlternate(admin, project, "PAD", currentVersion(c, project), current, 2, secondSlot)
                 .contains("[]"));
+        changeRestriction(c, cyber, second, "LIFT");
+    }
+
+    private static UUID createRestrictionManager(Connection c, UUID org, UUID admin, String name)
+            throws SQLException {
+        UUID cyber = user(c, org, name);
+        EmployeeJobFixture.department(c, cyber, "CYBERSECURITY");
+        long version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", cyber)).longValue();
+        // The fixture connection is privileged; the operation itself executes with the restricted runtime role.
+        execute(c, "SET ROLE epms_rbac_runtime");
+        try {
+            assertEquals("GRANTED", scalar(c, "SELECT public.epms_employee_security_position_change(?,?,?,?,?)",
+                    admin, cyber, version, "CYBERSECURITY_MANAGER", "Coverage fixture appointment"));
+        } finally {
+            execute(c, "RESET ROLE");
+        }
+        return cyber;
+    }
+
+    private static void changeRestriction(Connection c, UUID cyber, UUID target, String operation)
+            throws SQLException {
+        long version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", target)).longValue();
+        execute(c, "SET ROLE epms_rbac_runtime");
+        try {
+            assertEquals("APPLIED", scalar(c, "SELECT public.epms_employee_security_restriction_change(?,?,?,?,?)",
+                    cyber, target, version, operation, "Temporary alternate eligibility fixture"));
+        } finally {
+            execute(c, "RESET ROLE");
+        }
     }
 
     private static void verifyPadReplacementPrivileges(Connection c) throws SQLException {
@@ -1626,6 +1745,7 @@ class ProjectCommandIntegrationTest {
         assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, Long.class, manager,
                 "ALLOCATE_TEAM", project, 3L, development, "Inactive"));
         UUID lead = user(c, organizationId, "developmentLeader");
+        EmployeeJobFixture.seed(c, lead, "TEAM_LEAD");
         UUID membership = teams.joinMember(teamAdmin, development, lead, "Join");
         teams.assignPermanent(teamAdmin, development, membership, "Lead");
         teams.transition(teamAdmin, development, "ACTIVE", "Activate");
@@ -1636,10 +1756,10 @@ class ProjectCommandIntegrationTest {
         UUID reviewLeader = id(c, """
                 SELECT user_id FROM public.team_leadership_assignments WHERE team_id=? AND ended_at IS NULL
                 """, reviewTeam);
-        UUID overlap = teams.joinMember(teamAdmin, development, reviewLeader, "Overlap fixture");
-        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, Long.class, manager,
-                "ALLOCATE_TEAM", project, 3L, development, "Conflicting reviewer"));
-        teams.leaveMember(teamAdmin, development, overlap, "ADMINISTRATIVE", "OTHER", "Remove overlap");
+        // V171 rejects an incompatible departmental job before a cross-department overlap can exist.
+        assertDepartmentJobDenial(() -> teams.joinMember(teamAdmin, development, reviewLeader, "Overlap fixture"));
+        assertTrue(flag(c, "SELECT NOT EXISTS(SELECT 1 FROM public.team_memberships "
+                + "WHERE team_id=? AND user_id=? AND left_at IS NULL)", development, reviewLeader));
         assertEquals(4L, jdbc.queryForObject(command, Long.class, manager, "ALLOCATE_TEAM", project,
                 3L, development, "Allocate development"));
         assertTrue(flag(c, """
@@ -1650,39 +1770,68 @@ class ProjectCommandIntegrationTest {
                 reviewLeader);
     }
 
+    private static void assertDepartmentJobDenial(Callable<?> command) {
+        DataAccessException rejected = assertThrows(DataAccessException.class, command::call);
+        Throwable cause = rejected.getMostSpecificCause();
+        assertTrue(cause instanceof SQLException);
+        assertEquals("23514", ((SQLException) cause).getSQLState());
+        assertTrue(cause.getMessage().contains("Team membership requires a matching departmental job"));
+    }
+
     private static void verifySubsequentMembershipConflicts(Connection c, UUID org, UUID teamAdmin,
             UUID manager, UUID development, UUID review, UUID developmentLead, UUID reviewLead) throws Exception {
-        TeamCommandRepository teams = new TeamCommandRepository(runtimeJdbc());
-        assertThrows(DataAccessException.class,
+        JdbcTemplate jdbc = runtimeJdbc();
+        TeamCommandRepository teams = new TeamCommandRepository(jdbc);
+        // A Project Manager has the correct departmental job, but still cannot join an allocated
+        // Development Team on a project that they manage. Preserve the durable conflict audit.
+        DataAccessException conflict = assertThrows(DataAccessException.class,
                 () -> teams.joinMember(teamAdmin, development, manager, "PM conflict after allocation"));
-        assertThrows(DataAccessException.class,
+        assertTrue(conflict.getMostSpecificCause() instanceof SQLException);
+        assertEquals("23514", ((SQLException) conflict.getMostSpecificCause()).getSQLState());
+        assertTrue(conflict.getMostSpecificCause().getMessage().contains("Project independence conflict"));
+        assertDepartmentJobDenial(
                 () -> teams.joinMember(teamAdmin, development, reviewLead, "Reviewer conflict after allocation"));
-        assertThrows(DataAccessException.class,
+        assertDepartmentJobDenial(
                 () -> teams.joinMember(teamAdmin, review, developmentLead, "Developer conflict after allocation"));
         assertTrue(flag(c, """
-                SELECT count(*)=3 FROM public.project_governance_denial_history
+                SELECT count(*)=1 FROM public.project_governance_denial_history
                 WHERE actor_user_id=? AND operation='TEAM_JOIN_PROJECT_CONFLICT'
                 """, teamAdmin));
-        assertThrows(DataAccessException.class, () -> runtimeJdbc().update(
+        assertThrows(DataAccessException.class, () -> jdbc.update(
                 "DELETE FROM public.project_governance_denial_history WHERE FALSE"));
         UUID candidate = user(c, org, "concurrentIndependenceMember");
+        EmployeeJobFixture.seed(c, candidate, "TEAM_LEAD");
         assertEquals(List.of("23514", "OK"), race(
                 () -> teams.joinMember(teamAdmin, development, candidate, "Concurrent development join"),
                 () -> teams.joinMember(teamAdmin, review, candidate, "Concurrent review join")));
         assertTrue(flag(c, """
-                SELECT count(*)=4 FROM public.project_governance_denial_history
+                SELECT count(*)=1 FROM public.project_governance_denial_history
                 WHERE actor_user_id=? AND operation='TEAM_JOIN_PROJECT_CONFLICT'
                 """, teamAdmin));
         UUID membership = id(c, "SELECT team_membership_id FROM public.team_memberships"
-                + " WHERE user_id=? AND left_at IS NULL", candidate);
-        UUID firstTeam = id(c, "SELECT team_id FROM public.team_memberships WHERE team_membership_id=?", membership);
-        UUID secondTeam = firstTeam.equals(development) ? review : development;
-        teams.leaveMember(teamAdmin, firstTeam, membership, "ADMINISTRATIVE", "OTHER", "Resolve conflict");
-        assertNotNull(teams.joinMember(teamAdmin, secondTeam, candidate, "Join after closure"));
-        assertTrue(flag(c, "SELECT count(*)=1 FROM public.team_memberships WHERE user_id=? AND left_at IS NULL",
-                candidate));
-        assertTrue(flag(c, "SELECT count(*)=1 FROM public.team_memberships WHERE user_id=? AND left_at IS NOT NULL",
-                candidate));
+                + " WHERE user_id=? AND left_at IS NULL AND team_id=?", candidate, development);
+        teams.leaveMember(teamAdmin, development, membership, "ADMINISTRATIVE", "OTHER", "Resolve conflict");
+        assertDepartmentJobDenial(() -> teams.joinMember(teamAdmin, review, candidate, "Still incompatible"));
+        // Closure alone does not transfer a job. Explicitly remove the old job, transfer the department,
+        // and assign an eligible PAD job before joining the Review Team. Keep both membership periods.
+        UUID padDepartment = id(c, "SELECT department_id FROM public.departments "
+                + "WHERE organization_id=? AND department_code='PROJECT_ASSURANCE_DELIVERY'", org);
+        String job = "SELECT public.epms_employee_job_change(?,?,?,?,?)";
+        String department = "SELECT public.epms_employee_department_change(?,?,?,?,?)";
+        long version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", candidate)).longValue();
+        assertEquals("GRANTED", jdbc.queryForObject(job, String.class, teamAdmin, candidate,
+                version, "NONE", "Remove development job"));
+        version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", candidate)).longValue();
+        assertEquals("GRANTED", jdbc.queryForObject(department, String.class, teamAdmin, candidate,
+                version, padDepartment, "Transfer to PAD"));
+        version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", candidate)).longValue();
+        assertEquals("GRANTED", jdbc.queryForObject(job, String.class, teamAdmin, candidate,
+                version, "PAD_TEAM_MEMBER", "Assign PAD job"));
+        assertNotNull(teams.joinMember(teamAdmin, review, candidate, "Join after authorized transfer"));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.team_memberships WHERE user_id=? AND left_at IS NULL "
+                + "AND team_id=?", candidate, review));
+        assertTrue(flag(c, "SELECT count(*)=1 FROM public.team_memberships WHERE user_id=? AND left_at IS NOT NULL "
+                + "AND team_id=?", candidate, development));
         assertTrue(flag(c, """
                 SELECT NOT has_function_privilege('epms_rbac_runtime',
                     'public.epms_project_conflict_exists(uuid,uuid,uuid)','EXECUTE')
@@ -1692,6 +1841,13 @@ class ProjectCommandIntegrationTest {
 
     private static UUID acceptanceMember(Connection c, UUID organizationId, String name) throws SQLException {
         UUID member = user(c, organizationId, name);
+        String fixtureJob = switch (name) {
+            case "criterionDelivery", "finalizationVerifier" -> "PAD_TEAM_LEAD";
+            case "raceEvidenceRecorder", "raceEvidenceReviewer" -> "PAD_TEAM_MEMBER";
+            case "ReplacementTaskLead" -> "TEAM_LEAD";
+            default -> "MEMBER";
+        };
+        EmployeeJobFixture.seed(c, member, fixtureJob);
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='MEMBER'
@@ -1710,6 +1866,7 @@ class ProjectCommandIntegrationTest {
         TeamCommandRepository teams = new TeamCommandRepository(jdbc);
         UUID team = teams.create(teamAdmin, "Customer Handover Specialists", null, false, "Create");
         UUID lead = user(c, organizationId, "criterionDeliveryLead");
+        EmployeeJobFixture.seed(c, lead, "PAD_TEAM_LEAD");
         UUID membership = teams.joinMember(teamAdmin, team, lead, "Join");
         teams.joinMember(teamAdmin, team, delivery, "Join verifier");
         teams.assignPermanent(teamAdmin, team, membership, "Lead");
@@ -1819,8 +1976,14 @@ class ProjectCommandIntegrationTest {
                 """, project));
         // Reactivation is a privileged fixture, not a new runtime reactivation endpoint.
         execute(c, "UPDATE public.users SET is_active=true WHERE user_id=?", recipient);
-        UUID grant = jdbc.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)", UUID.class,
-                securityAdmin, recipient, "MEMBER", "Restore recipient role");
+        assertNull(scalar(c, "SELECT public.epms_employee_job_code(?)", recipient));
+        long version = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", recipient)).longValue();
+        assertEquals("GRANTED", jdbc.queryForObject("SELECT public.epms_employee_job_change(?,?,?,?,?)",
+                String.class, securityAdmin, recipient, version, "MEMBER", "Restore recipient job"));
+        UUID grant = id(c, """
+                SELECT a.assignment_id FROM public.security_user_roles a JOIN public.security_roles r USING(role_id)
+                WHERE a.user_id=? AND r.code='MEMBER' AND a.revoked_at IS NULL
+                """, recipient);
         assertNotNull(grant);
         assertEquals("PENDING/PENDING", criterionStatus(recipient, project));
         assertEquals("PENDING/PENDING", criterionStatus(manager, project));
@@ -2015,6 +2178,7 @@ class ProjectCommandIntegrationTest {
         TeamCommandRepository teams = new TeamCommandRepository(jdbc);
         UUID team = teams.create(teamAdmin, "Deficiency Resolution Specialists", null, false, "Create Returned Team");
         UUID leader = user(c, organizationId, "finalizationReturnedLead");
+        EmployeeJobFixture.seed(c, leader, "PAD_TEAM_LEAD");
         UUID membership = teams.joinMember(teamAdmin, team, leader, "Join Returned Team");
         teams.assignPermanent(teamAdmin, team, membership, "Appoint Returned Team lead");
         teams.transition(teamAdmin, team, "ACTIVE", "Activate Returned Team");
@@ -3389,6 +3553,7 @@ class ProjectCommandIntegrationTest {
             UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Notification test') "
                     + "RETURNING organization_id");
             UUID admin = user(c, org, "noticeAdmin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
             UUID manager = user(c, org, "noticeManager");
             UUID outsider = user(c, org, "noticeOutsider");
             grantNotificationTestRole(c, admin, "ORG_ADMIN");
@@ -3398,6 +3563,7 @@ class ProjectCommandIntegrationTest {
             UUID source = id(c, "SELECT source_id FROM public.project_notification_sources WHERE project_id=? "
                     + "AND source_kind='ARCHIVAL'", project);
             UUID laterAdmin = user(c, org, "noticeLaterAdmin");
+            EmployeeJobFixture.seed(c, laterAdmin, "ORG_ADMIN");
             grantNotificationTestRole(c, laterAdmin, "ORG_ADMIN");
             // Force a delivery-side failure on this disposable database. Business history is already committed.
             forceNotificationDeliveryFailure(c);
@@ -3464,6 +3630,7 @@ class ProjectCommandIntegrationTest {
             UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Timed notification retry') "
                     + "RETURNING organization_id");
             UUID admin = user(c, org, "timedNoticeAdmin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
             UUID manager = user(c, org, "timedNoticeManager");
             grantNotificationTestRole(c, admin, "ORG_ADMIN");
             grantNotificationTestRole(c, manager, "PROJECT_MANAGER");
@@ -3541,6 +3708,9 @@ class ProjectCommandIntegrationTest {
     }
 
     private static void grantNotificationTestRole(Connection c, UUID user, String role) throws SQLException {
+        if ("PROJECT_MANAGER".equals(role)) {
+            EmployeeJobFixture.seed(c, user, "PROJECT_MANAGER");
+        }
         execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
                 + "SELECT ?,role_id FROM public.security_roles WHERE code=?", user, role);
     }
@@ -3562,6 +3732,7 @@ class ProjectCommandIntegrationTest {
             UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Notification scheduler') "
                     + "RETURNING organization_id");
             UUID admin = user(c, org, "schedulerAdmin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
             UUID manager = user(c, org, "schedulerManager");
             grantNotificationTestRole(c, admin, "ORG_ADMIN");
             grantNotificationTestRole(c, manager, "PROJECT_MANAGER");
@@ -4087,8 +4258,8 @@ class ProjectCommandIntegrationTest {
         try {
             UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", a.project());
             UUID department = id(c, """
-                    INSERT INTO public.departments(organization_id,name) VALUES (?,'Department scope fixture')
-                    RETURNING department_id
+                    SELECT department_id FROM public.departments WHERE organization_id=?
+                    AND department_code='PROJECT_MANAGEMENT'
                     """, org);
             UUID peer = acceptanceMember(c, org, "departmentPeer");
             execute(c, "UPDATE public.users SET department_id=? WHERE user_id IN (?,?)",
@@ -4808,6 +4979,7 @@ class ProjectCommandIntegrationTest {
                     WHERE team_id=? AND ended_at IS NULL LIMIT 1
                     """, development);
             UUID candidate = user(c, org, "executingReplacementLead");
+            EmployeeJobFixture.seed(c, candidate, "TEAM_LEAD");
             execute(c, "SET LOCAL ROLE epms_rbac_runtime");
             UUID membership = id(c, "SELECT public.epms_team_command_join_member(?,?,?,?)",
                     securityAdmin, development, candidate, "Join for planned replacement");
@@ -4936,8 +5108,11 @@ class ProjectCommandIntegrationTest {
         String replace = "SELECT public.epms_project_replace_manager(?, ?, ?, ?, ?)";
         String read = "SELECT public.epms_project_finalized_read(?, ?)";
         UUID candidate = user(c, org, "replacementManager");
+        EmployeeJobFixture.seed(c, candidate, "PROJECT_MANAGER");
         UUID conflicting = user(c, org, "replacementConflict");
+        EmployeeJobFixture.seed(c, conflicting, "PROJECT_MANAGER");
         UUID ineligible = user(c, org, "replacementIneligible");
+        EmployeeJobFixture.seed(c, ineligible, "PROJECT_MANAGER");
         for (UUID actor : List.of(candidate, conflicting)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -5047,7 +5222,9 @@ class ProjectCommandIntegrationTest {
                 Long.class, admin, "APPOINT_PM", project, 0L, manager, "Initial"));
         UUID incumbent = alternateIncumbent(c, project, "PM");
         UUID candidate = user(c, org, "dormantPmCandidate");
+        EmployeeJobFixture.seed(c, candidate, "PROJECT_MANAGER");
         UUID ineligible = user(c, org, "dormantPmIneligible");
+        EmployeeJobFixture.seed(c, ineligible, "PROJECT_MANAGER");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
@@ -5081,7 +5258,9 @@ class ProjectCommandIntegrationTest {
     private static void verifyPadAlternates(Connection c, UUID org, UUID admin, UUID outsider,
             UUID project, UUID other, UUID section) throws SQLException {
         UUID candidate = user(c, org, "dormantPadCandidate");
+        EmployeeJobFixture.seed(c, candidate, "PAD_MANAGER");
         UUID second = user(c, org, "dormantPadSecond");
+        EmployeeJobFixture.seed(c, second, "PAD_MANAGER");
         UUID incumbent = alternateIncumbent(c, section, "PAD");
         long version = currentVersion(c, project);
         long otherVersion = currentVersion(c, other);
@@ -5357,8 +5536,11 @@ class ProjectCommandIntegrationTest {
     private static void verifyEmergencySuccession(Connection c, UUID org, UUID admin, UUID securityAdmin)
             throws Exception {
         UUID manager = user(c, org, "emergencyManager");
+        EmployeeJobFixture.seed(c, manager, "PROJECT_MANAGER");
         UUID first = user(c, org, "emergencyFirst");
+        EmployeeJobFixture.seed(c, first, "PROJECT_MANAGER");
         UUID second = user(c, org, "emergencySecond");
+        EmployeeJobFixture.seed(c, second, "PROJECT_MANAGER");
         for (UUID actor : List.of(manager, first, second)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -5420,8 +5602,11 @@ class ProjectCommandIntegrationTest {
     private static void verifyChangedAlternateEligibility(Connection c, UUID org, UUID admin, UUID securityAdmin)
             throws SQLException {
         UUID incumbentUser = user(c, org, "changedEligibilityManager");
+        EmployeeJobFixture.seed(c, incumbentUser, "PROJECT_MANAGER");
         UUID first = user(c, org, "changedEligibilityFirst");
+        EmployeeJobFixture.seed(c, first, "PROJECT_MANAGER");
         UUID second = user(c, org, "changedEligibilitySecond");
+        EmployeeJobFixture.seed(c, second, "PROJECT_MANAGER");
         for (UUID actor : List.of(incumbentUser, first, second)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -5532,6 +5717,7 @@ class ProjectCommandIntegrationTest {
         UUID previous = id(c, "SELECT user_id FROM public.project_management_assignments WHERE assignment_id=?",
                 incumbent);
         UUID successor = user(c, org, "emergencyPadSuccessor");
+        EmployeeJobFixture.seed(c, successor, "PAD_MANAGER");
         long version = currentVersion(c, project);
         assertNotNull(designateAlternate(admin, project, "PAD", version, incumbent, 1, successor));
         UUID slot = alternateSlot(c, successor);
@@ -5570,8 +5756,11 @@ class ProjectCommandIntegrationTest {
         String draft = "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)";
         String appoint = "SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)";
         UUID incumbent = user(c, org, "vacancyIncumbent");
+        EmployeeJobFixture.seed(c, incumbent, "PROJECT_MANAGER");
         UUID candidate = user(c, org, "vacancyRecovery");
+        EmployeeJobFixture.seed(c, candidate, "PROJECT_MANAGER");
         UUID dormant = user(c, org, "vacancyDormant");
+        EmployeeJobFixture.seed(c, dormant, "PROJECT_MANAGER");
         for (UUID actor : List.of(incumbent, candidate, dormant)) {
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)
@@ -5642,6 +5831,7 @@ class ProjectCommandIntegrationTest {
 
     private static void verifyTeamChanges(Connection c, UUID org, UUID admin, UUID securityAdmin) throws Exception {
         UUID manager = user(c, org, "teamChangeManager");
+        EmployeeJobFixture.seed(c, manager, "PROJECT_MANAGER");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
@@ -5712,6 +5902,7 @@ class ProjectCommandIntegrationTest {
         assertEquals(5L, currentVersion(c, project));
         UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", project);
         UUID alternate = user(c, org, "archiveDormantAlternate");
+        EmployeeJobFixture.seed(c, alternate, "PROJECT_MANAGER");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
@@ -5765,6 +5956,7 @@ class ProjectCommandIntegrationTest {
         TeamCommandRepository teams = new TeamCommandRepository(runtimeJdbc());
         UUID team = teams.create(securityAdmin, name, null, false, "Create Team");
         UUID lead = user(c, org, name.replace(" ", ""));
+        EmployeeJobFixture.seed(c, lead, "TEAM_LEAD");
         UUID membership = teams.joinMember(securityAdmin, team, lead, "Join Team");
         teams.assignPermanent(securityAdmin, team, membership, "Appoint lead");
         teams.transition(securityAdmin, team, "ACTIVE", "Activate Team");
@@ -5774,6 +5966,7 @@ class ProjectCommandIntegrationTest {
 
     private static void verifyTemporalManagement(Connection c, UUID org, UUID admin) throws Exception {
         UUID creator = user(c, org, "temporalCreator");
+        EmployeeJobFixture.seed(c, creator, "PROJECT_MANAGER");
         execute(c, """
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='PROJECT_MANAGER'
@@ -5782,7 +5975,9 @@ class ProjectCommandIntegrationTest {
                 "SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)", UUID.class,
                 creator, "CREATE", null, null, "Temporal management fixture", null, null, null, null);
         UUID first = user(c, org, "temporalPermanent");
+        EmployeeJobFixture.seed(c, first, "PROJECT_MANAGER");
         UUID second = user(c, org, "temporalActing");
+        EmployeeJobFixture.seed(c, second, "PROJECT_MANAGER");
         assertEquals(List.of("23514", "OK"), race(
                 () -> insertTemporalAppointment(org, project, admin, first, "PERMANENT"),
                 () -> insertTemporalAppointment(org, project, admin, second, "ACTING")));

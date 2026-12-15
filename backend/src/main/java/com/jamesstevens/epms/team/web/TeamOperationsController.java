@@ -4,6 +4,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -21,16 +22,20 @@ import com.jamesstevens.epms.team.service.TeamOperationsService;
 @RequestMapping("/api/teams/{teamId}")
 @ConditionalOnProperty(name = "epms.rbac.enabled", havingValue = "true")
 public class TeamOperationsController {
+    private static final String ORGANIZATIONAL = "ORGANIZATIONAL";
     private final TeamOperationsService operations;
 
     public TeamOperationsController(TeamOperationsService operations) {
         this.operations = operations;
     }
 
-    public record JoinRequest(@NotNull UUID userId, @NotBlank @Size(max = 500) String reason)
+    public record JoinRequest(@NotNull UUID userId, @NotBlank @Size(max = 500) String reason,
+                              @Pattern(regexp = "ORGANIZATIONAL|RESTRICTED") String notesScope)
             implements TeamStrictRequest { }
     public record LeaveRequest(@NotBlank String endType, @NotBlank String reasonCode,
-                               @NotBlank @Size(max = 500) String comment) implements TeamStrictRequest { }
+                               @NotBlank @Size(max = 500) String comment,
+                               @Pattern(regexp = "ORGANIZATIONAL|RESTRICTED") String notesScope)
+            implements TeamStrictRequest { }
     public record AppointmentRequest(@NotNull UUID membershipId, @NotBlank @Size(max = 500) String reason)
             implements TeamStrictRequest { }
     public record ReplacementRequest(UUID replacementMembershipId, @NotBlank @Size(max = 500) String reason)
@@ -44,13 +49,21 @@ public class TeamOperationsController {
 
     @PostMapping("/memberships")
     public CommandResponse join(@PathVariable UUID teamId, @Valid @RequestBody JoinRequest request) {
-        return new CommandResponse(operations.joinMember(teamId, request.userId(), request.reason()));
+        UUID result = ORGANIZATIONAL.equals(request.notesScope())
+                ? operations.joinMemberOrganizational(teamId, request.userId(), request.reason())
+                : operations.joinMember(teamId, request.userId(), request.reason());
+        return new CommandResponse(result);
     }
 
     @PostMapping("/memberships/{membershipId}/end")
     public ResponseEntity<Void> leave(@PathVariable UUID teamId, @PathVariable UUID membershipId,
                                       @Valid @RequestBody LeaveRequest request) {
-        operations.leaveMember(teamId, membershipId, request.endType(), request.reasonCode(), request.comment());
+        if (ORGANIZATIONAL.equals(request.notesScope())) {
+            operations.leaveMemberOrganizational(teamId, membershipId, request.endType(),
+                    request.reasonCode(), request.comment());
+        } else {
+            operations.leaveMember(teamId, membershipId, request.endType(), request.reasonCode(), request.comment());
+        }
         return ResponseEntity.noContent().build();
     }
 

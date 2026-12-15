@@ -14,6 +14,7 @@ import com.jamesstevens.epms.team.entity.TeamReadEntity;
 import com.jamesstevens.epms.team.repository.TeamLeadershipReadRepository;
 import com.jamesstevens.epms.team.repository.TeamMembershipReadRepository;
 import com.jamesstevens.epms.team.repository.TeamReadRepository;
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -61,6 +62,7 @@ class TeamPersistenceBoundaryIntegrationTest {
     private static Fixture fixture(Connection c, UUID org) throws SQLException {
         UUID admin = user(c, org, "admin");
         UUID leader = user(c, org, "leader");
+        EmployeeJobFixture.seed(c, leader, "TEAM_LEAD");
         execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'", admin);
         UUID team = id(c, "INSERT INTO public.teams(organization_id,name) VALUES (?,?) RETURNING team_id", org, "V31 " + UUID.randomUUID());
         UUID member = join(c, admin, team, leader);

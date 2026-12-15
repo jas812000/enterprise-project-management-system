@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -67,7 +68,9 @@ class TeamAccountLifecycleIntegrationTest {
             UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('V30 test') RETURNING organization_id");
             UUID admin = user(c, org, "admin");
             UUID leader = user(c, org, "leader");
+            EmployeeJobFixture.seed(c, leader, "TEAM_LEAD");
             UUID alternate = user(c, org, "alternate");
+            EmployeeJobFixture.seed(c, alternate, "MEMBER");
             UUID outsider = user(c, org, "outsider");
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)

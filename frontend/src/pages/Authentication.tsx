@@ -1,3 +1,4 @@
+import { acknowledgeViewedCorrections, forgetViewedCorrections } from '../api/correctionNotifications';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
@@ -17,7 +18,7 @@ function message(error: unknown, action: 'login' | 'password' | 'logout') {
 }
 export function SessionCheck() {
   const { session, refresh } = useSession();
-  return session.kind === 'unavailable' ? <><PageHeading>Connection unavailable</PageHeading><Status error>Unable to verify your session.</Status><Button onClick={() => void refresh()}>Try again</Button></> : <Status>Checking session…</Status>;
+  return session.kind === 'unavailable' ? <><PageHeading>Connection unavailable</PageHeading><Status error>Unable to verify your session.</Status><Button intent="secondary" onClick={() => void refresh()}>Try again</Button></> : <Status>Checking session…</Status>;
 }
 export function CredentialField({ id, name, label, autoComplete, disabled, type = 'password', ...props }: {
   id: string; name: string; label: string; autoComplete: string; disabled: boolean;
@@ -35,13 +36,13 @@ export function CredentialField({ id, name, label, autoComplete, disabled, type 
   return <div className="field"><label htmlFor={id}>{label}</label>
     <div className={`password-field ${type === 'email' ? 'email-field' : ''}`}>
       <input ref={input} id={id} name={name} type={type === 'email' ? 'email' : visible ? 'text' : 'password'} autoComplete={autoComplete} required disabled={disabled} {...props} />
-      {type === 'password' && <Button className="password-control" aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-pressed={visible} disabled={disabled} onClick={() => setVisible(value => !value)}>
+      {type === 'password' && <Button intent="plain" className="password-control" aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-pressed={visible} disabled={disabled} onClick={() => setVisible(value => !value)}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" />
           {visible && <path d="m3 3 18 18" />}
         </svg>
       </Button>}
-      <Button className="password-control" aria-label={`Clear ${label.toLowerCase()}`} disabled={disabled} onClick={clear}>
+      <Button intent="plain" className="password-control" aria-label={`Clear ${label.toLowerCase()}`} disabled={disabled} onClick={clear}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
       </Button>
     </div>
@@ -85,12 +86,12 @@ export function Login() {
   if (session.kind === 'authenticated') return <Navigate replace to={session.user.mustChangePassword ? '/change-password' : '/'} />;
   if (session.kind !== 'anonymous') return <SessionCheck />;
   return <section className="panel auth-panel"><PageHeading>Sign in</PageHeading>
-    {session.notice && <Status>{session.notice}</Status>}
+    {session.notice && <Status success={session.notice.startsWith('Password changed')} error={!session.notice.startsWith('Password changed')}>{session.notice}</Status>}
     {error && <Status error>{error}</Status>}
     <form ref={loginForm} className="auth-form" onSubmit={event => void submit(event)}>
       <CredentialField id="email" name="email" label="Email address" type="email" autoComplete="username" disabled={busy} />
       <CredentialField key={resetCount} id="login-password" name="password" label="Password" autoComplete="current-password" disabled={busy} />
-      <Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+      <Button intent="primary" pending={busy} type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
     </form>{recoveryEnabled && <p><Link to="/forgot-password">Forgot Password?</Link></p>}</section>;
 }
 export function ChangePassword() {
@@ -145,22 +146,26 @@ export function ChangePassword() {
       <CredentialField id="current" name="current" label="Current password" autoComplete="current-password" disabled={busy} />
       <CredentialField id="next" name="next" label="New password" autoComplete="new-password" aria-describedby="password-policy" disabled={busy} />
       <CredentialField id="confirmation" name="confirmation" label="Confirm new password" autoComplete="new-password" disabled={busy} />
-      <Button type="submit" disabled={busy}>{busy ? 'Changing password…' : 'Change password'}</Button>
+      <Button intent="primary" pending={busy} type="submit" disabled={busy}>{busy ? 'Changing password…' : 'Change password'}</Button>
     </form></section>;
 }
 export function SignOut() {
-  const { clear, refresh } = useSession();
+  const { session, clear, refresh } = useSession();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   async function logout() {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError('');
-    try { await auth.logout(); clear(); }
+    const owner = session.kind === 'authenticated' ? session.user.userId : undefined;
+    try {
+      if (owner) await acknowledgeViewedCorrections(owner);
+      await auth.logout(); if (owner) forgetViewedCorrections(owner); clear();
+    }
     catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) clear();
       else { setError(message(failure, 'logout')); }
     } finally { locked.current = false; setBusy(false); }
   }
-  return <div><Button disabled={busy} onClick={() => void logout()}>{busy ? 'Signing out…' : 'Sign out'}</Button>{error && <><Status error>{error} Sign-out was not confirmed.</Status><Button onClick={() => void refresh()}>Check session</Button></>}</div>;
+  return <div><Button intent="secondary" pending={busy} disabled={busy} onClick={() => void logout()}>{busy ? 'Signing out…' : 'Sign out'}</Button>{error && <><Status error>{error} Sign-out was not confirmed.</Status><Button intent="secondary" onClick={() => void refresh()}>Check session</Button></>}</div>;
 }

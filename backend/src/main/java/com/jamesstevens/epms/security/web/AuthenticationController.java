@@ -62,7 +62,8 @@ public class AuthenticationController {
                 user.getLastName(),
                 credentialRepository.findByUserId(user.getUserId())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED))
-                        .isMustChangePassword()
+                        .isMustChangePassword(),
+                userRepository.initialAccessRestricted(user.getUserId())
         );
     }
 
@@ -71,7 +72,8 @@ public class AuthenticationController {
             String email,
             String firstName,
             String lastName,
-            boolean mustChangePassword
+            boolean mustChangePassword,
+            boolean initialAccessRestricted
     ) { }
 
     public record ChangePasswordRequest(

@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /** Fixed public errors; global MVC validation handling remains in place. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {TeamProfileController.class, TeamOperationsController.class,
-        TeamAccountLifecycleController.class, TeamNotificationController.class})
+        TeamAccountLifecycleController.class, TeamNotificationController.class, TeamWorkspaceController.class})
 public class TeamApiExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})
     public ProblemDetail invalid() {

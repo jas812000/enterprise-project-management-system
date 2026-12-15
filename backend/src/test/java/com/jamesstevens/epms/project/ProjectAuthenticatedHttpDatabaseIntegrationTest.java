@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.project;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -152,17 +154,36 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     }
 
     private UUID createActor(String role, String address) {
-        return new TransactionTemplate(transactions).execute(status -> {
+        return createActor(role, address, "PROJECT_ASSURANCE_DELIVERY_MANAGER".equals(role) ? "PAD_MANAGER" : role);
+    }
+
+    private UUID createActor(String role, String address, String job) {
+        UUID created = new TransactionTemplate(transactions).execute(status -> {
             UUID actorId = users.createUser(new CreateUserRequest(null, null, HUMAN,
                     "PG-" + UUID.randomUUID().toString().substring(0, 12),
                     "Project", "Acceptance", address)).userId();
             credentials.saveAndFlush(new UserCredential(actorId, encoder.encode(PASSWORD), "ARGON2ID", false));
-            fixtures.update("""
-                    INSERT INTO public.security_user_roles(user_id,role_id)
-                    SELECT ?,role_id FROM public.security_roles WHERE code=?
-                    """, actorId, role);
+            if ("AUDITOR".equals(role)) {
+                EmployeeJobFixture.department(fixtures, actorId, "AUDITING");
+            } else {
+                EmployeeJobFixture.seed(fixtures, actorId, job);
+                fixtures.update("""
+                        INSERT INTO public.security_user_roles(user_id,role_id)
+                        SELECT ?,role_id FROM public.security_roles WHERE code=?
+                        """, actorId, role);
+            }
             return actorId;
         });
+        assertNotNull(created);
+        if ("AUDITOR".equals(role)) {
+            UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                    UUID.class, email("SYSTEM_ADMIN"));
+            Long version = fixtures.queryForObject("SELECT version FROM public.users WHERE user_id=?", Long.class, created);
+            assertEquals("GRANTED", restricted.queryForObject(
+                    "SELECT public.epms_employee_security_position_change(?,?,?,?,?)", String.class,
+                    systemActor, created, version, "AUDITOR", "Fixture protected appointment"));
+        }
+        return created;
     }
 
     private static String email(String role) {
@@ -244,12 +265,18 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             UUID organizationActor) throws Exception {
         String path = "/api/organization";
         String memberAddress = "profile-member@example.invalid";
-        createActor("MEMBER", memberAddress);
+        UUID memberId = createActor("MEMBER", memberAddress);
         MockHttpSession member = loginAddress(memberAddress);
-        String nameOnly = "{\"version\":0,\"name\":\"Updated Organization\",\"description\":\"Test only\"}";
+        mvc.perform(get(path).session(member)).andExpect(status().isForbidden());
+        UUID profileTeam = new TeamCommandRepository(restricted).create(actor, "Profile access fixture", null, false,
+                "Establish explicit member scope");
+        new TeamCommandRepository(restricted).joinMember(actor, profileTeam, memberId, "Fixture membership");
+        String nameOnly = "{\"version\":0,\"name\":\"Updated Organization\",\"description\":\"Test only\","
+                + "\"reason\":\"Fixture change\",\"confirmed\":true}";
         String descOnly = "{\"version\":1,\"name\":\"Updated Organization\","
-                + "\"description\":\"Synthetic profile\"}";
-        String both = "{\"version\":0,\"name\":\"Unauthorized\",\"description\":\"Unauthorized\"}";
+                + "\"description\":\"Synthetic profile\",\"reason\":\"Fixture change\",\"confirmed\":true}";
+        String both = "{\"version\":0,\"name\":\"Unauthorized\",\"description\":\"Unauthorized\","
+                + "\"reason\":\"Fixture change\",\"confirmed\":true}";
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         mvc.perform(get(path).session(system)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canEditName").value(true))
@@ -257,7 +284,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$.canManageTerminology").value(false))
                 .andExpect(jsonPath("$.canEditCalendar").value(false));
         mvc.perform(get(path).session(admin)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.canEditName").value(false))
+                .andExpect(jsonPath("$.canEditName").value(true))
                 .andExpect(jsonPath("$.canEditDescription").value(true))
                 .andExpect(jsonPath("$.canManageTerminology").value(true))
                 .andExpect(jsonPath("$.canEditCalendar").value(true));
@@ -266,12 +293,12 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$.canEditDescription").value(false));
         mvc.perform(put(path).session(system).contentType(MediaType.APPLICATION_JSON).content(nameOnly))
                 .andExpect(status().isForbidden());
-        for (MockHttpSession session : List.of(system, admin, member)) {
+        for (MockHttpSession session : List.of(system, member)) {
             mvc.perform(put(path).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(both))
                     .andExpect(status().isForbidden());
         }
         mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(nameOnly))
+                .content(nameOnly.replace("\"confirmed\":true", "\"confirmed\":false")))
                 .andExpect(status().isForbidden());
         mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":0,\"name\":\"  \"}")).andExpect(status().isBadRequest());
@@ -294,9 +321,9 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .content(descOnly))
                 .andExpect(status().isForbidden());
         mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(descOnly))
+                .content(descOnly.replace("Updated Organization", "Renamed by Administrator")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
-                .andExpect(jsonPath("$.name").value("Updated Organization"))
+                .andExpect(jsonPath("$.name").value("Renamed by Administrator"))
                 .andExpect(jsonPath("$.description").value("Synthetic profile"));
         assertEquals(organizationActor, fixtures.queryForObject(
                 "SELECT updated_by_user_id FROM public.organizations", UUID.class));
@@ -305,7 +332,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$.description").value("Synthetic profile"));
         assertEquals(2, fixtures.queryForObject("SELECT count(*) FROM public.organization_profile_history "
                 + "WHERE operation='UPDATE'", Integer.class));
-        assertEquals(6, fixtures.queryForObject("SELECT count(*) FROM public.organization_profile_history "
+        assertEquals(5, fixtures.queryForObject("SELECT count(*) FROM public.organization_profile_history "
                 + "WHERE operation='DENIED'", Integer.class));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> restricted.update(
                 "UPDATE public.organizations SET name='Unauthorized direct write'"));
@@ -507,7 +534,14 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             String classification) throws Exception {
         verifyDenied(system, section, terminology, classification);
         for (String role : List.of("PROJECT_MANAGER", "MEMBER", "VIEWER", "AUDITOR")) {
-            createActor(role);
+            UUID roleActor = createActor(role);
+            if ("MEMBER".equals(role)) {
+                UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                        UUID.class, email("SYSTEM_ADMIN"));
+                UUID profileTeam = fixtures.queryForObject("SELECT team_id FROM public.teams WHERE name=?",
+                        UUID.class, "Profile access fixture");
+                new TeamCommandRepository(restricted).joinMember(systemActor, profileTeam, roleActor, "Fixture membership");
+            }
             MockHttpSession session = login(role);
             mvc.perform(get("/api/organization").session(session)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.canEditProfile").value(false));
@@ -518,7 +552,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private void verifyLeadDenial(MockHttpSession system, UUID section, UUID team, String terminology,
             String classification) throws Exception {
         String address = "lead-governance@example.invalid";
-        UUID actor = createActor("MEMBER", address);
+        UUID actor = createActor("MEMBER", address, "PAD_TEAM_LEAD");
         String path = TEAMS + "/" + team;
         mvc.perform(post(path + "/memberships").session(system).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -543,7 +577,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private void verifyPadDenial(MockHttpSession admin, UUID section, String terminology, String classification)
             throws Exception {
         String address = "pad-governance@example.invalid";
-        UUID actor = createActor("MEMBER", address);
+        UUID actor = createActor("MEMBER", address, "PAD_MANAGER");
         // PAD management is organization-wide. Establish the single appointment through the real command.
         mvc.perform(post("/api/projects").session(login("PROJECT_MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"HTTP PAD appointment fixture\"}"))
@@ -1542,7 +1576,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         UUID previousUser = fixtures.queryForObject("""
                 SELECT user_id FROM public.project_management_assignments WHERE assignment_id=?
                 """, UUID.class, previous);
-        UUID candidate = createActor("MEMBER", "b5-pad-replacement@example.invalid");
+        UUID candidate = createActor("MEMBER", "b5-pad-replacement@example.invalid", "PAD_MANAGER");
         long version = publicationVersion(project);
         String body = padReplacementBody(version, previous, candidate);
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -1583,7 +1617,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
                 AND assignment_type='PERMANENT' AND ended_at IS NULL
                 """, UUID.class);
-        UUID candidate = createActor("MEMBER", "b5-dormant-pad@example.invalid");
+        UUID candidate = createActor("MEMBER", "b5-dormant-pad@example.invalid", "PAD_MANAGER");
         long version = publicationVersion(project);
         String body = "{\"version\":" + version + ",\"incumbentAssignmentId\":\"" + incumbent
                 + "\",\"priority\":1,\"targetId\":\"" + candidate + "\",\"reason\":\"Emergency preparation\"}";
@@ -1622,7 +1656,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private MockHttpSession allocateHttpDelivery(MockHttpSession system, MockHttpSession admin,
             UUID administrator, String resource, UUID project) throws Exception {
         String padAddress = "pad-governance@example.invalid";
-        UUID duplicate = createActor("MEMBER", "b4-criteria-pad@example.invalid");
+        UUID duplicate = createActor("MEMBER", "b4-criteria-pad@example.invalid", "PAD_MANAGER");
         mvc.perform(post(resource + "/appointments/pad-manager").session(admin).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(relationshipBody(1, duplicate)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(CONFLICT));
@@ -1631,7 +1665,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
                 UUID.class, email("SYSTEM_ADMIN"));
         String deliveryAddress = "b4-criteria-delivery@example.invalid";
-        UUID deliveryActor = createActor("MEMBER", deliveryAddress);
+        UUID deliveryActor = createActor("MEMBER", deliveryAddress, "PAD_TEAM_LEAD");
         String teamName = "HTTP Criteria Delivery";
         mvc.perform(post(TEAMS).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"" + teamName + "\",\"reason\":\"Create\"}"))
@@ -1680,6 +1714,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         assertNotNull(criterion);
         String designation = resource + "/acceptance-recipient";
         String body = relationshipBody(3, recipientId);
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject(
+                "SELECT public.epms_employee_initial_access_restricted(?)", Boolean.class, recipientId)));
         mvc.perform(get(criteria).session(recipient)).andExpect(status().isForbidden());
         mvc.perform(put(designation).session(formerCreator).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
@@ -1688,6 +1724,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(put(designation).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4))
                 .andExpect(jsonPath("$.recipientUserId").value(recipientId.toString()));
+        assertFalse(Boolean.TRUE.equals(fixtures.queryForObject(
+                "SELECT public.epms_employee_initial_access_restricted(?)", Boolean.class, recipientId)));
         mvc.perform(get(criteria).session(recipient)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"));
         verifyHttpCriterionDecisions(manager, recipient, delivery, criteria, criterion);
@@ -1811,7 +1849,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             UUID project, String function, String teamName, String leadAddress) throws Exception {
         UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
                 UUID.class, email("SYSTEM_ADMIN"));
-        UUID lead = createActor("MEMBER", leadAddress);
+        UUID lead = createActor("MEMBER", leadAddress,
+                "DEVELOPMENT".equals(function) ? "TEAM_LEAD" : "PAD_TEAM_LEAD");
         TeamCommandRepository teams = new TeamCommandRepository(restricted);
         UUID team = teams.create(systemActor, teamName, null, false, "Create publication Team");
         UUID membership = teams.joinMember(systemActor, team, lead, "Join publication Team");
@@ -3108,7 +3147,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
     private void verifyEvidenceReviewHttp(MockHttpSession delivery, UUID project, String path,
             UUID evidence, long version) throws Exception {
         String address = "b4-evidence-reviewer@example.invalid";
-        UUID reviewer = createActor("MEMBER", address);
+        UUID reviewer = createActor("MEMBER", address, "PAD_TEAM_MEMBER");
         UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
                 UUID.class, email("SYSTEM_ADMIN"));
         UUID team = fixtures.queryForObject("""
@@ -3152,7 +3191,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'
                 AND assignment_type='PERMANENT' AND ended_at IS NULL
                 """, UUID.class);
-        UUID candidate = createActor("MEMBER", "b5-acting-pad@example.invalid");
+        UUID candidate = createActor("MEMBER", "b5-acting-pad@example.invalid", "PAD_MANAGER");
         long version = publicationVersion(project);
         String designation = "{\"version\":" + version + ",\"incumbentAssignmentId\":\"" + incumbent
                 + "\",\"priority\":1,\"targetId\":\"" + candidate + "\",\"reason\":\"Emergency preparation\"}";
@@ -3201,7 +3240,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 """, UUID.class, project);
         UUID priorVerifier = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
                 UUID.class, "b4-criteria-delivery@example.invalid");
-        UUID newVerifier = createActor("MEMBER", "b5-replacement-verifier@example.invalid");
+        UUID newVerifier = createActor("MEMBER", "b5-replacement-verifier@example.invalid", "PAD_TEAM_LEAD");
         UUID section = fixtures.queryForObject("""
                 SELECT section_id FROM public.project_organizational_sections
                 WHERE operational_function_code='PROJECT_ASSURANCE_DELIVERY'

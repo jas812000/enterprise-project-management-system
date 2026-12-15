@@ -77,3 +77,7 @@ input remains 400; unauthenticated requests remain 401. Unexpected database erro
 V44 does not change API routes, security grants or succession behavior. The bounded Unicode
 name-warning heuristic is accepted; exact normalized duplicate protection remains mandatory.
 The V44 regression and local deployment evidence must be recorded before release.
+
+## Current scoped Team workspace (V172)
+
+V172 protects Development and PAD Team management independently and preserves reusable Team and Project relationships. The browser exposes only authorized management controls; server authorization remains mandatory. PAD classification precedes membership. A Team Lead cannot lead two Teams, and removal of one membership leaves other memberships intact. Open Project participation prevents archival even when the finalized-Project reporting view is empty. An unused Team can be archived through the existing protected workflow. The Projects tab is scoped to finalized Project reporting and does not enumerate open draft participation. See [OpenAPI](openapi/epms.openapi.json) for current routes and [RBAC](security/rbac-permission-matrix.md) for current departmental boundaries. Earlier V-series sections describe historical contracts, not new unimplemented requirements.

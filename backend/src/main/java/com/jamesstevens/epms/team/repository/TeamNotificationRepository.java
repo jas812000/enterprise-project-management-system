@@ -41,12 +41,13 @@ public class TeamNotificationRepository {
     }
 
     public List<TeamNotification> inbox(UUID actor, int limit, int offset) {
-        return jdbc.query("SELECT * FROM public.epms_team_command_notification_inbox(?, ?, ?)",
+        return jdbc.query("SELECT * FROM public.epms_team_ui_notification_inbox(?, ?, ?)",
                 (row, index) -> new TeamNotification(row.getObject("notification_id", UUID.class),
                         row.getObject("team_id", UUID.class), row.getString("kind"), row.getString("severity"),
                         row.getObject("occurred_at", OffsetDateTime.class),
                         row.getObject("read_at", OffsetDateTime.class),
-                        row.getObject("acknowledged_at", OffsetDateTime.class)), actor, limit, offset);
+                        row.getObject("acknowledged_at", OffsetDateTime.class),
+                        row.getString("team_name"), row.getString("subject_name")), actor, limit, offset);
     }
 
     public void receipt(UUID actor, UUID notification, String action) {
@@ -90,6 +91,13 @@ public class TeamNotificationRepository {
     public String confidentialEvent(UUID actor, UUID team, UUID event, String source, String justification) {
         return jdbc.queryForObject("SELECT public.epms_team_command_confidential_event(?, ?, ?, ?, ?)",
                 String.class, actor, team, event, source, justification);
+    }
+
+    public boolean reviewHistory(UUID actor, UUID team, UUID event, String source, String audience,
+                                 String decision, String excerpt, String justification) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT public.epms_team_history_review(?, ?, ?, ?, ?, ?, ?, ?)",
+                Boolean.class, actor, team, event, source, audience, decision, excerpt, justification));
     }
 
     public List<TeamConfidentialAccessRecord> accessHistory(UUID actor, UUID team, int limit, int offset) {

@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.security.rbac;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.UUID;
@@ -68,7 +70,9 @@ class RbacDatabaseAuthorizationIntegrationTest {
         orgAdmin = createUser(org, "org");
         ordinary = createUser(org, "ordinary");
         target = createUser(org, "target");
+        EmployeeJobFixture.seed(setup, systemAdmin, "SYSTEM_ADMIN");
         seedRole(systemAdmin, "SYSTEM_ADMIN");
+        EmployeeJobFixture.seed(setup, orgAdmin, "ORG_ADMIN");
         seedRole(orgAdmin, "ORG_ADMIN");
         seedRole(ordinary, "MEMBER");
     }
@@ -89,6 +93,22 @@ class RbacDatabaseAuthorizationIntegrationTest {
     }
 
     private UUID assign(UUID actor, UUID recipient, String role) {
+        String department = switch (role) {
+            case "SYSTEM_ADMIN", "ORG_ADMIN" -> "MANAGEMENT";
+            case "PROJECT_MANAGER", "VIEWER", "TEAM_LEAD" -> "PROJECT_MANAGEMENT";
+            case "CYBERSECURITY" -> "CYBERSECURITY";
+            case "AUDITOR" -> "AUDITING";
+            default -> null;
+        };
+        // Fixture only establishes departmental membership. No job or role granted here.
+        if (department != null && !Boolean.TRUE.equals(setup.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM public.employee_job_assignments WHERE user_id=?)",
+                Boolean.class, recipient)) && !department.equals(setup.queryForObject("""
+                SELECT d.department_code FROM public.users u LEFT JOIN public.departments d USING(department_id)
+                WHERE u.user_id=?
+                """, String.class, recipient))) {
+            EmployeeJobFixture.department(setup, recipient, department);
+        }
         return restricted.queryForObject("SELECT public.epms_rbac_assign_role(?,?,?,?)",
                 UUID.class, actor, recipient, role, "integration acceptance");
     }
@@ -199,6 +219,7 @@ class RbacDatabaseAuthorizationIntegrationTest {
 
     @Test
     void concurrentDuplicateAssignmentsProduceOneGrant() throws Exception {
+        EmployeeJobFixture.department(setup, target, "PROJECT_MANAGEMENT");
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(2);
         java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);

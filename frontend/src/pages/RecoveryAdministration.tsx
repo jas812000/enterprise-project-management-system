@@ -123,13 +123,13 @@ function RecoveryAdministrationForm({ initialCaseId }: { initialCaseId: string }
     </ol>
     <p>Keep the verification record in the approved security record system. EPMS stores the reference and attestations, not identity documents, passwords or verification answers.</p>
     <p><strong>Important:</strong> Security notification emails contain security event references for audit review. Those are not recovery case references and cannot be used to approve a recovery. Use the Review Link generated here after case creation.</p>
-    {notice && <Status>{notice}</Status>}{error && <Status error>{error}</Status>}
+    {notice && <Status success>{notice}</Status>}{error && <Status error>{error}</Status>}
     <h3>Pending Independent Approval</h3>
     <p>Load cases awaiting your independent review. Your own cases and cases for your own account are excluded.</p>
-    <Button type="button" disabled={busy} onClick={() => void refreshPending()}>Refresh Pending Cases</Button>
+    <Button intent="secondary" type="button" disabled={busy} onClick={() => void refreshPending()}>Refresh Pending Cases</Button>
     {pending.map(item => <div key={item.caseId}>
       <p>{item.targetEmail} — Approval deadline: {new Date(item.expiresAt).toLocaleString()}</p>
-      <Button type="button" disabled={busy} onClick={() => reviewPending(item)}>Review Pending Case</Button>
+      <Button intent="primary" type="button" disabled={busy} onClick={() => reviewPending(item)}>Review Pending Case</Button>
     </div>)}
     <h3>Step 1 — Initiate Verified Recovery</h3>
     <form className="auth-form" onSubmit={start}>
@@ -138,21 +138,21 @@ function RecoveryAdministrationForm({ initialCaseId }: { initialCaseId: string }
       <label><input type="checkbox" name="emergency" aria-describedby="emergency-help" disabled={busy} /> Emergency System Administrator Recovery</label>
       <p id="emergency-help">Select only for a System Administrator account that needs emergency recovery. Leave unchecked for regular assisted recovery, including other privileged accounts. Emergency recovery still requires two independent officers.</p>
       <label><input type="checkbox" name="verified" required disabled={busy} /> I independently verified the account owner's identity.</label>
-      <Button type="submit" disabled={busy}>Create Recovery Case</Button>
+      <Button intent="primary" pending={busy} type="submit" disabled={busy}>Create Recovery Case</Button>
     </form>
     {createdCaseId && <section className="panel" aria-label="Recovery Case Created">
       <h3>Recovery Case Created — Awaiting Independent Approval</h3>
       <div className="field"><label htmlFor="created-recovery-case">Generated Recovery Case Reference</label><input id="created-recovery-case" value={createdCaseId} readOnly onFocus={event => event.currentTarget.select()} aria-describedby="created-case-help" /><p id="created-case-help">This is the recovery case identifier, not the security event reference in the notification email.</p></div>
       <div className="field"><label htmlFor="created-review-link">Review Link</label><input id="created-review-link" value={reviewLink(createdCaseId)} readOnly onFocus={event => event.currentTarget.select()} /></div>
-      <Button onClick={() => void copyReviewLink()} disabled={busy}>Copy Review Link</Button>
-      {handoffNotice && <Status>{handoffNotice}</Status>}
+      <Button intent="secondary" onClick={() => void copyReviewLink()} disabled={busy}>Copy Review Link</Button>
+      {handoffNotice && <Status success={handoffNotice.startsWith('Review link copied')} error={!handoffNotice.startsWith('Review link copied')}>{handoffNotice}</Status>}
       <p>Send the link through an approved internal channel. The second officer signs in with their own account, opens the link, independently verifies the account owner, then selects Review Recovery Case. The link contains only the case reference, not a password or reset token.</p>
     </section>}
     <h3>Step 2 — Review and Independently Approve</h3>
     {initialCaseId && <p>Recovery case reference received from the review link. Verify the account owner's identity independently before approving.</p>}
     <form className="auth-form" onSubmit={inspect}>
       <div className="field"><label htmlFor="assisted-case">Recovery Case Reference</label><input id="assisted-case" aria-describedby="assisted-case-help" value={caseId} onChange={event => { setCaseId(event.target.value); setCurrent(null); }} required disabled={busy} /><p id="assisted-case-help">Use the review link from the first officer to fill this field, or paste the generated recovery case reference from Step 1. Do not paste the security event reference from an email or the verification ticket.</p></div>
-      <Button type="submit" disabled={busy}>Review Recovery Case</Button>
+      <Button intent="primary" pending={busy} type="submit" disabled={busy}>Review Recovery Case</Button>
     </form>
     {current && <><dl><dt>Recovery Case Reference</dt><dd>{current.caseId}</dd><dt>Account</dt><dd>{current.targetEmail}</dd><dt>Recovery Type</dt><dd>{current.mode === 'EMERGENCY' ? 'Emergency' : 'Administrator-Assisted'}</dd><dt>Approval Deadline</dt><dd>{new Date(current.expiresAt).toLocaleString()}</dd><dt>Status</dt><dd>{current.approved ? 'Approved' : 'Pending Independent Approval'}</dd></dl>
       {current.approved && <p>This case has already been approved. Do not approve it again. If the reset email did not arrive, follow the controlled recovery procedure for a new case.</p>}
@@ -160,7 +160,7 @@ function RecoveryAdministrationForm({ initialCaseId }: { initialCaseId: string }
       {current.canApprove && !current.approved && <form className="auth-form" onSubmit={approve}>
         <div className="field"><label htmlFor="approval-reference">Independent Verification Reference</label><input id="approval-reference" name="reference" placeholder="SEC-2026-001-REVIEW" aria-describedby="approval-reference-help" pattern={String.raw`[A-Za-z0-9][A-Za-z0-9._\/\-]{0,79}`} required maxLength={80} disabled={busy} /><p id="approval-reference-help">Record the reference for your own independent verification, not the first officer’s attestation or the EPMS case reference.</p></div>
         <label><input type="checkbox" name="verified" required disabled={busy} /> I independently verified the account owner's identity and authorize this recovery.</label>
-        <Button type="submit" disabled={busy}>Approve Recovery</Button>
+        <Button intent="success" pending={busy} type="submit" disabled={busy}>Approve Recovery</Button>
       </form>}</>}
   </section>;
 }

@@ -7,6 +7,7 @@ import com.jamesstevens.epms.security.service.ServletSessionDatabaseAdapter;
 import com.jamesstevens.epms.user.entity.User;
 import com.jamesstevens.epms.user.entity.UserCredential;
 import com.jamesstevens.epms.user.repository.UserRepository;
+import com.jamesstevens.epms.user.service.EmployeeDirectoryService;
 import com.jamesstevens.epms.user.repository.UserCredentialRepository;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Real filter chain with authenticated test principals and a mocked administration boundary. */
@@ -55,6 +57,7 @@ class RbacAuthenticatedHttpIntegrationTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean RbacAdministrationService administration;
+    @MockitoBean EmployeeDirectoryService employeeDirectory;
     @MockitoBean PasswordScreeningDecisionService screening;
     @MockitoBean ProvisionalCredentialIssuer provisional;
     @MockitoBean AuthenticatedSessionValidationService sessionValidation;
@@ -91,6 +94,50 @@ class RbacAuthenticatedHttpIntegrationTest {
         return session;
     }
 
+
+    @Test void baselineAccessRejectsBusinessRequestsEvenWithCsrf() throws Exception {
+        when(userRepository.initialAccessRestricted(any(UUID.class))).thenReturn(true);
+        mvc.perform(get("/api/auth/me").session(authenticatedSession()).with(user(ACTOR_EMAIL)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.initialAccessRestricted").value(true));
+        mvc.perform(get("/api/employees").session(authenticatedSession()).with(user(ACTOR_EMAIL)))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Access to this resource is denied."));
+        mvc.perform(post("/api/security/role-assignments").session(authenticatedSession()).with(user(ACTOR_EMAIL))
+                .with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.detail").value("Access to this resource is denied."));
+        verifyNoInteractions(administration);
+    }
+
+    @Test void restrictedProfileUsesOwnerBoundRoutesEvenWithCsrf() throws Exception {
+        UUID owner = UUID.fromString("a78c6b6a-169b-4e21-9691-f9973e3ec4d1");
+        UUID other = UUID.fromString("ea2f9ee3-6c84-4c3f-8d95-7aa4f7189601");
+        when(userRepository.initialAccessRestricted(owner)).thenReturn(true);
+        when(employeeDirectory.self(any())).thenReturn("{}");
+        when(employeeDirectory.personal(any(), eq(owner))).thenReturn("{}");
+        when(employeeDirectory.editPersonal(any(), eq(owner), eq("{}"))).thenReturn("GRANTED");
+        mvc.perform(get("/api/employees/me").session(authenticatedSession()).with(user(ACTOR_EMAIL)))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/employees/{id}/personal", owner)
+                .session(authenticatedSession()).with(user(ACTOR_EMAIL))).andExpect(status().isOk());
+        mvc.perform(get("/api/employees/{id}/personal", other)
+                .session(authenticatedSession()).with(user(ACTOR_EMAIL))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/employees/{id}/personal", owner).session(authenticatedSession())
+                .with(user(ACTOR_EMAIL)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/employees/{id}/personal", other).session(authenticatedSession())
+                .with(user(ACTOR_EMAIL)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/employees/{id}/job", owner).session(authenticatedSession())
+                .with(user(ACTOR_EMAIL)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        verify(employeeDirectory).self(any());
+        verify(employeeDirectory).personal(any(), eq(owner));
+        verify(employeeDirectory).editPersonal(any(), eq(owner), eq("{}"));
+        verifyNoMoreInteractions(employeeDirectory);
+    }
 
     @Test void authenticatedAssignmentWithCsrfReachesController() throws Exception {
         UUID target = UUID.randomUUID();

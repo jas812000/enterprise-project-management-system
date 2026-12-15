@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.security.rbac;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.UUID;
@@ -63,6 +65,8 @@ class RbacLastAdministratorConcurrencyIntegrationTest {
                 UUID.class, "Last admin concurrency " + UUID.randomUUID());
         UUID first = user(setup, org);
         UUID second = user(setup, org);
+        EmployeeJobFixture.seed(setup, first, "SYSTEM_ADMIN");
+        EmployeeJobFixture.seed(setup, second, "SYSTEM_ADMIN");
         UUID firstAssignment = grant(setup, first, first);
         UUID secondAssignment = grant(setup, second, first);
         ExecutorService pool = Executors.newFixedThreadPool(2);

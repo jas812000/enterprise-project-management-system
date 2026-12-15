@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.team;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -97,17 +99,36 @@ class TeamAuthenticatedHttpDatabaseIntegrationTest {
     }
 
     private UUID createActor(String role, String address) {
-        return new TransactionTemplate(transactions).execute(status -> {
+        return createActor(role, address, "MEMBER".equals(role) ? "TEAM_LEAD" : role);
+    }
+
+    private UUID createActor(String role, String address, String job) {
+        UUID created = new TransactionTemplate(transactions).execute(status -> {
             UUID id = users.createUser(new CreateUserRequest(null, null, HUMAN,
                     "HTTP-" + UUID.randomUUID().toString().substring(0, 12),
                     "Team", "Acceptance", address)).userId();
             credentials.saveAndFlush(new UserCredential(id, encoder.encode(PASSWORD), "ARGON2ID", false));
-            fixtures.update("""
-                    INSERT INTO public.security_user_roles(user_id,role_id)
-                    SELECT ?,role_id FROM public.security_roles WHERE code=?
-                    """, id, role);
+            if ("AUDITOR".equals(role)) {
+                EmployeeJobFixture.department(fixtures, id, "AUDITING");
+            } else {
+                EmployeeJobFixture.seed(fixtures, id, job);
+                fixtures.update("""
+                        INSERT INTO public.security_user_roles(user_id,role_id)
+                        SELECT ?,role_id FROM public.security_roles WHERE code=?
+                        """, id, role);
+            }
             return id;
         });
+        assertNotNull(created);
+        if ("AUDITOR".equals(role)) {
+            UUID systemActor = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
+                    UUID.class, email("SYSTEM_ADMIN"));
+            Long version = fixtures.queryForObject("SELECT version FROM public.users WHERE user_id=?", Long.class, created);
+            assertEquals("GRANTED", restricted.queryForObject(
+                    "SELECT public.epms_employee_security_position_change(?,?,?,?,?)", String.class,
+                    systemActor, created, version, "AUDITOR", "Fixture protected appointment"));
+        }
+        return created;
     }
 
     private static String email(String role) {
@@ -138,14 +159,69 @@ class TeamAuthenticatedHttpDatabaseIntegrationTest {
         MockHttpSession admin = login("SYSTEM_ADMIN");
         UUID team = verifyProfile(admin);
         verifyMembership(admin, team, member);
+        verifyWorkspaceReads(admin, team, member);
         verifyRelationshipErrors(admin, team);
         verifyDeferredScopes(team);
-        verifyConfidential(admin, team);
+        verifyConfidential(admin, team, member);
         verifyAuditHistoryHttp(admin, team, output);
         verifyNotificationReceipts(admin, team, member);
         verifySessionExpiry();
         verifyAccountRevocationAndAlerts(admin, team, member);
         verifyRemainingLeadershipCommands(admin);
+        verifyOrganizationalNotesHttp(admin);
+    }
+
+    private void verifyOrganizationalNotesHttp(MockHttpSession admin) throws Exception {
+        MockHttpSession orgAdmin = login("ORG_ADMIN");
+        UUID candidate = createActor("MEMBER", "notes-candidate@example.invalid");
+        mvc.perform(post(TEAMS).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Organizational Notes Review\",\"reason\":\"Create fixture\"}"))
+                .andExpect(status().isCreated());
+        UUID team = fixtures.queryForObject("SELECT team_id FROM public.teams WHERE name='Organizational Notes Review'",
+                UUID.class);
+        String path = TEAMS + "/" + team;
+        String body = "{\"userId\":\"" + candidate + "\",\"reason\":\"Staffing notes\",\"notesScope\":\"ORGANIZATIONAL\"}";
+        mvc.perform(post(path + "/memberships").session(orgAdmin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("ORGANIZATIONAL", "INVALID"))).andExpect(status().isBadRequest());
+        mvc.perform(post(path + "/memberships").session(orgAdmin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andExpect(status().isOk());
+        UUID joined = fixtures.queryForObject("""
+                SELECT event_id FROM public.team_operation_events WHERE team_id=? AND target_user_id=? AND operation='MEMBER_JOIN'
+                """, UUID.class, team, candidate);
+        String audit = "{\"sourceKind\":\"OPERATION\",\"justification\":\"Authorized Team history inspection\"}";
+        mvc.perform(post(path + "/history/" + joined + "/confidential").session(orgAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(audit)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").value("Staffing notes"))
+                .andExpect(jsonPath("$.disclosures").doesNotExist());
+        mvc.perform(post(path + "/history/" + joined + "/confidential").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(audit)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.disclosures[0].excerpt").value("Staffing notes"));
+        UUID membership = fixtures.queryForObject("""
+                SELECT team_membership_id FROM public.team_memberships WHERE team_id=? AND user_id=? AND left_at IS NULL
+                """, UUID.class, team, candidate);
+        mvc.perform(post(path + "/memberships/" + membership + "/end").session(orgAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"endType":"ADMINISTRATIVE","reasonCode":"TEAM_REASSIGNMENT","comment":"Organizational removal notes","notesScope":"ORGANIZATIONAL"}
+                        """)).andExpect(status().isNoContent());
+        UUID removed = fixtures.queryForObject("""
+                SELECT event_id FROM public.team_operation_events WHERE team_id=? AND target_user_id=? AND operation='MEMBER_LEAVE'
+                """, UUID.class, team, candidate);
+        mvc.perform(post(path + "/history/" + removed + "/confidential").session(orgAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(audit)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").value("Organizational removal notes"));
+        mvc.perform(post(path + "/memberships").session(orgAdmin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("Staffing notes", "Mixed restricted notes").replace("ORGANIZATIONAL", "RESTRICTED")))
+                .andExpect(status().isOk());
+        UUID restrictedEvent = fixtures.queryForObject("""
+                SELECT event_id FROM public.team_operation_events WHERE team_id=? AND target_user_id=? AND operation='MEMBER_JOIN'
+                AND reason='Mixed restricted notes'
+                """, UUID.class, team, candidate);
+        mvc.perform(post(path + "/history/" + restrictedEvent + "/confidential").session(orgAdmin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(audit)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").doesNotExist())
+                .andExpect(jsonPath("$.disclosureStatus").value("UNCLASSIFIED"));
+        mvc.perform(post(path + "/history/" + removed + "/confidential").session(loginAddress("notes-candidate@example.invalid"))
+                .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(audit)).andExpect(status().isForbidden());
     }
 
     private UUID verifyProfile(MockHttpSession admin) throws Exception {
@@ -225,6 +301,36 @@ class TeamAuthenticatedHttpDatabaseIntegrationTest {
                 String.class, team));
     }
 
+    private void verifyWorkspaceReads(MockHttpSession admin, UUID team, UUID member) throws Exception {
+        String path = TEAMS + "/" + team;
+        mvc.perform(get(TEAMS + "/directory")).andExpect(status().isUnauthorized());
+        mvc.perform(get(TEAMS + "/directory").session(admin).param("search", "Platform"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.canCreate").value(true))
+                .andExpect(jsonPath("$.teams[0].teamId").value(team.toString()))
+                .andExpect(jsonPath("$.teams[0].memberCount").value(1));
+        mvc.perform(get(path + "/workspace").session(admin)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.members[0].userId").value(member.toString()))
+                .andExpect(jsonPath("$.leaders[0].userId").value(member.toString()));
+        mvc.perform(get(path + "/workspace").session(admin).param("sort", "FIRST_NAME").param("descending", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.members[0].firstName").exists());
+        mvc.perform(get(path + "/workspace").session(admin).param("sort", "BAD"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(path + "/workspace").session(admin).param("limit", "0"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(TEAMS + "/" + UUID.randomUUID() + "/workspace").session(admin))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(path + "/membership-candidates").session(admin))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        MockHttpSession lead = login("MEMBER");
+        mvc.perform(get(path + "/workspace").session(lead)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canManageOperations").value(false))
+                .andExpect(jsonPath("$.canViewRoster").value(true))
+                .andExpect(jsonPath("$.canViewAlternates").value(false));
+        mvc.perform(get(path + "/membership-candidates").session(lead)).andExpect(status().isForbidden());
+    }
+
     private void verifyDeferredScopes(UUID team) throws Exception {
         for (String role : List.of("PROJECT_MANAGER", "VIEWER", "AUDITOR")) {
             createActor(role);
@@ -233,8 +339,17 @@ class TeamAuthenticatedHttpDatabaseIntegrationTest {
                     .andExpect(jsonPath("$.length()").value(0));
             mvc.perform(get(TEAMS + "/" + team).session(session)).andExpect(status().isNotFound());
             mvc.perform(get(TEAMS + "/" + UUID.randomUUID()).session(session)).andExpect(status().isNotFound());
-            mvc.perform(post(TEAMS).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                    .content(PROFILE)).andExpect(status().isForbidden());
+            if ("PROJECT_MANAGER".equals(role)) {
+                mvc.perform(post(TEAMS).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Scoped Engineering\",\"reason\":\"Authorized manager creation\"}"))
+                        .andExpect(status().isCreated());
+                mvc.perform(get(TEAMS).session(session)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.length()").value(1));
+                mvc.perform(get(TEAMS + "/" + team).session(session)).andExpect(status().isNotFound());
+            } else {
+                mvc.perform(post(TEAMS).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(PROFILE)).andExpect(status().isForbidden());
+            }
         }
     }
 
@@ -256,10 +371,10 @@ class TeamAuthenticatedHttpDatabaseIntegrationTest {
                 .anyMatch(line -> line.contains("Sensitive rejected body") || line.contains(team.toString())));
     }
 
-    private void verifyConfidential(MockHttpSession admin, UUID team) throws Exception {
+    private void verifyConfidential(MockHttpSession admin, UUID team, UUID subject) throws Exception {
         UUID event = fixtures.queryForObject("""
-                SELECT event_id FROM public.team_operation_events WHERE team_id=? AND operation='MEMBER_JOIN'
-                """, UUID.class, team);
+                SELECT event_id FROM public.team_operation_events WHERE team_id=? AND operation='MEMBER_JOIN' AND target_user_id=?
+                """, UUID.class, team, subject);
         String path = TEAMS + "/" + team + "/history/" + event + "/confidential";
         String review = "{\"sourceKind\":\"OPERATION\",\"justification\":\"Review\"}";
         mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(review))
@@ -305,7 +420,7 @@ class TeamAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(NOTIFICATIONS).session(session)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.notificationId == '" + notification + "')]").isNotEmpty());
         verifyReceiptOwnership(admin, session, notification);
-        verifyConfidentialDenial(session, team);
+        verifyHistoryRoles(admin, session, team, member);
     }
 
     private void verifyReceiptOwnership(MockHttpSession admin, MockHttpSession member, UUID notification)
@@ -329,12 +444,21 @@ class TeamAuthenticatedHttpDatabaseIntegrationTest {
                 """, Integer.class, notification));
     }
 
-    private void verifyConfidentialDenial(MockHttpSession member, UUID team) throws Exception {
+    private void verifyHistoryRoles(MockHttpSession admin, MockHttpSession lead, UUID team, UUID subject) throws Exception {
         UUID event = fixtures.queryForObject("""
-                SELECT event_id FROM public.team_operation_events WHERE team_id=? AND operation='MEMBER_JOIN'
-                """, UUID.class, team);
+                SELECT event_id FROM public.team_operation_events WHERE team_id=? AND operation='MEMBER_JOIN' AND target_user_id=?
+                """, UUID.class, team, subject);
         String path = TEAMS + "/" + team + "/history/" + event + "/confidential";
         String body = "{\"sourceKind\":\"OPERATION\",\"justification\":\"Review\"}";
+        mvc.perform(post(path).session(lead).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.targetName").exists())
+                .andExpect(jsonPath("$.reason").doesNotExist()).andExpect(jsonPath("$.actorName").doesNotExist());
+        closeoutMembership(admin, team, "regular-history@example.invalid");
+        MockHttpSession member = loginAddress("regular-history@example.invalid");
+        mvc.perform(get(TEAMS + "/" + team + "/workspace").session(member))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.canViewRoster").value(true))
+                .andExpect(jsonPath("$.canViewHistory").value(false));
+        mvc.perform(get(TEAMS + "/" + team + "/history").session(member)).andExpect(status().isForbidden());
         mvc.perform(post(path).session(member).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
         assertEquals(1, fixtures.queryForObject("""

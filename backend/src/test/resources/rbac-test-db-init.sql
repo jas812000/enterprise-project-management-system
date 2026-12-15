@@ -31,3 +31,7 @@ CREATE ROLE epms_auth_function_owner NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NO
 -- Dedicated scanner identity for disposable integration databases only.
 CREATE ROLE epms_attachment_scanner LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE epms_attachment_scanner PASSWORD 'scanner-test-only-local-container-password';
+
+-- Explicit disposable-database marker for guarded job fixture setup.
+CREATE SCHEMA epms_test_fixture;
+REVOKE ALL ON SCHEMA epms_test_fixture FROM PUBLIC;

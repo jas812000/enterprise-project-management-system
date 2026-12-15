@@ -23,6 +23,7 @@ public final class ProjectClamAvClient {
     private static final byte IPV4_LOOPBACK_FIRST_OCTET = 127;
     private static final int TIMEOUT_MS = 10_000;
     private static final int MAX_CONTENT = 1_048_576;
+    private static final int MAX_PHOTO_CONTENT = 25 * 1_048_576;
     private static final int MAX_RESPONSE = 1024;
     private static final int MAX_PORT = 65_535;
     private static final String ERROR = "ERROR";
@@ -45,8 +46,16 @@ public final class ProjectClamAvClient {
     }
 
     public String scan(byte[] content) {
+        return scanBounded(content, MAX_CONTENT);
+    }
+
+    public String scanPhoto(byte[] content) {
+        return scanBounded(content, MAX_PHOTO_CONTENT);
+    }
+
+    private String scanBounded(byte[] content, int limit) {
         String result = ERROR;
-        if (content != null && content.length > 0 && content.length <= MAX_CONTENT) {
+        if (content != null && content.length > 0 && content.length <= limit) {
             try (SSLSocket socket = (SSLSocket) scannerContext().getSocketFactory().createSocket()) {
                 SSLParameters parameters = socket.getSSLParameters();
                 parameters.setEndpointIdentificationAlgorithm("HTTPS");

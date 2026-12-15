@@ -2,6 +2,7 @@ package com.jamesstevens.epms.team;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -30,6 +31,7 @@ class TeamLifecycleGuardIntegrationTest {
              Statement sql = connection.createStatement()) {
             UUID org = id(sql, "INSERT INTO public.organizations(name) VALUES ('Guard Test') RETURNING organization_id");
             UUID user = newUser(sql, org, "member");
+            EmployeeJobFixture.seed(connection, user, "MEMBER");
             UUID team = id(sql, "INSERT INTO public.teams(organization_id,name) VALUES ('" + org
                     + "','Guard Team') RETURNING team_id");
             String update = "UPDATE public.teams SET ";

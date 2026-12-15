@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.team;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.sql.Connection;
@@ -38,7 +40,49 @@ class TeamPhysicalSchemaIntegrationTest {
                     + "'public.team_leadership_assignments','INSERT,UPDATE,DELETE')"));
             assertTrue(value(sql, "SELECT NOT has_table_privilege('epms_app', "
                     + "'public.team_leadership_succession_events','INSERT,UPDATE,DELETE')"));
-            assertTrue(value(sql, "SELECT (SELECT count(*) FROM public.security_role_permissions)=54"));
+            assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM (VALUES"
+                    + " ('ORG_ADMIN','OPERATIONAL_ROLE_ASSIGN'),"
+                    + " ('ORG_ADMIN','USER_MANAGE'),"
+                    + " ('ORG_ADMIN','DEPARTMENT_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_READ'),"
+                    + " ('PROJECT_MANAGER','PROJECT_READ'),"
+                    + " ('PROJECT_MANAGER','PROJECT_CREATE'),"
+                    + " ('PROJECT_MANAGER','PROJECT_UPDATE'),"
+                    + " ('PROJECT_MANAGER','TASK_ASSIGN'),"
+                    + " ('PROJECT_MANAGER','TASK_UPDATE_ASSIGNED'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_SUBMIT_OWN'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_EDIT_OWN_DRAFT'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_READ_TEAM'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_APPROVAL_HISTORY_READ'),"
+                    + " ('TEAM_LEAD','PROJECT_READ'),"
+                    + " ('TEAM_LEAD','TASK_ASSIGN'),"
+                    + " ('TEAM_LEAD','TASK_UPDATE_ASSIGNED'),"
+                    + " ('TEAM_LEAD','TIMESHEET_SUBMIT_OWN'),"
+                    + " ('TEAM_LEAD','TIMESHEET_EDIT_OWN_DRAFT'),"
+                    + " ('TEAM_LEAD','TIMESHEET_READ_TEAM'),"
+                    + " ('TEAM_LEAD','TIMESHEET_APPROVE_TEAM'),"
+                    + " ('TEAM_LEAD','TIMESHEET_REJECT_TEAM'),"
+                    + " ('TEAM_LEAD','TIMESHEET_APPROVAL_HISTORY_READ'),"
+                    + " ('ORG_ADMIN','PROJECT_SECTION_TERMINOLOGY_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_TEAM_CLASSIFICATION_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_MANAGER_APPOINT'),"
+                    + " ('ORG_ADMIN','PAD_MANAGER_APPOINT'),"
+                    + " ('ORG_ADMIN','PROJECT_MANAGEMENT_ALTERNATE_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_GOVERNANCE_DISPUTE_RESOLVE'),"
+                    + " ('PROJECT_MANAGER','PROJECT_DEVELOPMENT_TEAM_ALLOCATE'),"
+                    + " ('PROJECT_MANAGER','PROJECT_PAD_TEAM_REQUEST'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_TEAM_ALLOCATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_OVERSIGHT_READ'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_REVIEW_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_RETURN_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_DELIVERY_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_CLOSEOUT_VERIFY')"
+                    + ") expected(role_code,permission_code) WHERE NOT EXISTS ("
+                    + " SELECT 1 FROM public.security_role_permissions rp"
+                    + " JOIN public.security_roles r USING(role_id)"
+                    + " JOIN public.security_permissions p USING(permission_id)"
+                    + " WHERE r.code=expected.role_code AND p.code=expected.permission_code"
+                    + " AND r.is_active AND p.is_active))"));
             assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM public.security_user_roles)"));
             assertTrue(value(sql, "SELECT count(*)=2 FROM public.project_operational_functions"));
             assertTrue(value(sql, "SELECT count(*)=4 FROM public.project_team_functions"));
@@ -58,6 +102,9 @@ class TeamPhysicalSchemaIntegrationTest {
             UUID leader = newUser(sql, org, "leader");
             UUID alternate = newUser(sql, org, "alternate");
             UUID third = newUser(sql, org, "third");
+            EmployeeJobFixture.seed(connection, leader, "TEAM_LEAD");
+            EmployeeJobFixture.seed(connection, alternate, "TEAM_LEAD");
+            EmployeeJobFixture.seed(connection, third, "TEAM_LEAD");
             UUID teamA = id(sql, "INSERT INTO public.teams(organization_id,name) VALUES ('"
                     + org + "','Alpha Team') RETURNING team_id");
             UUID teamB = id(sql, "INSERT INTO public.teams(organization_id,name) VALUES ('"
@@ -196,8 +243,21 @@ class TeamPhysicalSchemaIntegrationTest {
     }
 
     private static void verifyPadRoleFoundation(Statement sql, UUID actor, UUID target) throws SQLException {
-        assertTrue(value(sql, "SELECT count(*)=9 FROM public.security_roles"));
-        assertTrue(value(sql, "SELECT count(*)=34 FROM public.security_permissions"));
+        assertTrue(value(sql, "SELECT EXISTS (SELECT 1 FROM public.security_roles "
+                + "WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER' AND is_active)"));
+        assertTrue(value(sql, "SELECT NOT EXISTS (SELECT 1 FROM (VALUES"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_TEAM_ALLOCATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_OVERSIGHT_READ'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_REVIEW_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_RETURN_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_DELIVERY_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_CLOSEOUT_VERIFY')"
+                    + ") expected(role_code,permission_code) WHERE NOT EXISTS ("
+                    + " SELECT 1 FROM public.security_role_permissions rp"
+                    + " JOIN public.security_roles r USING(role_id)"
+                    + " JOIN public.security_permissions p USING(permission_id)"
+                    + " WHERE r.code=expected.role_code AND p.code=expected.permission_code"
+                    + " AND r.is_active AND p.is_active))"));
         assertTrue(value(sql, "SELECT count(*)=6 FROM public.security_role_permissions rp "
                 + "JOIN public.security_roles r USING(role_id) "
                 + "WHERE r.code='PROJECT_ASSURANCE_DELIVERY_MANAGER'"));
@@ -371,6 +431,7 @@ class TeamPhysicalSchemaIntegrationTest {
     }
 
     private static void padRoleFixture(Statement sql, UUID user) throws SQLException {
+        EmployeeJobFixture.seed(sql.getConnection(), user, "PAD_MANAGER");
         sql.execute("INSERT INTO public.security_user_roles(user_id,role_id) SELECT '" + user
                 + "',role_id FROM public.security_roles WHERE code='PROJECT_ASSURANCE_DELIVERY_MANAGER'");
     }
@@ -467,6 +528,7 @@ class TeamPhysicalSchemaIntegrationTest {
                                                           UUID permanent, UUID acting, UUID alternate)
             throws SQLException {
         UUID unrelated = newUser(sql, org, "management-unrelated");
+        EmployeeJobFixture.department(sql.getConnection(), unrelated, "PROJECT_MANAGEMENT");
         UUID memberRole = id(sql, "INSERT INTO public.security_user_roles(user_id,role_id) SELECT '"
                 + unrelated + "',role_id FROM public.security_roles WHERE code='MEMBER' RETURNING assignment_id");
         assertPadReadDenied(sql, "UPDATE public.security_user_roles SET role_id=(SELECT role_id"

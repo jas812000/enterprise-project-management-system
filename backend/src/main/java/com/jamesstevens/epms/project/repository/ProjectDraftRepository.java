@@ -97,6 +97,31 @@ public class ProjectDraftRepository {
         return jdbc.queryForObject("SELECT public.epms_project_finalized_read(?, ?)", String.class, actor, project);
     }
 
+    public UUID assistantAssign(UUID actor, UUID project, UUID assistant, Boolean enabled, String reason) {
+        return jdbc.queryForObject("SELECT public.epms_project_assistant_assign(?, ?, ?, ?, ?)",
+                UUID.class, actor, project, assistant, enabled, reason);
+    }
+
+    public String assistantRead(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_assistant_read(?, ?)", String.class, actor, project);
+    }
+
+    public UUID assistantPropose(UUID actor, UUID project, Long version, String name,
+                                String description, LocalDate start, LocalDate end) {
+        return jdbc.queryForObject("SELECT public.epms_project_assistant_propose(?, ?, ?, ?, ?, ?, ?)",
+                UUID.class, actor, project, version, name, description, start, end);
+    }
+
+    public String assistantProposals(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_assistant_proposals(?, ?)",
+                String.class, actor, project);
+    }
+
+    public UUID assistantDecide(UUID actor, UUID project, UUID proposal, Boolean approved, String reason) {
+        return jdbc.queryForObject("SELECT public.epms_project_assistant_decide(?, ?, ?, ?, ?)",
+                UUID.class, actor, project, proposal, approved, reason);
+    }
+
     private static Long checkedManagementVersion(Long version) {
         if (Long.valueOf(-1L).equals(version)) {
             throw new DataIntegrityViolationException("Project management conflict",

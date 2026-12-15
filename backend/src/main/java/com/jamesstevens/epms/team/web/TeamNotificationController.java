@@ -111,6 +111,18 @@ public class TeamNotificationController {
                 .contentType(MediaType.APPLICATION_JSON).body(detail);
     }
 
+    public record HistoryReviewRequest(@NotBlank String sourceKind, @NotBlank String audience,
+                                       @NotBlank String decision, @Size(max = 500) String excerpt,
+                                       @NotBlank @Size(max = 500) String justification) implements TeamStrictRequest { }
+
+    @PostMapping("/teams/{teamId}/history/{eventId}/disclosure")
+    public ResponseEntity<Void> reviewHistory(@PathVariable UUID teamId, @PathVariable UUID eventId,
+                                               @Valid @RequestBody HistoryReviewRequest request) {
+        notifications.reviewHistory(teamId, eventId, request.sourceKind(), request.audience(),
+                request.decision(), request.excerpt(), request.justification());
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @GetMapping("/teams/{teamId}/confidential-access-history")
     public ResponseEntity<List<TeamConfidentialAccessRecord>> accessHistory(@PathVariable UUID teamId,
             @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset) {

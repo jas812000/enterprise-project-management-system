@@ -24,8 +24,7 @@ services, migrations and tests remain the authoritative implementation.
 
 - [Organization profile and settings](organization-profile.md) — profile permissions, concurrency and settings contracts.
 
-- [Team REST API](team-rest-api.md) — existing endpoint reference, subject to
-  reconciliation against the implemented API before the consolidated specification.
+- [Team REST API](team-rest-api.md) — historical endpoint reference with current V172 scope guidance; see OpenAPI for the consolidated route reference.
 - [Team profile command boundary](team-profile-command-boundary.md)
 - [Team profile service boundary](team-profile-service-boundary.md)
 - [Team operations service boundary](team-operations-service-boundary.md)
@@ -58,3 +57,5 @@ security decisions, API contracts and reproducible procedures remain versioned.
 - [Account appearance and organizational branding](appearance-and-branding.md) — protected settings, logo validation and scanning contracts.
 
 - [Branding and Appearance Standard](frontend/branding-and-appearance.md)
+
+- [Employee security restrictions](security/employee-security-restrictions.md) — departmental appointments, account restrictions and personnel boundaries.

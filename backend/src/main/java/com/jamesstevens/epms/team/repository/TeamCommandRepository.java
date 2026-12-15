@@ -25,8 +25,14 @@ public class TeamCommandRepository {
     }
 
     public UUID joinMember(UUID actor, UUID team, UUID user, String reason) {
+        return joinMember(actor, team, user, reason, false);
+    }
+
+    public UUID joinMember(UUID actor, UUID team, UUID user, String reason, boolean organizational) {
+        String command = organizational ? "SELECT public.epms_team_command_join_member_organizational(?, ?, ?, ?)"
+                : "SELECT public.epms_team_command_join_member(?, ?, ?, ?)";
         UUID membership = jdbc.queryForObject(
-                "SELECT public.epms_team_command_join_member(?, ?, ?, ?)",
+                command,
                 UUID.class, actor, team, user, reason);
         if (membership == null) {
             // The protected command committed the denial before reporting conflict.
@@ -39,6 +45,12 @@ public class TeamCommandRepository {
     public void leaveMember(UUID actor, UUID team, UUID membership, String endType, String reasonCode, String comment) {
         jdbc.queryForObject(
                 "SELECT public.epms_team_command_leave_member(?, ?, ?, ?, ?, ?)",
+                Object.class, actor, team, membership, endType, reasonCode, comment);
+    }
+
+    public void leaveMemberOrganizational(UUID actor, UUID team, UUID membership, String endType,
+                                          String reasonCode, String comment) {
+        jdbc.queryForObject("SELECT public.epms_team_command_leave_member_organizational(?, ?, ?, ?, ?, ?)",
                 Object.class, actor, team, membership, endType, reasonCode, comment);
     }
 

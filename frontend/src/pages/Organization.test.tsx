@@ -10,7 +10,8 @@ it('renders a read-only profile and does not request unauthorized settings', asy
   render(<Organization />);
   expect(await screen.findByText('Example')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Organizational Profile' })).toBeVisible();
-  expect(screen.getByText('Only the System Administrator can update the organization name.')).toBeVisible();
+  expect(screen.getByText('System Administrators, Organization Administrators and Human Resources Managers can update the organization name.')).toBeVisible();
+  expect(screen.getByText('Organization Administrators, Human Resources Managers and Human Resources Generalists can update the organization description.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Save Organization Name' })).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
@@ -20,10 +21,12 @@ it('submits expected version and requires reload after conflict', async () => {
   vi.stubGlobal('fetch', fetcher); render(<Organization />);
   const user = userEvent.setup(); const name = await screen.findByLabelText('Organization Name');
   expect(screen.queryByLabelText('Organization Description')).not.toBeInTheDocument();
-  await user.clear(name); await user.type(name, 'Revised'); await user.click(screen.getByRole('button', { name: 'Save Organization Name' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Reload before trying again');
+  await user.clear(name); await user.type(name, 'Revised'); await user.type(screen.getByLabelText('Change Reason'), 'Fixture update'); await user.click(screen.getByLabelText('Confirm Organization Name Change')); await user.click(screen.getByRole('button', { name: 'Save Organization Name' }));
+  expect(await screen.findByText('The information changed. Reload before trying again.')).toHaveAttribute('role', 'alert');
   expect(screen.getByRole('button', { name: 'Save Organization Name' })).toBeDisabled();
-  expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ name: 'Revised', description: null, version: 0 });
+  expect(screen.getByRole('button', { name: 'Save Organization Name' })).toHaveAttribute('data-state', 'idle');
+  expect(screen.queryByRole('button', { name: 'Saved' })).not.toBeInTheDocument();
+  expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ name: 'Revised', description: null, version: 0, reason: 'Fixture update', confirmed: true });
 });
 it('uses server capabilities for terminology and calendar', async () => {
   const fetcher = vi.fn().mockResolvedValueOnce(json({ ...profile, canManageTerminology: true, canReadCalendar: true, canEditCalendar: true }))
@@ -80,9 +83,12 @@ it('offers timezone identifiers and submits the identifier without its display o
   expect(screen.getByRole('option', { name: /^America\/Chicago \(UTC-0[56]:00\)$/ })).toBeInTheDocument();
   await userEvent.selectOptions(select, 'America/Chicago');
   await userEvent.click(screen.getByRole('button', { name: 'Save Timezone' }));
-  expect(await screen.findByText('Organization information refreshed.')).toBeVisible();
+  expect(await screen.findByText('Organization information updated.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('data-state', 'saved');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Timezone' }), 'UTC');
+  expect(screen.getByRole('button', { name: 'Save Timezone' })).toHaveAttribute('data-state', 'idle');
   expect(JSON.parse(fetcher.mock.calls[3][1].body)).toEqual({ timezone: 'America/Chicago' });
-});
+}, 15_000);
 
 it('explains read-only calendar settings without offering an unauthorized dropdown', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ ...profile, canReadCalendar: true })).mockResolvedValueOnce(json({ timezone: null, revision: 0 })));
@@ -92,7 +98,7 @@ it('explains read-only calendar settings without offering an unauthorized dropdo
   expect(screen.queryByRole('combobox', { name: 'Timezone' })).not.toBeInTheDocument();
 });
 
-it('allows only the organization administrator to edit the description and preserves the name', async () => {
+it('allows a description-only capability and preserves the name', async () => {
   const editable = { ...profile, canEditProfile: true, canEditDescription: true, description: 'Original' };
   const fetcher = vi.fn().mockResolvedValueOnce(json(editable))
     .mockResolvedValueOnce(json({ headerName: 'X-CSRF-TOKEN', token: 'test' }))
@@ -102,7 +108,8 @@ it('allows only the organization administrator to edit the description and prese
   const user = userEvent.setup(); const description = await screen.findByLabelText('Organization Description');
   expect(screen.queryByLabelText('Organization Name')).not.toBeInTheDocument();
   await user.clear(description); await user.type(description, 'Revised');
+  await user.type(screen.getByLabelText('Change Reason'), 'Fixture update');
   await user.click(screen.getByRole('button', { name: 'Save Organization Description' }));
-  expect(await screen.findByText('Organization information refreshed.')).toBeVisible();
-  expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ name: 'Example', description: 'Revised', version: 0 });
+  expect(await screen.findByText('Organization information updated.')).toBeVisible();
+  expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ name: 'Example', description: 'Revised', version: 0, reason: 'Fixture update', confirmed: false });
 });

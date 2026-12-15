@@ -26,6 +26,14 @@ public final class RecoveryMailer {
                 + "\n\nIf you did not request this, ignore the link and contact your security administrator.");
     }
 
+    public void workEmailVerification(String recipient, String token) {
+        AuthenticationTokenMaterial.hashEncoded(token);
+        send(recipient, "EPMS Work Email Verification", "A work email change was requested.\n"
+                + "Sign in using your current work email and open My Profile.\n"
+                + "Enter this verification code within 15 minutes: " + token
+                + "\nIf you did not expect this change, contact your administrator.");
+    }
+
     public void securityNotice(String recipient, UUID eventReference, String eventType) {
         String eventLabel = switch (eventType) {
             case "PASSWORD_RECOVERY_REQUESTED" -> "Password recovery requested";

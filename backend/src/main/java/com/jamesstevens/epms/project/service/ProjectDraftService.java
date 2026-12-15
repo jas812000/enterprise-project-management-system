@@ -23,6 +23,33 @@ public class ProjectDraftService {
         this.users = users;
     }
 
+    public UUID assistantAssign(UUID project, UUID assistant, Boolean enabled, String reason) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.assistantAssign(actor, project, assistant, enabled, reason));
+    }
+
+    public String assistantRead(UUID project) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.assistantRead(actor, project));
+    }
+
+    public UUID assistantPropose(UUID project, Long version, String name, String description,
+                                LocalDate start, LocalDate end) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.assistantPropose(actor, project, version,
+                name, description, start, end));
+    }
+
+    public String assistantProposals(UUID project) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.assistantProposals(actor, project));
+    }
+
+    public UUID assistantDecide(UUID project, UUID proposal, Boolean approved, String reason) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.assistantDecide(actor, project, proposal, approved, reason));
+    }
+
     public ProjectDraftView execute(String operation, UUID project, Long version, String name,
                                     String description, LocalDate start, LocalDate end, String reason) {
         UUID actor = ProjectServiceSupport.actorId(users);

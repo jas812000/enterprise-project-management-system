@@ -49,3 +49,7 @@ Testcontainers uses disposable databases, not the persistent EPMS database. Live
 - [Secure ClamAV transport](../docs/clamav-secure-transport.md): authenticated TLS and fail-closed scanning.
 
 `HELP.md`, if present, is generated Spring tooling guidance, not the EPMS operational reference.
+
+## Organizational and personnel services
+
+EPMS provides employee directory and onboarding, department and job assignment, employment administration, security restrictions, employee notifications, and scoped Team workspaces. The six permanent departments have stable identities; department membership is separate from a job appointment. Team membership and Project participation are reusable relationships, not implicit global privileges. V170 defines the permanent catalog; V171 separates department and job assignment and protects assistant proposals; V172 protects scoped Team management and reusable Project relationships. Apply migrations only through the migration operator. Project Management Assistants may read assigned Projects and prepare draft proposals; effective Project Manager review is required before a proposal changes the draft.

@@ -72,5 +72,22 @@ public final class OrganizationFixtureCleanup {
         if (removed != 2) {
             throw new IllegalStateException("Unexpected fixture cleanup count");
         }
+        String departments = "public.departments";
+        String guard = "trg_permanent_department_guard";
+        execute.applyAsInt("LOCK TABLE " + departments + " IN ACCESS EXCLUSIVE MODE");
+        int departmentCount = query.apply("SELECT count(*)::integer FROM " + departments + scope);
+        int unchanged = query.apply("SELECT count(*)::integer FROM public.departments d "
+                + "JOIN public.employee_department_catalog c USING(department_code)" + scope
+                + " AND d.version=0 AND d.description IS NULL AND d.name=c.default_name"
+                + " AND d.is_active AND NOT d.is_archived");
+        if (departmentCount != 6 || unchanged != 6) {
+            throw new IllegalStateException("Fixture departments are not unchanged defaults");
+        }
+        execute.applyAsInt("ALTER TABLE " + departments + " DISABLE TRIGGER " + guard);
+        int removedDepartments = execute.applyAsInt("DELETE FROM " + departments + scope);
+        execute.applyAsInt("ALTER TABLE " + departments + " ENABLE TRIGGER " + guard);
+        if (removedDepartments != 6) {
+            throw new IllegalStateException("Unexpected department fixture cleanup count");
+        }
     }
 }

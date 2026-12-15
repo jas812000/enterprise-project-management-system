@@ -1,5 +1,5 @@
 export type CsrfToken = { headerName: string; parameterName: string; token: string };
-export type CurrentUser = { userId: string; email: string; firstName: string; lastName: string; mustChangePassword: boolean };
+export type CurrentUser = { userId: string; email: string; firstName: string; lastName: string; mustChangePassword: boolean; initialAccessRestricted?: boolean };
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
 type Options = { method?: Method; body?: unknown; response?: 'json' | 'blob' | 'text'; signal?: AbortSignal };
 export class ApiError extends Error {
@@ -41,6 +41,9 @@ export async function request<T = unknown>(path: string, options: Options = {}):
   const result = await send(url, { method, headers, body, signal: options.signal });
   if (result.status === 401 && !['/api/auth/login', '/api/auth/me', '/api/auth/logout', '/api/auth/change-password', '/api/auth/csrf', '/api/auth/recovery/assisted/sign-in', '/api/auth/recovery/assisted/session', '/api/auth/recovery/assisted/change-password'].includes(url)) window.dispatchEvent(new Event('epms:session-expired'));
   await check(result);
+  if (method !== 'GET' && method !== 'HEAD' && (/^\/api\/employees(?:\/|$)/.test(url) || url.startsWith('/api/team-notifications/'))) {
+    window.dispatchEvent(new Event('epms:employee-actions-changed'));
+  }
   if (result.status === 204 || result.status === 205 || method === 'HEAD') return undefined as T;
   if (options.response === 'blob') return await result.blob() as T;
   const text = await result.text();

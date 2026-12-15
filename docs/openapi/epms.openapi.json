@@ -3,7 +3,7 @@
   "info": {
     "title": "EPMS API",
     "version": "1.0.0-draft",
-    "description": "Source-derived OpenAPI 3.1.1 contract for 171 implemented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination. Organization profile GET/PUT are source-defined additions; their isolated runtime acceptance is pending."
+    "description": "Source-derived OpenAPI 3.1.1 contract for 242 documented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination. The employee assignment and Project Management Assistant additions are source-derived; reference requests are not additional runtime acceptance evidence."
   },
   "servers": [
     {
@@ -23380,7 +23380,7 @@
           "Authentication"
         ],
         "summary": "Current user",
-        "description": "Authenticated requests are checked for current account eligibility, matching credential-change timestamp, session deadlines, provisional credential eligibility and valid persistent-session binding. Invalid sessions are rejected with 401; identity-store data or transaction failures return 503. Returns userId, email, firstName, lastName and mustChangePassword for the signed-in account. Missing user or credential returns 401. This route remains available to authenticated users required to change their password.",
+        "description": "Authenticated requests are checked for current account eligibility, matching credential-change timestamp, session deadlines, provisional credential eligibility and valid persistent-session binding. Invalid sessions are rejected with 401; identity-store data or transaction failures return 503. Returns userId, email, firstName, lastName and mustChangePassword for the signed-in account. Missing user or credential returns 401. This route remains available to authenticated users required to change their password. The initialAccessRestricted flag indicates baseline-only access; refresh identity after authorized operational assignment.",
         "security": [
           {
             "sessionCookie": []
@@ -32355,7 +32355,7 @@
           "OrganizationProfile"
         ],
         "summary": "Update Organization profile",
-        "description": "System Administrator may change name only; Organization Administrator may change description only. Submit the current unchanged value for the other field, expected version and fresh CSRF. Unauthorized field changes are rejected atomically; stale updates return 409.",
+        "description": "System Administrator with SECURITY_CONFIG_MANAGE, Organization Administrator or active Human Resources Manager may change the name. Organization Administrator and active Human Resources Manager or Generalist may change the description. Submit unchanged values for unauthorized fields, expected version, a mandatory change reason and fresh CSRF; explicitly confirm name changes. Unauthorized field changes are rejected atomically; stale updates return 409.",
         "security": [
           {
             "sessionCookie": []
@@ -33488,6 +33488,4141 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AssistedPermanentPassword"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/employees/{employeeId}/security-departmental-position": {
+      "post": {
+        "operationId": "EmployeeSecurityController_appoint",
+        "tags": [
+          "Employee Security"
+        ],
+        "summary": "Appoint or remove Cybersecurity and Auditing personnel",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeSecurityController.java",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "position",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "position": {
+                    "type": "string",
+                    "enum": [
+                      "CYBERSECURITY_ANALYST",
+                      "CYBERSECURITY_MANAGER",
+                      "AUDITOR",
+                      "AUDITING_MANAGER",
+                      "NONE"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "description": "Department and position saved together. CYBERSECURITY_ANALYST is the stable internal code for Cybersecurity Specialist. Auditing Manager has the same independent read-only audit authority as Auditor."
+      }
+    },
+    "/api/employees/{employeeId}/security-restriction": {
+      "post": {
+        "operationId": "EmployeeSecurityController_restrict",
+        "tags": [
+          "Employee Security"
+        ],
+        "summary": "Impose or lift an independent security restriction",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeSecurityController.java",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "operation",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "IMPOSE",
+                      "LIFT"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/employees/{employeeId}/restriction-clearance": {
+      "post": {
+        "operationId": "EmployeeSecurityController_clearance",
+        "tags": [
+          "Employee Security"
+        ],
+        "summary": "Grant or revoke Analyst restriction clearance",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeSecurityController.java",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "enabled",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/employees/security-restrictions": {
+      "get": {
+        "operationId": "EmployeeSecurityController_directory",
+        "tags": [
+          "Employee Security"
+        ],
+        "summary": "Read the protected security restriction roster",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "matchingTotal",
+                    "employees",
+                    "canLift"
+                  ],
+                  "properties": {
+                    "matchingTotal": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "canLift": {
+                      "type": "boolean"
+                    },
+                    "employees": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "userId",
+                          "name",
+                          "active",
+                          "securityRestricted",
+                          "version"
+                        ],
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "securityRestricted": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeSecurityController.java",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": ""
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ]
+      }
+    },
+    "/api/employees/security-audit": {
+      "get": {
+        "operationId": "EmployeeSecurityController_audit",
+        "tags": [
+          "Employee Security"
+        ],
+        "summary": "Read independent security audit history",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "matchingTotal",
+                    "events"
+                  ],
+                  "properties": {
+                    "matchingTotal": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "eventId",
+                          "operation",
+                          "outcome",
+                          "occurredAt"
+                        ],
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "operation": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeSecurityController.java",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ]
+      }
+    },
+    "/api/employees/{employeeId}/employment-requests": {
+      "post": {
+        "operationId": "EmployeeLifecycleController_submitEmploymentRequest",
+        "tags": [
+          "Employee Administration"
+        ],
+        "summary": "Submit an employment request without changing employee status",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeLifecycleController.java",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "operation",
+                  "emergency",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "ACTIVATE",
+                      "SUSPEND",
+                      "SEPARATE"
+                    ]
+                  },
+                  "emergency": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/employees/employment-requests": {
+      "get": {
+        "operationId": "EmployeeLifecycleController_employmentRequests",
+        "tags": [
+          "Employee Administration"
+        ],
+        "summary": "List pending requests visible to the authenticated HR officer or authorized reviewer",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "requestId",
+                      "targetId",
+                      "targetName",
+                      "requesterId",
+                      "requesterName",
+                      "operation",
+                      "emergency",
+                      "reason",
+                      "requestedAt",
+                      "canReview"
+                    ],
+                    "properties": {
+                      "requestId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "targetId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "requesterId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "targetName": {
+                        "type": "string"
+                      },
+                      "requesterName": {
+                        "type": "string"
+                      },
+                      "operation": {
+                        "type": "string",
+                        "enum": [
+                          "ACTIVATE",
+                          "SUSPEND",
+                          "SEPARATE"
+                        ]
+                      },
+                      "emergency": {
+                        "type": "boolean"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "requestedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "canReview": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeLifecycleController.java",
+          "condition": "epms.rbac.enabled=true"
+        }
+      }
+    },
+    "/api/employees/employment-requests/{requestId}/decision": {
+      "post": {
+        "operationId": "EmployeeLifecycleController_decideEmploymentRequest",
+        "tags": [
+          "Employee Administration"
+        ],
+        "summary": "Independently approve and apply or reject a pending employment request",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "description": "CSRF or authorization rejected"
+          },
+          "409": {
+            "description": "Stale, conflicting or blocked transition"
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeLifecycleController.java",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "decision",
+                  "reason"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "APPROVED",
+                      "REJECTED"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/employees/{employeeId}/account": {
+      "post": {
+        "operationId": "EmployeeLifecycleController_restoreAccount",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Independent System Administrator account administration",
+        "description": "Independent System Administrator account administration. Deactivation preserves employment status, revokes operational assignments, and cancels any automatic security-resume intent. Activation requires active employment, no restriction and no retained assignments. RESTORE_ACCESS is an alias for baseline activation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "operation",
+                  "emergency",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "RESTORE_ACCESS",
+                      "ACTIVATE_ACCESS",
+                      "DEACTIVATE_ACCESS"
+                    ]
+                  },
+                  "emergency": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/employment": {
+      "post": {
+        "operationId": "EmployeeLifecycleController_transition",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Protected employment transition",
+        "description": "Protected employment transition. Generalists submit requests instead; activating employment does not activate account access.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "operation",
+                  "emergency",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "ACTIVATE",
+                      "SUSPEND",
+                      "SEPARATE"
+                    ]
+                  },
+                  "emergency": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/departmental-position": {
+      "post": {
+        "operationId": "EmployeeLifecycleController_changeHrPosition",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Organization Administrator protected HR appointment or removal",
+        "description": "Organization Administrator protected HR appointment or removal.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "position",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "position": {
+                    "type": "string",
+                    "enum": [
+                      "HR_GENERALIST",
+                      "HR_MANAGER",
+                      "NONE"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/work-email": {
+      "post": {
+        "operationId": "EmployeeLifecycleController_requestEmail",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Initiate verified work email change without changing current login",
+        "description": "Initiate verified work email change without changing current login. Existing verification is cancelled upon access loss.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "email",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/me/work-email": {
+      "get": {
+        "operationId": "EmployeeLifecycleController_pendingEmail",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read only the signed-in employee pending email proof",
+        "description": "Read only the signed-in employee pending email proof. Available from restricted Settings.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "requestId",
+                        "requestedEmail",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "requestId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "requestedEmail": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/me/work-email/confirm": {
+      "post": {
+        "operationId": "EmployeeLifecycleController_confirmEmail",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Confirm only own unexpired mailbox proof and revoke existing sessions on success",
+        "description": "Confirm only own unexpired mailbox proof and revoke existing sessions on success.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "requestId",
+                  "code"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "code": {
+                    "type": "string",
+                    "maxLength": 43
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_directory",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read bounded employee directory, subject to personnel authority",
+        "description": "Read current personnel only; permanently separated or archived employees are excluded before pagination.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "matchingTotal",
+                    "employees"
+                  ],
+                  "properties": {
+                    "matchingTotal": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "employees": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EmployeeDirectoryRecord"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/me": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_self",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read own employee record; not available in baseline-only workspace",
+        "description": "Read own employee record; not available in baseline-only workspace.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDirectoryRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/official-options": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_officialOptions",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read authorized department and supervisor options",
+        "description": "Read authorized department and supervisor options.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "departments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "supervisors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "email"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "teamAssignmentAllowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/official": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_editOfficial",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Edit authorized official personnel fields with version and reason",
+        "description": "Edit authorized official personnel fields with version and reason. Work email requires the separate verification command.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "firstName",
+                  "lastName",
+                  "employeeNumber",
+                  "departmentId",
+                  "supervisorUserId",
+                  "jobTitle",
+                  "workPhone",
+                  "workPhoneExtension",
+                  "employmentStartDate",
+                  "employmentType",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "firstName": {
+                    "type": "string"
+                  },
+                  "lastName": {
+                    "type": "string"
+                  },
+                  "employeeNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "departmentId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "supervisorUserId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "jobTitle": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "workPhone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "workPhoneExtension": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "employmentStartDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "employmentType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/departments": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_departments",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read authorized department records",
+        "description": "Read authorized department records.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "EmployeeDirectoryController_createDepartment",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Create department using current organizational authority",
+        "description": "Create department using current organizational authority.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "description",
+                  "active",
+                  "version",
+                  "reason"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/departments/{id}": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_updateDepartment",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Update department with version, active state and reason",
+        "description": "Update department with version, active state and reason.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "description",
+                  "active",
+                  "version",
+                  "reason"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{id}/personal": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_personal",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read authorized private personnel fields",
+        "description": "Read authorized private personnel fields.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "version",
+                    "details"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "EmployeeDirectoryController_editPersonal",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Edit authorized private personnel fields",
+        "description": "Edit authorized private personnel fields.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "details"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "details": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{id}/hr": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_changeHr",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Retired legacy HR delegation route; use departmental-position",
+        "description": "Retired legacy HR delegation route; use departmental-position. Protected backend denies unauthorized direct delegation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "enabled",
+                  "reason"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true
+      }
+    },
+    "/api/employees/can-provision": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_provisioningAuthority",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read current provisioning capability",
+        "description": "Read current provisioning capability.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/identity": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_identity",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read authorized employee identity and photo metadata",
+        "description": "Read authorized employee identity and photo metadata.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "EmployeeDirectoryController_editIdentity",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Update authorized identity information with version and reason",
+        "description": "Update authorized identity information with version and reason.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "middleName",
+                  "dateOfBirth",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "middleName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "dateOfBirth": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/photo": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_savePhoto",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Save or remove authorized employee photo with malware scanning",
+        "description": "Save or remove authorized employee photo with malware scanning.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "remove": {
+                    "type": "boolean"
+                  },
+                  "photo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/corrections": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_corrections",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read authorized correction requests",
+        "description": "Read authorized correction requests.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "EmployeeDirectoryController_submitCorrection",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Submit correction request for independent review",
+        "description": "Submit correction request for independent review.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "requestedValue",
+                  "reason"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "requestedValue": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/{employeeId}/corrections/{requestId}": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_reviewCorrection",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Review correction request; self approval prohibited and additional verification may be required",
+        "description": "Review correction request; self approval prohibited and additional verification may be required.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "decision",
+                  "reason"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "EmployeeDirectoryController_correctionDetail",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read scoped correction request detail",
+        "description": "Read scoped correction request detail.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/correction-inbox": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_correctionInbox",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read own correction notification inbox",
+        "description": "Read own correction notification inbox.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/correction-inbox/{requestId}/acknowledge": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_acknowledgeCorrection",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Acknowledge own correction notification",
+        "description": "Acknowledge own correction notification.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/onboarding-options": {
+      "get": {
+        "operationId": "EmployeeOnboardingController_options",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read authorized onboarding options, including optional Team choices",
+        "description": "Read authorized onboarding options, including optional Team choices.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "departments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "supervisors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "email"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "teamAssignmentAllowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/onboard": {
+      "post": {
+        "operationId": "EmployeeOnboardingController_onboard",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Atomically create account and personnel record; optional photo and authorized Team assignment",
+        "description": "Atomically create account and personnel record; optional photo and authorized Team assignment.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "userId"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "details",
+                  "password"
+                ],
+                "properties": {
+                  "details": {
+                    "type": "string",
+                    "description": "JSON text with email, reason, official, identity, personal, teamId fields."
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "minLength": 15,
+                    "maxLength": 128
+                  },
+                  "photo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teams/directory": {
+      "get": {
+        "operationId": "TeamWorkspaceController_directory",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Read scoped Team directory",
+        "description": "Read scoped Team directory.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/teams/{teamId}/workspace": {
+      "get": {
+        "operationId": "TeamWorkspaceController_workspace",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Read scoped Team workspace and sorted roster",
+        "description": "Read scoped Team workspace and sorted roster.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "descending",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/teams/{teamId}/membership-candidates": {
+      "get": {
+        "operationId": "TeamWorkspaceController_candidates",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Read scoped eligible Team membership candidates",
+        "description": "Read scoped eligible Team membership candidates.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/organization/critical-notifications": {
+      "get": {
+        "operationId": "OrganizationProfileController_criticalInbox",
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Read own critical Organization notifications",
+        "description": "Read own critical Organization notifications.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful protected operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/organization/critical-notifications/{eventId}/acknowledge": {
+      "post": {
+        "operationId": "OrganizationProfileController_acknowledgeCritical",
+        "tags": [
+          "Organization"
+        ],
+        "summary": "Acknowledge own critical Organization notification",
+        "description": "Acknowledge own critical Organization notification.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/archive": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_archive",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read the protected Employee Archive",
+        "description": "Read only permanently separated or archived employees. Personnel authorization, search and server-side pagination apply. No mutation is exposed by this endpoint.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "matchingTotal",
+                    "employees"
+                  ],
+                  "properties": {
+                    "matchingTotal": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "employees": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EmployeeDirectoryRecord"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/action-inbox": {
+      "get": {
+        "operationId": "EmployeeDirectoryController_actionInbox",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Read employee and account notifications",
+        "description": "Current reviewer eligibility and own account notices only. Baseline restricted employees receive personal account notices; no operational data. Pending actions cannot be acknowledged. Returns a five-record page plus totals.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped read; protected service determines authorized data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total",
+                    "teamTotal",
+                    "items"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "teamTotal": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "eventId",
+                          "kind",
+                          "subject",
+                          "occurredAt",
+                          "actionRequired"
+                        ],
+                        "properties": {
+                          "eventId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "operation": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "actionRequired": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/api/employees/action-inbox/{eventId}/acknowledge": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_acknowledgeAction",
+        "tags": [
+          "Employees"
+        ],
+        "summary": "Acknowledge an authorized informational employee notice",
+        "description": "Requires a fresh CSRF token. A pending review or work email action cannot be acknowledged.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful protected operation"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Current authority denied"
+          },
+          "409": {
+            "description": "Stale record or lifecycle conflict"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/employees/{employeeId}/department": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_changeDepartment",
+        "tags": [
+          "EmployeeDirectory"
+        ],
+        "summary": "Change employee department",
+        "description": "Independent authorized personnel actor; same-organization nonarchived human target. Current version and nonblank reason required. Null departmentId removes membership. Existing job, incompatible roles, open Team membership or Project management assignment prevent transfer. Department membership grants no job. Session authentication applies. Unsafe methods require CSRF.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Command accepted; no response body."
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Authorization denied or CSRF rejected."
+          },
+          "409": {
+            "description": "Current state or version conflicts with command."
+          },
+          "503": {
+            "description": "Service unavailable."
+          },
+          "default": {
+            "description": "Other framework or handler rejection."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeDirectoryController.java",
+          "line": "78",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Source-derived contract; endpoint-specific runtime response and denial combinations are not exhaustively verified."
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeeDirectoryController_DepartmentChange"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/employees/{employeeId}/job": {
+      "post": {
+        "operationId": "EmployeeDirectoryController_changeJob",
+        "tags": [
+          "EmployeeDirectory"
+        ],
+        "summary": "Change employee job",
+        "description": "General job appointment or removal (NONE). System Administrator authority for Management appointments; otherwise Organization Administrator or System Administrator subject to eligibility checks. Current version, compatible department, active eligible employee and independent actor required. Existing jobs must be removed before replacement. Specialized HR/security positions use separate commands. Active Team, Project or Task relationships block changes. Session authentication applies. Unsafe methods require CSRF.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Command accepted; no response body."
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Authorization denied or CSRF rejected."
+          },
+          "409": {
+            "description": "Current state or version conflicts with command."
+          },
+          "503": {
+            "description": "Service unavailable."
+          },
+          "default": {
+            "description": "Other framework or handler rejection."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/user/web/EmployeeDirectoryController.java",
+          "line": "87",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Source-derived contract; endpoint-specific runtime response and denial combinations are not exhaustively verified."
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeeDirectoryController_JobChange"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/projects/{id}/assistant-assignments": {
+      "post": {
+        "operationId": "ProjectDraftController_assistantAssign",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Assign or remove Project Management Assistant",
+        "description": "Effective Project Manager with PROJECT_UPDATE, independent same-organization target, eligible current assistant job for assignment, nonarchived Project and valid lifecycle. Duplicate state rejected. Returns scope event UUID. Session authentication applies. Unsafe methods require CSRF.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Authorization denied or CSRF rejected."
+          },
+          "409": {
+            "description": "Current state or version conflicts with command."
+          },
+          "503": {
+            "description": "Service unavailable."
+          },
+          "default": {
+            "description": "Other framework or handler rejection."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "55",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Source-derived contract; endpoint-specific runtime response and denial combinations are not exhaustively verified."
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDraftController_AssistantAssignment"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/projects/{id}/assistant-project": {
+      "get": {
+        "operationId": "ProjectDraftController_assistantRead",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Read assigned assistant Project",
+        "description": "Current eligible Project Management Assistant with active scope on this nonarchived, nonterminal Project. Limited projection only. Session authentication applies. Unsafe methods require CSRF.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantProjectView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Authorization denied or CSRF rejected."
+          },
+          "503": {
+            "description": "Service unavailable."
+          },
+          "default": {
+            "description": "Other framework or handler rejection."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "60",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Source-derived contract; endpoint-specific runtime response and denial combinations are not exhaustively verified."
+        ]
+      }
+    },
+    "/api/projects/{id}/assistant-proposals": {
+      "post": {
+        "operationId": "ProjectDraftController_assistantPropose",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Submit assistant draft proposal",
+        "description": "Current eligible assigned assistant; pending setup only, exact current version, valid dates and fields. Creates proposal without updating the Project draft. Returns proposal UUID. Session authentication applies. Unsafe methods require CSRF.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Authorization denied or CSRF rejected."
+          },
+          "409": {
+            "description": "Current state or version conflicts with command."
+          },
+          "503": {
+            "description": "Service unavailable."
+          },
+          "default": {
+            "description": "Other framework or handler rejection."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "65",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Source-derived contract; endpoint-specific runtime response and denial combinations are not exhaustively verified."
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDraftController_SaveRequest"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      },
+      "get": {
+        "operationId": "ProjectDraftController_assistantProposals",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "List assistant draft proposals",
+        "description": "Effective Project Manager with PROJECT_READ. Returns proposals newest first, including a nullable decision object; empty list when none. Session authentication applies. Unsafe methods require CSRF.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssistantProposalView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Authorization denied or CSRF rejected."
+          },
+          "503": {
+            "description": "Service unavailable."
+          },
+          "default": {
+            "description": "Other framework or handler rejection."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "71",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Source-derived contract; endpoint-specific runtime response and denial combinations are not exhaustively verified."
+        ]
+      }
+    },
+    "/api/projects/{id}/assistant-proposals/{proposalId}/decision": {
+      "post": {
+        "operationId": "ProjectDraftController_assistantDecide",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Decide assistant draft proposal",
+        "description": "Effective Project Manager with PROJECT_UPDATE, independent proposal author, matching Project and undecided proposal. Approval rechecks original assistant scope and draft version through protected SAVE. Rejection records decision without applying proposal. Returns proposal UUID. Session authentication applies. Unsafe methods require CSRF.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Authorization denied or CSRF rejected."
+          },
+          "409": {
+            "description": "Current state or version conflicts with command."
+          },
+          "503": {
+            "description": "Service unavailable."
+          },
+          "default": {
+            "description": "Other framework or handler rejection."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "76",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Source-derived contract; endpoint-specific runtime response and denial combinations are not exhaustively verified."
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDraftController_AssistantDecision"
               }
             }
           }
@@ -36042,6 +40177,10 @@
           },
           "mustChangePassword": {
             "type": "boolean"
+          },
+          "initialAccessRestricted": {
+            "type": "boolean",
+            "description": "Live baseline-only access restriction; business APIs remain independently authorized."
           }
         },
         "description": "Source record AuthenticationController.AuthenticatedUserResponse. Business rules may add constraints."
@@ -42251,7 +46390,9 @@
         "type": "object",
         "required": [
           "name",
-          "version"
+          "version",
+          "reason",
+          "confirmed"
         ],
         "additionalProperties": false,
         "properties": {
@@ -42271,6 +46412,16 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Must be true for a name change; required for all updates."
           }
         }
       },
@@ -42665,6 +46816,485 @@
         "required": [
           "canAssist"
         ]
+      },
+      "EmployeeDirectoryRecord": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "employeeNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "departmentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supervisorUserId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "supervisorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "jobTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workPhone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workPhoneExtension": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "employmentStartDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "employmentType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "employmentStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED",
+              "SEPARATED",
+              "NOT_RECORDED"
+            ]
+          },
+          "securityRestricted": {
+            "type": "boolean"
+          },
+          "securityResumePending": {
+            "type": "boolean"
+          },
+          "hrEnabled": {
+            "type": "boolean"
+          },
+          "departmentalPosition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activeSecurityPosition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restrictionClearance": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "name",
+                "assignmentId"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "assignmentId": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "firstName",
+          "lastName",
+          "email",
+          "employeeNumber",
+          "departmentId",
+          "departmentName",
+          "supervisorUserId",
+          "supervisorName",
+          "active",
+          "archived",
+          "version",
+          "jobTitle",
+          "workPhone",
+          "workPhoneExtension",
+          "employmentStartDate",
+          "employmentType",
+          "employmentStatus",
+          "securityRestricted",
+          "securityResumePending",
+          "hrEnabled",
+          "departmentalPosition",
+          "activeSecurityPosition",
+          "roles"
+        ]
+      },
+      "EmployeeDirectoryController_DepartmentChange": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "departmentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "version",
+          "departmentId",
+          "reason"
+        ]
+      },
+      "EmployeeDirectoryController_JobChange": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "jobCode": {
+            "type": "string",
+            "enum": [
+              "SYSTEM_ADMIN",
+              "ORG_ADMIN",
+              "PROJECT_MANAGER",
+              "PROJECT_MANAGEMENT_ASSISTANT",
+              "TEAM_LEAD",
+              "MEMBER",
+              "VIEWER",
+              "PAD_MANAGER",
+              "PAD_TEAM_LEAD",
+              "PAD_TEAM_MEMBER",
+              "NONE"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "version",
+          "jobCode",
+          "reason"
+        ]
+      },
+      "ProjectDraftController_AssistantAssignment": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "employeeId",
+          "enabled",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectDraftController_AssistantDecision": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "approved",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantProjectView": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "setupStatus": {
+            "type": "string"
+          },
+          "lifecycleStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "name",
+          "description",
+          "startDate",
+          "endDate",
+          "version",
+          "setupStatus",
+          "lifecycleStatus"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantProposalDecisionView": {
+        "type": "object",
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "actor_id",
+          "approved",
+          "reason",
+          "occurred_at"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantProposalView": {
+        "type": "object",
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope_event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assistant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantProposalDecisionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "proposal_id",
+          "scope_event_id",
+          "project_id",
+          "assistant_id",
+          "base_version",
+          "name",
+          "description",
+          "start_date",
+          "end_date",
+          "created_at",
+          "decision"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

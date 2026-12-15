@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -95,6 +96,7 @@ class TeamActivationIntegrationTest {
     private static Fixture fixture(Connection c, UUID org) throws SQLException {
         UUID admin = user(c, org, "admin");
         UUID leader = user(c, org, "leader");
+        EmployeeJobFixture.seed(c, leader, "TEAM_LEAD");
         execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'", admin);
         UUID team = id(c, "INSERT INTO public.teams(organization_id,name) VALUES (?,?) RETURNING team_id", org, "V31 " + UUID.randomUUID());
         UUID member = join(c, admin, team, leader);
@@ -165,7 +167,9 @@ class TeamActivationIntegrationTest {
         try (Connection c = connect()) {
             Fixture f = fixtureForScenario(c);
             UUID first = user(c, org(c, f), "first");
+            EmployeeJobFixture.seed(c, first, "MEMBER");
             UUID second = user(c, org(c, f), "second");
+            EmployeeJobFixture.seed(c, second, "MEMBER");
             UUID designation = alternate(c, f, first, 1);
             UUID backup = alternate(c, f, second, 2);
             transition(c, f, "ACTIVE");
@@ -195,10 +199,21 @@ class TeamActivationIntegrationTest {
         try (Connection c = connect()) {
             Fixture f = fixtureForScenario(c);
             UUID first = user(c, org(c, f), "first");
+            EmployeeJobFixture.seed(c, first, "MEMBER");
             UUID second = user(c, org(c, f), "second");
+            EmployeeJobFixture.seed(c, second, "MEMBER");
             alternate(c, f, first, 1);
             alternate(c, f, second, 2);
-            scalar(c, "SELECT public.epms_rbac_assign_role(?,?,?,?)", f.admin(), first, "AUDITOR", "Independent auditor role");
+            UUID cyber = user(c, org(c, f), "restrictionManager");
+            EmployeeJobFixture.department(c, cyber, "CYBERSECURITY");
+            long cyberVersion = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", cyber)).longValue();
+            assertEquals("GRANTED", scalar(c, "SELECT public.epms_employee_security_position_change(?,?,?,?,?)",
+                    f.admin(), cyber, cyberVersion, "CYBERSECURITY_MANAGER", "Fixture appointment"));
+            long firstVersion = ((Number) scalar(c, "SELECT version FROM public.users WHERE user_id=?", first)).longValue();
+            assertEquals("APPLIED", scalar(c, "SELECT public.epms_employee_security_restriction_change(?,?,?,?,?)",
+                    cyber, first, firstVersion, "IMPOSE", "Temporary alternate ineligibility"));
+            assertTrue(flag(c, "SELECT EXISTS(SELECT 1 FROM public.team_leadership_alternates "
+                    + "WHERE user_id=? AND revoked_at IS NULL)", first));
             transition(c, f, "ACTIVE");
             assertTrue(flag(c, "SELECT readiness='INELIGIBLE' FROM public.epms_team_alternate_readiness(?) WHERE priority=1", f.team()));
             disable(c, f, "EMERGENCY_TERMINATION");
@@ -213,7 +228,9 @@ class TeamActivationIntegrationTest {
         try (Connection c = connect()) {
             Fixture f = fixtureForScenario(c);
             UUID coleader = user(c, org(c, f), "coleader");
+            EmployeeJobFixture.seed(c, coleader, "TEAM_LEAD");
             UUID candidate = user(c, org(c, f), "candidate");
+            EmployeeJobFixture.seed(c, candidate, "TEAM_LEAD");
             id(c, "SELECT public.epms_team_assign_permanent(?,?,?,?)", f.admin(), f.team(), join(c, f.admin(), f.team(), coleader), "Co-leader");
             UUID designation = alternate(c, f, candidate, 1);
             transition(c, f, "ACTIVE");
@@ -258,6 +275,7 @@ class TeamActivationIntegrationTest {
         try (Connection c = connect()) {
             Fixture f = fixtureForScenario(c);
             UUID candidate = user(c, org(c, f), "candidate");
+            EmployeeJobFixture.seed(c, candidate, "TEAM_LEAD");
             UUID designation = alternate(c, f, candidate, 1);
             UUID member = id(c, "SELECT team_membership_id FROM public.team_leadership_alternates WHERE team_leadership_alternate_id=?", designation);
             transition(c, f, "ACTIVE");

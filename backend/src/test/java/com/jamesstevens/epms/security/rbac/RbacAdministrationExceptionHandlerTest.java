@@ -28,6 +28,13 @@ class RbacAdministrationExceptionHandlerTest {
         assertFalse(response.getBody().getDetail().contains("private"));
     }
 
+    @Test void protectedRoleDenialIsForbiddenWithoutSqlLeak() {
+        var error = new UncategorizedSQLException("rbac", "SELECT secret", new SQLException("private sql", "42501"));
+        var response = handler.database(error);
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertFalse(response.getBody().getDetail().contains("private"));
+    }
+
     @Test void databaseOutageIsServiceUnavailable() {
         var response = handler.database(new DataAccessResourceFailureException("private db host"));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
