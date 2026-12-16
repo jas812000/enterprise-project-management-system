@@ -1,20 +1,41 @@
-import { Routes, Route, Link, Navigate, Outlet } from 'react-router';
+import { Routes, Route, Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AppearanceProvider, AppearanceSettings } from '../appearance/Appearance';
 import { BrandLogo } from '../appearance/Branding';
 import { AppLayout } from '../layouts/AppLayout';
 import { Home } from '../pages/Home';
 import { Organization } from '../pages/Organization';
+import { Employees } from '../pages/Employees';
+import { SecurityRestrictions, SecurityAudit, CybersecurityWorkspace } from '../pages/SecurityRestrictions';
+import { MyProfile } from '../pages/MyProfile';
+import { EmployeeNotifications } from '../pages/EmployeeNotifications';
+import { Teams, TeamDetails } from '../pages/Teams';
 import { PageHeading } from '../components/ui';
 import { SessionProvider, useSession } from '../auth/session';
 import { Login, ChangePassword, SessionCheck } from '../pages/Authentication';
 import { ForgotPassword, ResetPassword } from '../pages/Recovery';
 import { RecoveryAdministration } from '../pages/RecoveryAdministration';
+import { OwnWorkEmailVerification } from '../pages/EmployeeAdministration';
 import { AssistedRecoveryWorkspace, RestrictedPasswordChange } from '../pages/AssistedRecovery';
 function Protected() {
   const { session } = useSession();
+  const location = useLocation();
   if (session.kind === 'anonymous') return <Navigate replace to="/login" />;
   if (session.kind !== 'authenticated') return <SessionCheck />;
-  return session.user.mustChangePassword ? <Navigate replace to="/change-password" /> : <Outlet />;
+  if (session.user.mustChangePassword) return <Navigate replace to="/change-password" />;
+  if (session.user.initialAccessRestricted && !['/', '/settings', '/about', '/access-denied', '/notifications', '/profile'].includes(location.pathname)) return <Navigate replace to="/access-denied" />;
+  return <Outlet />;
+}
+function SettingsWorkspace() {
+  const { session } = useSession();
+  const restricted = session.kind === 'authenticated' && session.user.initialAccessRestricted;
+  return <><AppearanceSettings /><section className="panel"><h2>Account Security</h2>
+    <Link className="team-navigation-button" to="/change-password">Change Password</Link>
+    {restricted && <OwnWorkEmailVerification owner={session.user.userId} />}</section>
+    {!restricted && <RecoveryAdministration />}</>;
+}
+function EmployeeWorkspace() {
+  const { session } = useSession();
+  return session.kind === 'authenticated' ? <Employees viewerId={session.user.userId} /> : null;
 }
 function About() {
   return <><PageHeading>About EPMS</PageHeading>
@@ -49,8 +70,16 @@ export function App() {
     <Route element={<Protected />}>
       <Route path="about" element={<About />} />
       <Route index element={<Home />} />
-      <Route path="settings" element={<><AppearanceSettings /><RecoveryAdministration /></>} />
+      <Route path="profile" element={<MyProfile />} />
+      <Route path="notifications" element={<EmployeeNotifications />} />
+      <Route path="settings" element={<SettingsWorkspace />} />
       <Route path="organization" element={<Organization />} />
+      <Route path="employees" element={<EmployeeWorkspace />} />
+      <Route path="cybersecurity" element={<CybersecurityWorkspace />} />
+      <Route path="security-restrictions" element={<SecurityRestrictions />} />
+      <Route path="security-audit" element={<SecurityAudit />} />
+      <Route path="teams" element={<Teams />} />
+      <Route path="teams/:teamId" element={<TeamDetails />} />
       <Route path="account-recovery" element={<AssistedRecoveryWorkspace />} />
       <Route path="access-denied" element={<><PageHeading>Access denied</PageHeading><p>You do not have permission to access this resource.</p><Link to="/">Return home</Link></>} />
     </Route>

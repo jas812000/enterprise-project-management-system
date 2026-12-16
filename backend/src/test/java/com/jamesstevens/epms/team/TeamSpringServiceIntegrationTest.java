@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.team;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -88,6 +90,7 @@ class TeamSpringServiceIntegrationTest {
                 """, UUID.class);
         UUID admin = createUser(org, ADMIN_EMAIL);
         UUID member = createUser(org, MEMBER_EMAIL);
+        EmployeeJobFixture.seed(fixtures, member, "TEAM_LEAD");
         fixtures.update("""
                 INSERT INTO public.security_user_roles(user_id,role_id)
                 SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'
@@ -141,6 +144,9 @@ class TeamSpringServiceIntegrationTest {
         for (String role : List.of("PROJECT_MANAGER", "VIEWER", "AUDITOR")) {
             String email = role + "@example.invalid";
             UUID candidate = createUser(org, email);
+            if ("PROJECT_MANAGER".equals(role)) {
+                EmployeeJobFixture.seed(fixtures, candidate, "PROJECT_MANAGER");
+            }
             grantRole(candidate, role);
             authenticate(email);
             assertTrue(profiles.list(10, 0).isEmpty());
@@ -156,6 +162,7 @@ class TeamSpringServiceIntegrationTest {
         authenticate(ADMIN_EMAIL);
         String email = "expired@example.invalid";
         UUID candidate = createUser(org, email);
+        EmployeeJobFixture.seed(fixtures, candidate, "MEMBER");
         operations.joinMember(team, candidate, "Expired role fixture");
         fixtures.update("""
                 INSERT INTO public.security_user_roles(user_id,role_id,valid_from,valid_until)
@@ -170,6 +177,8 @@ class TeamSpringServiceIntegrationTest {
         authenticate(ADMIN_EMAIL);
         UUID alternateUser = createUser(org, ALTERNATE_EMAIL);
         UUID replacementUser = createUser(org, REPLACEMENT_EMAIL);
+        EmployeeJobFixture.seed(fixtures, alternateUser, "TEAM_LEAD");
+        EmployeeJobFixture.seed(fixtures, replacementUser, "TEAM_LEAD");
         UUID alternateMember = operations.joinMember(team, alternateUser, "Alternate member");
         UUID replacementMember = operations.joinMember(team, replacementUser, "Replacement member");
         UUID firstLeader = operations.assignPermanent(team, membership, "Appoint leader");

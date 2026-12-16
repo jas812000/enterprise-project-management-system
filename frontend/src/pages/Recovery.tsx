@@ -41,7 +41,7 @@ export function ForgotPassword() {
             {assisted && <p>Prepare a new permanent password. Two independent officers verify your identity face-to-face. Use your temporary password within three minutes and establish your permanent password within five minutes. Never share your permanent password.</p>}
           </fieldset>}
           <CredentialField id="recovery-email" name="email" label="Email address" type="email" autoComplete="email" disabled={busy} />
-          <Button type="submit" disabled={busy}>{busy ? 'Requesting…' : assisted && assistedEnabled ? 'Request Assisted Recovery' : 'Send Password Reset Link'}</Button>
+          <Button intent="primary" pending={busy} type="submit" disabled={busy}>{busy ? 'Requesting…' : assisted && assistedEnabled ? 'Request Assisted Recovery' : 'Send Password Reset Link'}</Button>
         </form></>}
     <p><Link to="/login">Return to Sign In</Link></p></section>;
 }
@@ -91,14 +91,14 @@ export function ResetPassword() {
     <p>Sign out and reopen your email reset link in a private browser window.</p><Link to="/">Return to Workspace</Link></section>;
   if (session.kind !== 'anonymous') return <SessionCheck />;
   return <section className="panel auth-panel"><PageHeading>Reset Password</PageHeading>
-    {done ? <Status>Password successfully reset. Sign in using your new password.</Status> : !enabled || !/^[A-Za-z0-9_-]{43}$/.test(token) ?
+    {done ? <Status success>Password successfully reset. Sign in using your new password.</Status> : !enabled || !/^[A-Za-z0-9_-]{43}$/.test(token) ?
       <p>Recovery is unavailable or the link is invalid. Request a new link or contact your security administrator.</p> :
       <><p id="recovery-policy">Use 15–128 characters and choose a different, uncompromised password.</p>
         {error && <Status error>{error}</Status>}
         <form key={resetCount} ref={formRef} className="auth-form" onSubmit={event => void submit(event)}>
           <CredentialField id="recovery-new" name="next" label="New password" autoComplete="new-password" aria-describedby="recovery-policy" disabled={busy} />
           <CredentialField id="recovery-confirm" name="confirmation" label="Confirm new password" autoComplete="new-password" disabled={busy} />
-          <Button type="submit" disabled={busy}>{busy ? 'Resetting…' : 'Reset Password'}</Button>
+          <Button intent="primary" pending={busy} type="submit" disabled={busy}>{busy ? 'Resetting…' : 'Reset Password'}</Button>
         </form></>}
     {!done && <p><Link to="/forgot-password">Request a New Link</Link></p>}
     <p><Link to="/login">Return to Sign In</Link></p></section>;

@@ -119,6 +119,22 @@ public final class TeamNotificationService {
         return detail;
     }
 
+    public void reviewHistory(UUID team, UUID event, String source, String audience, String decision,
+                              String excerpt, String justification) {
+        UUID actor = TeamServiceSupport.actorId(users);
+        TeamServiceSupport.requireId(team);
+        TeamServiceSupport.requireId(event);
+        TeamServiceSupport.requireReason(justification);
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("History review requires independent execution");
+        }
+        boolean granted = TeamServiceSupport.execute(() -> notifications.reviewHistory(
+                actor, team, event, source, audience, decision, excerpt, justification));
+        if (!granted) {
+            throw new AccessDeniedException("History disclosure denied");
+        }
+    }
+
     public List<TeamConfidentialAccessRecord> accessHistory(UUID team, int limit, int offset) {
         UUID actor = TeamServiceSupport.actorId(users);
         TeamServiceSupport.requireId(team);

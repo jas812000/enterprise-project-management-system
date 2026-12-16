@@ -45,6 +45,39 @@ public class ProjectDraftController {
     public record ArchiveRequest(@NotNull @Min(0) Long version,
                                  @NotBlank @Size(max = 500) String reason) implements ProjectStrictRequest { }
 
+    public record AssistantAssignment(@NotNull UUID employeeId, @NotNull Boolean enabled,
+                                      @NotBlank @Size(max = 500) String reason) implements ProjectStrictRequest { }
+
+    public record AssistantDecision(@NotNull Boolean approved,
+                                    @NotBlank @Size(max = 500) String reason) implements ProjectStrictRequest { }
+
+    @PostMapping("/{id}/assistant-assignments")
+    public UUID assistantAssign(@PathVariable("id") UUID projectId, @Valid @RequestBody AssistantAssignment request) {
+        return drafts.assistantAssign(projectId, request.employeeId(), request.enabled(), request.reason());
+    }
+
+    @GetMapping(value = "/{id}/assistant-project", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String assistantRead(@PathVariable("id") UUID projectId) {
+        return drafts.assistantRead(projectId);
+    }
+
+    @PostMapping("/{id}/assistant-proposals")
+    public UUID assistantPropose(@PathVariable("id") UUID projectId, @Valid @RequestBody SaveRequest request) {
+        return drafts.assistantPropose(projectId, request.version(), request.name(), request.description(),
+                request.startDate(), request.endDate());
+    }
+
+    @GetMapping(value = "/{id}/assistant-proposals", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String assistantProposals(@PathVariable("id") UUID projectId) {
+        return drafts.assistantProposals(projectId);
+    }
+
+    @PostMapping("/{id}/assistant-proposals/{proposalId}/decision")
+    public UUID assistantDecide(@PathVariable("id") UUID projectId, @PathVariable UUID proposalId,
+                               @Valid @RequestBody AssistantDecision request) {
+        return drafts.assistantDecide(projectId, proposalId, request.approved(), request.reason());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ProjectDraftView create(@Valid @RequestBody CreateRequest request) {

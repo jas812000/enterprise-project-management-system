@@ -96,10 +96,10 @@ export function AssistedRecoveryWorkspace() {
       <p>Expires in <strong>{timeLabel(remaining)}</strong></p>
       {remaining <= 60 && <Status error>Less than one minute remains.</Status>}
       <p>Ask the owner to enter this password in the usual Sign In page. The password can be used once. Closing this display hides the password permanently. It does not cancel recovery or invalidate the password before its expiration.</p>
-      <Button onClick={() => setIssued(null)}>Close Temporary Password</Button>
+      <Button intent="secondary" onClick={() => setIssued(null)}>Close Temporary Password</Button>
     </section> : <>
       <h2>Pending Recovery Requests</h2>
-      <Button disabled={busy} onClick={() => void refresh()}>Refresh Requests</Button>
+      <Button intent="secondary" disabled={busy} onClick={() => void refresh()}>Refresh Requests</Button>
       {pending.length === 0 && <p>No requests currently require your approval.</p>}
       {(['FIRST', 'SECOND'] as const).map(stage => {
         const requests = pending.filter(item => item.stage === stage);
@@ -116,7 +116,7 @@ export function AssistedRecoveryWorkspace() {
               <p>Role(s): {item.targetRoles || 'None assigned'}</p>
               <p>Department: {item.department || 'Not assigned'}</p>
               <p>Approval deadline: {new Date(item.approvalDeadline).toLocaleString()}</p>
-              <Button disabled={busy} aria-expanded={expanded} aria-controls={reviewId}
+              <Button intent="secondary" disabled={busy} aria-expanded={expanded} aria-controls={reviewId}
                 onClick={() => { setSelected(expanded ? null : item); setError(''); }}>
                 {expanded ? 'Close Review' : 'Review Recovery Request'}
               </Button>
@@ -129,8 +129,8 @@ export function AssistedRecoveryWorkspace() {
                   <p>EPMS generates the recovery reference automatically. Verify the person face-to-face before approving.</p>
                   <label><input type="checkbox" name="verified" required disabled={busy} /> I independently verified the account owner face-to-face.</label>
                   <CredentialField key={approvalReset} id="officer-password" name="officerPassword" label="Confirm your own EPMS password" autoComplete="current-password" disabled={busy} />
-                  <Button type="submit" disabled={busy || approvalRemaining <= 0}>{item.stage === 'FIRST' ? 'Approve First Verification' : 'Approve and Issue Temporary Password'}</Button>
-                  <Button disabled={busy} onClick={() => { setSelected(null); setError(''); }}>Cancel Review</Button>
+                  <div className="organization-actions"><Button intent="success" pending={busy} type="submit" disabled={busy || approvalRemaining <= 0}>{item.stage === 'FIRST' ? 'Approve First Verification' : 'Approve and Issue Temporary Password'}</Button>
+                  <Button intent="secondary" disabled={busy} onClick={() => { setSelected(null); setError(''); }}>Cancel Review</Button></div>
                 </form>}
               </div>
             </div>;
@@ -190,7 +190,7 @@ export function RestrictedPasswordChange() {
   if (session.kind !== 'anonymous') return <SessionCheck />;
   return <section className="panel auth-panel restricted-password-panel"><PageHeading>Establish Permanent Password</PageHeading>
     {!loaded ? <Status>Checking restricted recovery session…</Status> : !deadline || remaining <= 0 ?
-      <><Status error>Recovery session expired or unavailable. A new independently authorized recovery is required.</Status><Button disabled={busy} onClick={() => void cancel()}>Clear expired session and return to Sign In</Button></> : <>
+      <><Status error>Recovery session expired or unavailable. A new independently authorized recovery is required.</Status><Button intent="secondary" disabled={busy} onClick={() => void cancel()}>Clear expired session and return to Sign In</Button></> : <>
         <p>Your restricted session expires in <strong>{timeLabel(remaining)}</strong>. No workspace access is granted.</p>
         {remaining <= 60 && <Status error>Less than one minute remains.</Status>}
         <p>Use 15–128 characters. Never disclose your permanent password to a recovery officer.</p>
@@ -199,8 +199,8 @@ export function RestrictedPasswordChange() {
           <CredentialField id="permanent-password" name="next" label="New password" autoComplete="new-password" disabled={busy} />
           <CredentialField id="permanent-confirm" name="confirmation" label="Confirm new password" autoComplete="new-password" disabled={busy} />
           <div className="restricted-password-actions">
-            <Button type="submit" disabled={busy}>{busy ? 'Changing Password…' : 'Change Password'}</Button>
-            <Button disabled={busy} onClick={() => void cancel()}>Cancel Recovery</Button>
+            <Button intent="primary" pending={busy} type="submit" disabled={busy}>{busy ? 'Changing Password…' : 'Change Password'}</Button>
+            <Button intent="secondary" disabled={busy} onClick={() => void cancel()}>Cancel Recovery</Button>
           </div>
         </form>
       </>}

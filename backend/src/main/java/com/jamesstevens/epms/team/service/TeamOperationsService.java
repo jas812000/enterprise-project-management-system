@@ -51,6 +51,26 @@ public final class TeamOperationsService {
                 commands.leaveMember(actor, team, membership, endType, reasonCode, comment));
     }
 
+    public UUID joinMemberOrganizational(UUID team, UUID user, String reason) {
+        UUID actor = TeamServiceSupport.actorId(users);
+        TeamServiceSupport.requireId(team);
+        TeamServiceSupport.requireId(user);
+        TeamServiceSupport.requireReason(reason);
+        return TeamServiceSupport.execute(() -> commands.joinMember(actor, team, user, reason, true));
+    }
+
+    public void leaveMemberOrganizational(UUID team, UUID membership, String endType,
+                                          String reasonCode, String comment) {
+        UUID actor = TeamServiceSupport.actorId(users);
+        TeamServiceSupport.requireId(team);
+        TeamServiceSupport.requireId(membership);
+        requireAllowed(endType, MEMBERSHIP_END_TYPES);
+        TeamServiceSupport.requireCode(reasonCode);
+        TeamServiceSupport.requireReason(comment);
+        TeamServiceSupport.executeVoid(() -> commands.leaveMemberOrganizational(
+                actor, team, membership, endType, reasonCode, comment));
+    }
+
     public UUID assignPermanent(UUID team, UUID membership, String reason) {
         UUID actor = TeamServiceSupport.actorId(users);
         TeamServiceSupport.requireId(team);

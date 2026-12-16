@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.security.rbac;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import com.jamesstevens.epms.security.service.PasswordScreeningDecisionService;
 import com.jamesstevens.epms.security.service.ProvisionalCredentialIssuer;
 import com.jamesstevens.epms.security.service.AuthenticatedSessionValidationService;
@@ -112,6 +114,10 @@ class B8LiveRbacHttpIntegrationTest {
         UUID secondAdmin = createRbacUser(setup, organization, "http-second-admin");
         UUID firstTarget = createRbacUser(setup, organization, "http-first-target");
         UUID deniedTarget = createRbacUser(setup, organization, "http-denied-target");
+        EmployeeJobFixture.seed(setup, actor, "SYSTEM_ADMIN");
+        EmployeeJobFixture.seed(setup, secondAdmin, "SYSTEM_ADMIN");
+        EmployeeJobFixture.department(setup, firstTarget, "PROJECT_MANAGEMENT");
+        EmployeeJobFixture.department(setup, deniedTarget, "PROJECT_MANAGEMENT");
         setup.update("""
                 INSERT INTO public.security_user_roles(user_id, role_id, granted_by_user_id)
                 SELECT ?, role_id, ? FROM public.security_roles WHERE code='SYSTEM_ADMIN'

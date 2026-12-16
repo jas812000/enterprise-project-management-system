@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.team;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -97,7 +99,9 @@ class TeamNotificationAutomationIntegrationTest {
                 """, UUID.class);
         createUser(org, ADMIN_EMAIL, "SYSTEM_ADMIN");
         UUID leader = createUser(org, LEADER_EMAIL, "MEMBER");
+        EmployeeJobFixture.seed(fixtures, leader, "TEAM_LEAD");
         UUID member = createUser(org, MEMBER_EMAIL, "MEMBER");
+        EmployeeJobFixture.seed(fixtures, member, "MEMBER");
         authenticate(ADMIN_EMAIL);
         UUID team = profiles.create(new TeamProfileChange("Automation Team", null, false, "Create"));
         installFailureTrigger();

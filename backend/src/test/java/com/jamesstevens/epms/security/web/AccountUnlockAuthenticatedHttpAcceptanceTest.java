@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.security.web;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import com.jamesstevens.epms.testsupport.OrganizationFixtureCleanup;
 import com.jamesstevens.epms.organization.dto.CreateOrganizationRequest;
 import com.jamesstevens.epms.organization.service.OrganizationService;
@@ -76,6 +78,9 @@ class AccountUnlockAuthenticatedHttpAcceptanceTest {
             targetId = users.createUser(new CreateUserRequest(null, null, HUMAN,
                     "AUTH-" + UUID.randomUUID().toString().substring(0, 12),
                     "Security", "Target", "target-" + UUID.randomUUID() + "@example.com")).userId();
+            EmployeeJobFixture.seed(jdbc, actorId, "ORG_ADMIN");
+            jdbc.update("INSERT INTO public.security_user_roles(user_id,role_id) "
+                    + "SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'", actorId);
             credentials.saveAndFlush(new UserCredential(actorId, passwordEncoder.encode(ACTOR_PASSWORD), "ARGON2ID", false));
             credentials.saveAndFlush(new UserCredential(targetId, "encoded-test-hash", "ARGON2ID", false));
         });
@@ -110,6 +115,18 @@ class AccountUnlockAuthenticatedHttpAcceptanceTest {
             jdbc.update("DELETE FROM user_credentials WHERE user_id IN (?, ?)", actorId, targetId);
             jdbc.update("DELETE FROM user_auth_sessions WHERE user_id IN (?, ?) AND session_kind='SERVLET'",
                     actorId, targetId);
+            jdbc.update("DELETE FROM public.employee_job_assignments WHERE user_id IN (?, ?)", actorId, targetId);
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT to_regnamespace('epms_test_fixture') IS NOT NULL
+                        AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolsuper)
+                    """, Boolean.class))) {
+                throw new IllegalStateException("Not a disposable test database");
+            }
+            jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            jdbc.execute("LOCK TABLE public.security_user_roles IN ACCESS EXCLUSIVE MODE");
+            jdbc.execute("ALTER TABLE public.security_user_roles DISABLE TRIGGER trg_rbac_assignment_guard");
+            jdbc.update("DELETE FROM public.security_user_roles WHERE user_id IN (?, ?)", actorId, targetId);
+            jdbc.execute("ALTER TABLE public.security_user_roles ENABLE TRIGGER trg_rbac_assignment_guard");
             jdbc.update("DELETE FROM users WHERE user_id IN (?, ?)", actorId, targetId);
             OrganizationFixtureCleanup.removeDefaultSections(jdbc, organizationId);
             jdbc.update("DELETE FROM organizations WHERE organization_id = ?", organizationId);

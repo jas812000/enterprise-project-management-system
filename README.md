@@ -4,7 +4,7 @@
 
 The Enterprise Project Management System (EPMS) is an organization-based project management application being developed as a portfolio-quality full-stack system using modern enterprise Java technologies.
 
-EPMS is a single-organization application: each deployed instance serves one organization. Organization, user, security, Team, Project, Task and Label backend capabilities are implemented. The React frontend provides session authentication, password recovery, Organization settings and account appearance preferences. Dedicated Team, Project, Task and Label browser workflows and production deployment remain in development.
+EPMS is a single-organization application: each deployed instance serves one organization. Organization, user, security, Team, Project, Task and Label backend capabilities are implemented. The React frontend provides session authentication, password recovery, Organization settings, account appearance preferences, employee and department administration, and scoped Team workspaces. Dedicated Project, Task and Label browser workflows and production deployment remain in development.
 
 ## Technology Stack
 
@@ -182,7 +182,7 @@ containerization and production deployment remain future work.
 
 ## Application capabilities and limitations
 
-The backend implements organization and user persistence, authentication and scoped RBAC, Team leadership and lifecycle, Project and Task workflows, labels, collaboration, attachments, notifications, calendar data, time tracking, reporting and exports. The browser interface currently supports Sign In, password changes, account recovery, Organization profile, terminology, calendar settings, branding and appearance preferences. Other business capabilities remain API-backed; their dedicated browser workflows are not yet available.
+The backend implements organization and user persistence, authentication and scoped RBAC, Team leadership and lifecycle, Project and Task workflows, labels, collaboration, attachments, notifications, calendar data, time tracking, reporting and exports. The browser interface currently supports Sign In, password changes, account recovery, Organization profile, terminology, calendar settings, branding and appearance preferences. Employee and department administration, scoped Team management and personal notifications are also available in the browser. Dedicated Project, Task and Label browser workflows remain API-backed.
 
 Recovery is disabled by default. Ordinary email recovery and two-person face-to-face assistance are implemented, including sole-System-Administrator recovery by two eligible Cybersecurity officers. Production activation requires verified staffing, SMTP/TLS and emergency operational readiness. See [password recovery](docs/security/password-recovery.md) and [emergency recovery](docs/security/emergency-recovery.md).
 
@@ -472,3 +472,7 @@ EPMS uses the approved A1 branding, shared appearance themes and account-level d
 Organization authorization: the System Administrator edits the organization name, the Organization Administrator edits the description, and either administrator may upload, replace or remove the organization logo. Other authenticated users retain read-only profile and published-logo access. See the organization profile and branding documentation for details.
 
 See [RBAC policy](docs/security/rbac-permission-matrix.md) for authorization, [password recovery](docs/security/password-recovery.md) for configuration and local mail testing, and [emergency recovery](docs/security/emergency-recovery.md) for production prerequisites.
+
+## Organizational and Team administration
+
+EPMS provides employee directory and onboarding, department and job assignment, employment administration, security restrictions, employee notifications, and scoped Team workspaces. The six permanent departments have stable identities; department membership is separate from a job appointment. Team membership and Project participation are reusable relationships, not implicit global privileges. See [current authorization and appointment rules](docs/security/rbac-permission-matrix.md) and the [Team API](docs/team-rest-api.md).

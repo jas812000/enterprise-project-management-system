@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -64,7 +65,49 @@ class TeamProtectedOperationsIntegrationTest {
             } finally {
                 execute(c, "RESET ROLE");
             }
-            assertTrue(flag(c, "SELECT count(*)=54 FROM public.security_role_permissions"));
+            assertTrue(flag(c, "SELECT NOT EXISTS (SELECT 1 FROM (VALUES"
+                    + " ('ORG_ADMIN','OPERATIONAL_ROLE_ASSIGN'),"
+                    + " ('ORG_ADMIN','USER_MANAGE'),"
+                    + " ('ORG_ADMIN','DEPARTMENT_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_READ'),"
+                    + " ('PROJECT_MANAGER','PROJECT_READ'),"
+                    + " ('PROJECT_MANAGER','PROJECT_CREATE'),"
+                    + " ('PROJECT_MANAGER','PROJECT_UPDATE'),"
+                    + " ('PROJECT_MANAGER','TASK_ASSIGN'),"
+                    + " ('PROJECT_MANAGER','TASK_UPDATE_ASSIGNED'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_SUBMIT_OWN'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_EDIT_OWN_DRAFT'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_READ_TEAM'),"
+                    + " ('PROJECT_MANAGER','TIMESHEET_APPROVAL_HISTORY_READ'),"
+                    + " ('TEAM_LEAD','PROJECT_READ'),"
+                    + " ('TEAM_LEAD','TASK_ASSIGN'),"
+                    + " ('TEAM_LEAD','TASK_UPDATE_ASSIGNED'),"
+                    + " ('TEAM_LEAD','TIMESHEET_SUBMIT_OWN'),"
+                    + " ('TEAM_LEAD','TIMESHEET_EDIT_OWN_DRAFT'),"
+                    + " ('TEAM_LEAD','TIMESHEET_READ_TEAM'),"
+                    + " ('TEAM_LEAD','TIMESHEET_APPROVE_TEAM'),"
+                    + " ('TEAM_LEAD','TIMESHEET_REJECT_TEAM'),"
+                    + " ('TEAM_LEAD','TIMESHEET_APPROVAL_HISTORY_READ'),"
+                    + " ('ORG_ADMIN','PROJECT_SECTION_TERMINOLOGY_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_TEAM_CLASSIFICATION_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_MANAGER_APPOINT'),"
+                    + " ('ORG_ADMIN','PAD_MANAGER_APPOINT'),"
+                    + " ('ORG_ADMIN','PROJECT_MANAGEMENT_ALTERNATE_MANAGE'),"
+                    + " ('ORG_ADMIN','PROJECT_GOVERNANCE_DISPUTE_RESOLVE'),"
+                    + " ('PROJECT_MANAGER','PROJECT_DEVELOPMENT_TEAM_ALLOCATE'),"
+                    + " ('PROJECT_MANAGER','PROJECT_PAD_TEAM_REQUEST'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_TEAM_ALLOCATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_OVERSIGHT_READ'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_REVIEW_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_RETURN_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_DELIVERY_COORDINATE'),"
+                    + " ('PROJECT_ASSURANCE_DELIVERY_MANAGER','PROJECT_PAD_CLOSEOUT_VERIFY')"
+                    + ") expected(role_code,permission_code) WHERE NOT EXISTS ("
+                    + " SELECT 1 FROM public.security_role_permissions rp"
+                    + " JOIN public.security_roles r USING(role_id)"
+                    + " JOIN public.security_permissions p USING(permission_id)"
+                    + " WHERE r.code=expected.role_code AND p.code=expected.permission_code"
+                    + " AND r.is_active AND p.is_active))"));
         }
     }
 
@@ -74,8 +117,11 @@ class TeamProtectedOperationsIntegrationTest {
             UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('V29 test') RETURNING organization_id");
             UUID admin = user(c, org, "admin");
             UUID leader = user(c, org, "leader");
+            EmployeeJobFixture.seed(c, leader, "TEAM_LEAD");
             UUID alternate = user(c, org, "alternate");
+            EmployeeJobFixture.seed(c, alternate, "MEMBER");
             UUID replacement = user(c, org, "replacement");
+            EmployeeJobFixture.seed(c, replacement, "TEAM_LEAD");
             UUID outsider = user(c, org, "outsider");
             execute(c, """
                     INSERT INTO public.security_user_roles(user_id,role_id)

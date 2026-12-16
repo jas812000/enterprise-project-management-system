@@ -10665,7 +10665,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "System Administrator edits name only; Organization Administrator edits description only. Include the current unchanged other field and expected version. Fresh CSRF required. Reference only: explicitly enable this one request on a disposable fixture.",
+            "description": "System Administrator with applicable permission, Organization Administrator or active Human Resources Manager may edit the name. Organization Administrator and active Human Resources Manager or Generalist may edit the description. Include unchanged unauthorized fields, expected version, change reason and fresh CSRF. Explicitly confirm a name change. Reference only: explicitly enable this one request on a disposable fixture.",
             "body": {
               "mode": "raw",
               "raw": "{{OrganizationProfileController_update_body}}",
@@ -11316,6 +11316,1874 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "HR employment requests — disposable fixtures only",
+      "item": [
+        {
+          "name": "Submit employment request as HR Generalist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{employmentTargetId}}/employment-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{employmentTargetId}}",
+                "employment-requests"
+              ]
+            },
+            "description": "Disposable fixture only. Use separate authenticated generalist and reviewer sessions and refresh CSRF after switching. Set employmentTargetId, employmentTargetVersion and employmentRequestId in the local environment. Do not run against real employee records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{employmentTargetVersion}}, \"operation\": \"SUSPEND\", \"emergency\": false, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List pending employment requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/employment-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "employment-requests"
+              ]
+            },
+            "description": "Disposable fixture only. Use separate authenticated generalist and reviewer sessions and refresh CSRF after switching. Set employmentTargetId, employmentTargetVersion and employmentRequestId in the local environment. Do not run against real employee records."
+          },
+          "response": []
+        },
+        {
+          "name": "Approve or reject as independent authorized reviewer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/employment-requests/{{employmentRequestId}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "employment-requests",
+                "{{employmentRequestId}}",
+                "decision"
+              ]
+            },
+            "description": "Disposable fixture only. Use separate authenticated generalist and reviewer sessions and refresh CSRF after switching. Set employmentTargetId, employmentTargetVersion and employmentRequestId in the local environment. Do not run against real employee records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"REJECTED\", \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Employee security appointments and restrictions — disposable fixtures only",
+      "item": [
+        {
+          "name": "Appoint or remove Cybersecurity and Auditing personnel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/security-departmental-position",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "security-departmental-position"
+              ]
+            },
+            "description": "Use disposable fixtures only. Set securityTargetId and securityTargetVersion; refresh CSRF after switching between independent actors.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"position\": \"CYBERSECURITY_ANALYST\", \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Impose or lift an independent security restriction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/security-restriction",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "security-restriction"
+              ]
+            },
+            "description": "Use disposable fixtures only. Set securityTargetId and securityTargetVersion; refresh CSRF after switching between independent actors.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"operation\": \"IMPOSE\", \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Grant or revoke Analyst restriction clearance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/restriction-clearance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "restriction-clearance"
+              ]
+            },
+            "description": "Use disposable fixtures only. Set securityTargetId and securityTargetVersion; refresh CSRF after switching between independent actors.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"enabled\": true, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Read security restriction roster",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/security-restrictions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "security-restrictions"
+              ]
+            },
+            "description": "Use the authorized departmental position and a disposable test session."
+          },
+          "response": []
+        },
+        {
+          "name": "Read independent security audit history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/security-audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "security-audit"
+              ]
+            },
+            "description": "Use the authorized departmental position and a disposable test session."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Employee account and email lifecycle — disposable fixtures only",
+      "item": [
+        {
+          "name": "DEACTIVATE_ACCESS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "account"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"operation\": \"DEACTIVATE_ACCESS\", \"emergency\": false, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ACTIVATE_ACCESS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "account"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"operation\": \"ACTIVATE_ACCESS\", \"emergency\": false, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "RESTORE_ACCESS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "account"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"operation\": \"RESTORE_ACCESS\", \"emergency\": false, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit direct employment transition",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/employment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "employment"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"operation\": \"SUSPEND\", \"emergency\": false, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Appoint HR Generalist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/departmental-position",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "departmental-position"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"position\": \"HR_GENERALIST\", \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Request verified email change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/work-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "work-email"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"email\": \"{{proposedWorkEmail}}\", \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Read own work email verification",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/me/work-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "me",
+                "work-email"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required."
+          },
+          "response": []
+        },
+        {
+          "name": "Confirm own email verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/me/work-email/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "me",
+                "work-email",
+                "confirm"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"requestId\": \"{{workEmailRequestId}}\", \"code\": \"{{workEmailVerificationCode}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Read restricted access flag",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required."
+          },
+          "response": []
+        },
+        {
+          "name": "Attempt business directory as restricted employee",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees"
+              ]
+            },
+            "description": "Disposable test fixtures only. Refresh target version and CSRF after every state transition. Switch to an independent authorized actor as required."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Employee and Team workspace read references",
+      "item": [
+        {
+          "name": "EmployeeDirectoryController_self",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "me"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_officialOptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/official-options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "official-options"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_departments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "departments"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_personal",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/personal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "personal"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_provisioningAuthority",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/can-provision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "can-provision"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_identity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/identity",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "identity"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_corrections",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/corrections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "corrections"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_correctionDetail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/corrections/{{requestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "corrections",
+                "{{requestId}}"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_correctionInbox",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/correction-inbox",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "correction-inbox"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeOnboardingController_options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/onboarding-options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "onboarding-options"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "TeamWorkspaceController_directory",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/teams/directory",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "teams",
+                "directory"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "TeamWorkspaceController_workspace",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/teams/{{teamId}}/workspace",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "teams",
+                "{{teamId}}",
+                "workspace"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "TeamWorkspaceController_candidates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/teams/{{teamId}}/membership-candidates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "teams",
+                "{{teamId}}",
+                "membership-candidates"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "OrganizationProfileController_criticalInbox",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/organization/critical-notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "organization",
+                "critical-notifications"
+              ]
+            },
+            "description": "Read-only reference. Use a disposable fixture and the correct signed-in account. Restricted baseline access must deny business reads."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_archive",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "archive"
+              ]
+            },
+            "description": "Read-only separated employee archive; requires personnel authority."
+          },
+          "response": []
+        },
+        {
+          "name": "EmployeeDirectoryController_actionInbox",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/action-inbox",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "action-inbox"
+              ]
+            },
+            "description": "Personal and authorized reviewer notifications; pending actions are not acknowledgeable."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Employee personnel mutation references — disposable fixtures only",
+      "item": [
+        {
+          "name": "Edit official information",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/official",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "official"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records. Department and job changes use separate protected references; preserve existing departmentId and jobTitle values.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{securityTargetVersion}}, \"firstName\": \"Fixture\", \"lastName\": \"Employee\", \"employeeNumber\": null, \"departmentId\": {{gCurrentDepartmentJson}}, \"supervisorUserId\": null, \"jobTitle\": {{gCurrentJobTitleJson}}, \"workPhone\": null, \"workPhoneExtension\": null, \"employmentStartDate\": null, \"employmentType\": null, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create disposable department",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "departments"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Fixture Department\", \"description\": null, \"active\": true, \"version\": 0, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Edit disposable department",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/departments/{{departmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "departments",
+                "{{departmentId}}"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Fixture Department\", \"description\": null, \"active\": true, \"version\": {{departmentVersion}}, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Edit private personnel details",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/personal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "personal"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{personalVersion}}, \"details\": {\"preferredName\": \"Fixture\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Edit employee identity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/identity",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "identity"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{identityVersion}}, \"middleName\": null, \"dateOfBirth\": null, \"reason\": \"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Remove disposable photo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "photo"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "version",
+                  "value": "{{identityVersion}}",
+                  "type": "text"
+                },
+                {
+                  "key": "remove",
+                  "value": "true",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit ordinary correction request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/corrections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "corrections"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"field\":\"jobTitle\",\"requestedValue\":\"Engineer\",\"reason\":\"Disposable fixture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Review ordinary correction request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{securityTargetId}}/corrections/{{requestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{securityTargetId}}",
+                "corrections",
+                "{{requestId}}"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"APPROVE\",\"reason\":\"Independent fixture review\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Acknowledge correction notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/correction-inbox/{{requestId}}/acknowledge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "correction-inbox",
+                "{{requestId}}",
+                "acknowledge"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records."
+          },
+          "response": []
+        },
+        {
+          "name": "Acknowledge critical Organization notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/organization/critical-notifications/{{eventId}}/acknowledge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "organization",
+                "critical-notifications",
+                "{{eventId}}",
+                "acknowledge"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records."
+          },
+          "response": []
+        },
+        {
+          "name": "Onboard disposable employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/onboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "onboard"
+              ]
+            },
+            "description": "Reference only. Use a disposable employee, current record version, independent actor and fresh CSRF. Inspect fixture-specific fields before sending; never run against real personnel records.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "details",
+                  "type": "text",
+                  "value": "{\"email\":\"{{proposedWorkEmail}}\",\"reason\":\"Disposable fixture\",\"official\":{\"firstName\":\"Fixture\",\"lastName\":\"Employee\",\"employeeNumber\":null,\"departmentId\":null,\"supervisorUserId\":null,\"jobTitle\":null,\"workPhone\":null,\"workPhoneExtension\":null,\"employmentStartDate\":null,\"employmentType\":null},\"identity\":{\"middleName\":null,\"dateOfBirth\":null},\"personal\":{},\"teamId\":null}"
+                },
+                {
+                  "key": "password",
+                  "type": "text",
+                  "value": "{{disposableInitialPassword}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Acknowledge informational employee action notice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/action-inbox/{{eventId}}/acknowledge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "action-inbox",
+                "{{eventId}}",
+                "acknowledge"
+              ]
+            },
+            "description": "Disposable fixtures only. Use informational notice eventId from your own inbox. Pending review and email verification must return 403."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Personnel assignments and Project assistant — disposable fixture reference only",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get(\"allowReferenceRequests\") !== \"I_HAVE_VERIFIED_ISOLATED_TEST_DATA\" || pm.variables.get(\"referenceRequestName\") !== pm.info.requestName) { pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "Change employee department",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{gEmployeeId}}/department",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{gEmployeeId}}",
+                "department"
+              ]
+            },
+            "description": "Reference only; verified disposable fixture and explicit per-request opt-in required. Independent authorized personnel actor; same-organization nonarchived human target. Current version and nonblank reason required. Null departmentId removes membership. Existing job, incompatible roles, open Team membership or Project management assignment prevent transfer. Department membership grants no job.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{gEmployeeVersion}}, \"departmentId\": \"{{gDepartmentId}}\", \"reason\": \"Disposable fixture department assignment\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change employee job",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/{{gEmployeeId}}/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "{{gEmployeeId}}",
+                "job"
+              ]
+            },
+            "description": "Reference only; verified disposable fixture and explicit per-request opt-in required. General job appointment or removal (NONE). System Administrator authority for Management appointments; otherwise Organization Administrator or System Administrator subject to eligibility checks. Current version, compatible department, active eligible employee and independent actor required. Existing jobs must be removed before replacement. Specialized HR/security positions use separate commands. Active Team, Project or Task relationships block changes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{gEmployeeVersion}}, \"jobCode\": \"{{gJobCode}}\", \"reason\": \"Disposable fixture job assignment\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Assign or remove Project Management Assistant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{gProjectId}}/assistant-assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{gProjectId}}",
+                "assistant-assignments"
+              ]
+            },
+            "description": "Reference only; verified disposable fixture and explicit per-request opt-in required. Effective Project Manager with PROJECT_UPDATE, independent same-organization target, eligible current assistant job for assignment, nonarchived Project and valid lifecycle. Duplicate state rejected. Returns scope event UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"employeeId\": \"{{gAssistantId}}\", \"enabled\": true, \"reason\": \"Disposable fixture assistant assignment\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Read assigned assistant Project",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{gProjectId}}/assistant-project",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{gProjectId}}",
+                "assistant-project"
+              ]
+            },
+            "description": "Reference only; verified disposable fixture and explicit per-request opt-in required. Current eligible Project Management Assistant with active scope on this nonarchived, nonterminal Project. Limited projection only."
+          },
+          "response": []
+        },
+        {
+          "name": "Submit assistant draft proposal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{gProjectId}}/assistant-proposals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{gProjectId}}",
+                "assistant-proposals"
+              ]
+            },
+            "description": "Reference only; verified disposable fixture and explicit per-request opt-in required. Current eligible assigned assistant; pending setup only, exact current version, valid dates and fields. Creates proposal without updating the Project draft. Returns proposal UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{gProjectVersion}}, \"name\": \"Disposable fixture proposal\", \"description\": \"Synthetic draft\", \"startDate\": null, \"endDate\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List assistant draft proposals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{gProjectId}}/assistant-proposals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{gProjectId}}",
+                "assistant-proposals"
+              ]
+            },
+            "description": "Reference only; verified disposable fixture and explicit per-request opt-in required. Effective Project Manager with PROJECT_READ. Returns proposals newest first, including a nullable decision object; empty list when none."
+          },
+          "response": []
+        },
+        {
+          "name": "Decide assistant draft proposal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{gProjectId}}/assistant-proposals/{{gProposalId}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{gProjectId}}",
+                "assistant-proposals",
+                "{{gProposalId}}",
+                "decision"
+              ]
+            },
+            "description": "Reference only; verified disposable fixture and explicit per-request opt-in required. Effective Project Manager with PROJECT_UPDATE, independent proposal author, matching Project and undecided proposal. Approval rechecks original assistant scope and draft version through protected SAVE. Rejection records decision without applying proposal. Returns proposal UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"approved\": true, \"reason\": \"Disposable fixture proposal decision\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "variable": [
@@ -11324,6 +13192,11 @@
       "value": "",
       "type": "string",
       "description": "Supply own current password at execution time; do not save or export a populated value."
+    },
+    {
+      "key": "eventId",
+      "value": "",
+      "type": "string"
     }
   ]
 }

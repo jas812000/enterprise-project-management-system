@@ -60,9 +60,9 @@ export function OrganizationBranding({ manage = false }: { manage?: boolean }) {
       <label htmlFor="organization-logo-file">Choose PNG Logo</label><input ref={input} id="organization-logo-file" type="file" accept="image/png,.png" onChange={e => { const selected = e.target.files?.[0] ?? null; if (selected && (selected.type !== 'image/png' || selected.size > 1048576)) { setError('Choose a PNG image no larger than 1 MiB.'); selectFile(null); e.target.value = ''; } else { selectFile(selected); setError(''); } }} />
       {preview && <figure><img className="organization-logo" src={preview} alt="Selected Logo Preview" /><figcaption>Selected file, not published</figcaption></figure>}
       <p>PNG only, up to 1 MiB and 2048 × 2048 pixels. The current approved logo remains visible until a replacement passes scanning.</p>
-      <Button disabled={!file} onClick={() => void change(false)}>{data.hasLogo ? 'Replace Logo' : 'Upload Logo'}</Button>
-      {(data.hasLogo || ['QUARANTINED', 'ERROR'].includes(data.status)) && <><Button onClick={() => setConfirm(true)}>Remove Logo</Button>{confirm && <><p>Remove the current logo and cancel any pending replacement?</p><Button onClick={() => void change(true)}>Confirm Removal</Button><Button onClick={() => setConfirm(false)}>Cancel</Button></>}</>}
+      <Button intent="primary" pending={busy} disabled={!file} onClick={() => void change(false)}>{data.hasLogo ? 'Replace Logo' : 'Upload Logo'}</Button>
+      {(data.hasLogo || ['QUARANTINED', 'ERROR'].includes(data.status)) && <><Button intent="danger" onClick={() => setConfirm(true)}>Remove Logo</Button>{confirm && <><p>Remove the current logo and cancel any pending replacement?</p><div className="organization-actions"><Button intent="danger" pending={busy} onClick={() => void change(true)}>Confirm Removal</Button><Button intent="secondary" onClick={() => setConfirm(false)}>Cancel</Button></div></>}</>}
     </fieldset>}
-    <Button disabled={busy} onClick={() => { setBlocked(true); setRevision(value => value + 1); }}>Refresh Branding Status</Button>
+    <Button intent="secondary" disabled={busy} onClick={() => { setBlocked(true); setRevision(value => value + 1); }}>Refresh Branding Status</Button>
   </section>;
 }

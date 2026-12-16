@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.team;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -80,7 +82,9 @@ class TeamNotificationIntegrationTest {
         createUser(org, ADMIN_EMAIL, "SYSTEM_ADMIN");
         createUser(org, ORG_ADMIN_EMAIL, "ORG_ADMIN");
         UUID leader = createUser(org, LEADER_EMAIL, "MEMBER");
+        EmployeeJobFixture.seed(fixtures, leader, "TEAM_LEAD");
         UUID member = createUser(org, MEMBER_EMAIL, "MEMBER");
+        EmployeeJobFixture.seed(fixtures, member, "MEMBER");
         createUser(org, OUTSIDER_EMAIL, "MEMBER");
         assertThrows(AccessDeniedException.class, () -> notifications.inbox(PAGE_SIZE, 0));
         authenticate(ADMIN_EMAIL);

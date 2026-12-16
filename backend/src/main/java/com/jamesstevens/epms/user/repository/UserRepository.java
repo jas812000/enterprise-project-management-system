@@ -2,6 +2,8 @@ package com.jamesstevens.epms.user.repository;
 
 import com.jamesstevens.epms.user.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -89,4 +91,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * @return matching user, if present
      */
     Optional<User> findByEmailIgnoreCase(String email);
+
+    @Query(value = "SELECT public.epms_employee_initial_access_restricted(:userId)", nativeQuery = true)
+    boolean initialAccessRestricted(@Param("userId") UUID userId);
 }

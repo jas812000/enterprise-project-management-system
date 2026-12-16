@@ -624,50 +624,12 @@ class UserServiceTest {
     @Test
     @Transactional
     void rejectsInactiveDepartment() {
-
         var organization = organizationService.createOrganization(
-                new CreateOrganizationRequest(
-                        "EPMS Test Organization",
-                        "Inactive department integration test"
-                )
-        );
-
-        UUID departmentId = jdbcTemplate.queryForObject(
-                """
-                INSERT INTO departments (
-                    organization_id,
-                    name,
-                    is_active
-                )
-                VALUES (?, ?, FALSE)
-                RETURNING department_id
-                """,
-                UUID.class,
-                organization.organizationId(),
-                "Inactive Department"
-        );
-
-        entityManager.clear();
-
-        CreateUserRequest request = new CreateUserRequest(
-                departmentId,
-                null,
-                HUMAN_ACCOUNT_TYPE_ID,
-                "EMP-060",
-                "Inactive",
-                "DepartmentUser",
-                "inactive.department@example.com"
-        );
-
-        ResourceNotFoundException exception = assertThrows(
-                ResourceNotFoundException.class,
-                () -> userService.createUser(request)
-        );
-
-        assertEquals(
-                "The requested department is unavailable.",
-                exception.getMessage()
-        );
+                new CreateOrganizationRequest("EPMS Test Organization", "Permanent department test"));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update("UPDATE departments SET is_active=FALSE "
+                        + "WHERE organization_id=? AND department_code='PROJECT_MANAGEMENT'",
+                        organization.organizationId()));
     }
 
     /**
@@ -677,54 +639,12 @@ class UserServiceTest {
     @Test
     @Transactional
     void rejectsArchivedDepartment() {
-
         var organization = organizationService.createOrganization(
-                new CreateOrganizationRequest(
-                        "EPMS Test Organization",
-                        "Archived department integration test"
-                )
-        );
-
-        UUID departmentId = jdbcTemplate.queryForObject(
-                """
-                INSERT INTO departments (
-                    organization_id,
-                    name,
-                    is_active,
-                    is_archived,
-                    archived_at,
-                    archive_reason
-                )
-                VALUES (?, ?, TRUE, TRUE, CURRENT_TIMESTAMP, ?)
-                RETURNING department_id
-                """,
-                UUID.class,
-                organization.organizationId(),
-                "Archived Department",
-                "Department retired for integration testing"
-        );
-
-        entityManager.clear();
-
-        CreateUserRequest request = new CreateUserRequest(
-                departmentId,
-                null,
-                HUMAN_ACCOUNT_TYPE_ID,
-                "EMP-070",
-                "Archived",
-                "DepartmentUser",
-                "archived.department@example.com"
-        );
-
-        ResourceNotFoundException exception = assertThrows(
-                ResourceNotFoundException.class,
-                () -> userService.createUser(request)
-        );
-
-        assertEquals(
-                "The requested department is unavailable.",
-                exception.getMessage()
-        );
+                new CreateOrganizationRequest("EPMS Test Organization", "Permanent department test"));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update("UPDATE departments SET is_archived=TRUE "
+                        + "WHERE organization_id=? AND department_code='PROJECT_MANAGEMENT'",
+                        organization.organizationId()));
     }
 
     /**
@@ -744,18 +664,11 @@ class UserServiceTest {
 
         UUID departmentId = jdbcTemplate.queryForObject(
                 """
-                INSERT INTO departments (
-                    organization_id,
-                    name,
-                    is_active,
-                    is_archived
-                )
-                VALUES (?, ?, TRUE, FALSE)
-                RETURNING department_id
+                SELECT department_id FROM departments WHERE organization_id=?
+                    AND department_code='PROJECT_MANAGEMENT'
                 """,
                 UUID.class,
-                organization.organizationId(),
-                "Engineering"
+                organization.organizationId()
         );
 
         entityManager.clear();
@@ -1458,51 +1371,12 @@ class UserServiceTest {
     @Test
     @Transactional
     void rejectsInactiveDepartmentDuringUpdate() {
-
         var organization = organizationService.createOrganization(
-                new CreateOrganizationRequest(
-                        "EPMS Test Organization",
-                        "Inactive department update test"
-                )
-        );
-
-        UserResponse employee = userService.createUser(
-                new CreateUserRequest(
-                        null, null, HUMAN_ACCOUNT_TYPE_ID,
-                        "EMP-220", "Laura", "Employee",
-                        "laura.employee@example.com"
-                )
-        );
-
-        UUID departmentId = jdbcTemplate.queryForObject(
-                """
-                INSERT INTO departments (
-                    organization_id, name, is_active
-                )
-                VALUES (?, ?, FALSE)
-                RETURNING department_id
-                """,
-                UUID.class,
-                organization.organizationId(),
-                "Inactive Engineering"
-        );
-
-        entityManager.clear();
-
-        UpdateUserRequest request = new UpdateUserRequest(
-                departmentId, null, HUMAN_ACCOUNT_TYPE_ID,
-                "EMP-220", "Laura", "Employee"
-        );
-
-        ResourceNotFoundException exception = assertThrows(
-                ResourceNotFoundException.class,
-                () -> userService.updateUser(employee.userId(), request)
-        );
-
-        assertEquals(
-                "The requested department is unavailable.",
-                exception.getMessage()
-        );
+                new CreateOrganizationRequest("EPMS Test Organization", "Permanent department test"));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update("UPDATE departments SET is_active=FALSE "
+                        + "WHERE organization_id=? AND department_code='PROJECT_MANAGEMENT'",
+                        organization.organizationId()));
     }
 
     /**
@@ -1512,57 +1386,12 @@ class UserServiceTest {
     @Test
     @Transactional
     void rejectsArchivedDepartmentDuringUpdate() {
-
         var organization = organizationService.createOrganization(
-                new CreateOrganizationRequest(
-                        "EPMS Test Organization",
-                        "Archived department update test"
-                )
-        );
-
-        UserResponse employee = userService.createUser(
-                new CreateUserRequest(
-                        null, null, HUMAN_ACCOUNT_TYPE_ID,
-                        "EMP-230", "Laura", "Employee",
-                        "laura.archived@example.com"
-                )
-        );
-
-        UUID departmentId = jdbcTemplate.queryForObject(
-                """
-                INSERT INTO departments (
-                    organization_id,
-                    name,
-                    is_active,
-                    is_archived,
-                    archived_at,
-                    archive_reason
-                )
-                VALUES (?, ?, TRUE, TRUE, CURRENT_TIMESTAMP, ?)
-                RETURNING department_id
-                """,
-                UUID.class,
-                organization.organizationId(),
-                "Archived Engineering",
-                "Department retired for integration testing"
-        );
-
-        entityManager.clear();
-
-        UpdateUserRequest request = new UpdateUserRequest(
-                departmentId, null, HUMAN_ACCOUNT_TYPE_ID,
-                "EMP-230", "Laura", "Employee"
-        );
-
-        ResourceNotFoundException exception = assertThrows(
-                ResourceNotFoundException.class,
-                () -> userService.updateUser(employee.userId(), request)
-        );
-
-        assertEquals(
-                "The requested department is unavailable.",
-                exception.getMessage()
-        );
+                new CreateOrganizationRequest("EPMS Test Organization", "Permanent department test"));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update("UPDATE departments SET is_archived=TRUE "
+                        + "WHERE organization_id=? AND department_code='PROJECT_MANAGEMENT'",
+                        organization.organizationId()));
     }
 
     @Test
@@ -1631,18 +1460,11 @@ class UserServiceTest {
 
         UUID departmentId = jdbcTemplate.queryForObject(
                 """
-                INSERT INTO departments (
-                    organization_id,
-                    name,
-                    is_active,
-                    is_archived
-                )
-                VALUES (?, ?, TRUE, FALSE)
-                RETURNING department_id
+                SELECT department_id FROM departments WHERE organization_id=?
+                    AND department_code='PROJECT_MANAGEMENT'
                 """,
                 UUID.class,
-                organization.organizationId(),
-                "Engineering"
+                organization.organizationId()
         );
 
         entityManager.clear();

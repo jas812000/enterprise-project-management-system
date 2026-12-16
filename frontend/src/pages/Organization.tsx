@@ -1,3 +1,4 @@
+import { Departments } from './PersonnelPanels';
 import { OrganizationBranding } from '../appearance/Branding';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -7,7 +8,7 @@ import { Button, Field, PageHeading, Status } from '../components/ui';
 type Profile = {
   organizationId: string; name: string; description: string | null; active: boolean;
   createdAt: string; updatedAt: string; version: number;
-  canEditProfile: boolean; canEditName: boolean; canEditDescription: boolean; canManageTerminology: boolean; canReadCalendar: boolean; canEditCalendar: boolean;
+  canManageDepartments?: boolean; canEditProfile: boolean; canEditName: boolean; canEditDescription: boolean; canManageTerminology: boolean; canReadCalendar: boolean; canEditCalendar: boolean;
 };
 type Section = { sectionId: string; operationalFunctionCode: string; displayName: string; managerDisplayTitle: string; description: string | null; version: number };
 type Calendar = { timezone: string | null; revision: number };
@@ -26,10 +27,12 @@ function failure(error: unknown) {
 function TextArea({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   return <div className="field"><label htmlFor={id}>Description</label><textarea id={id} value={value} onChange={e => onChange(e.target.value)} rows={4} /></div>;
 }
-function ProfileForm({ profile, reload, field }: { profile: Profile; reload: () => void; field: 'name' | 'description' }) {
+function ProfileForm({ profile, reload, field, saved, clearSaved }: { profile: Profile; reload: (action: string) => void; field: 'name' | 'description'; saved: boolean; clearSaved: () => void }) {
   const isName = field === 'name';
   const initial = isName ? profile.name : profile.description ?? '';
   const [value, setValue] = useState(initial);
+  const [reason, setReason] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [blocked, setBlocked] = useState(false);
@@ -39,15 +42,17 @@ function ProfileForm({ profile, reload, field }: { profile: Profile; reload: () 
     if (isName && !value.trim()) { setNotice('Organization name is required.'); return; }
     setBusy(true); setNotice('');
     try {
-      await request<Profile>(PROFILE, { method: 'PUT', body: { name: isName ? value.trim() : profile.name, description: isName ? profile.description : value || null, version: profile.version } });
-      reload();
+      await request<Profile>(PROFILE, { method: 'PUT', body: { name: isName ? value.trim() : profile.name, description: isName ? profile.description : value || null, version: profile.version, reason: reason.trim(), confirmed: isName ? confirmed : false } });
+      reload(field);
     } catch (error) { setNotice(failure(error)); setBlocked(!(error instanceof ApiError && error.status === 400)); }
     finally { setBusy(false); }
   }
-  return <form className="auth-form" onSubmit={save}>
+  return <form className="auth-form" onSubmit={save} onChange={clearSaved}>
     <fieldset disabled={busy || blocked} className="organization-fields">
       {isName ? <Field id="organization-name" label="Organization Name" required maxLength={200} value={value} onChange={e => setValue(e.target.value)} /> : <div className="field"><label htmlFor="organization-description">Organization Description</label><textarea id="organization-description" value={value} onChange={e => setValue(e.target.value)} rows={4} /></div>}
-      <div className="organization-actions"><Button type="submit">{isName ? 'Save Organization Name' : 'Save Organization Description'}</Button><Button onClick={() => { setValue(initial); setNotice(''); }}>Cancel Changes</Button></div>
+      <Field id={`organization-${field}-reason`} label="Change Reason" required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
+      {isName && <><Status error>Changing the organization name sends a mandatory critical notification to all active System Administrators, Organization Administrators and Cybersecurity personnel.</Status><label><input type="checkbox" checked={confirmed} required onChange={event => setConfirmed(event.target.checked)} /> Confirm Organization Name Change</label></>}
+      <div className="organization-actions"><Button intent="primary" pending={busy} saved={saved} pendingLabel="Saving…" type="submit">{isName ? 'Save Organization Name' : 'Save Organization Description'}</Button><Button intent="secondary" onClick={() => { setValue(initial); setNotice(''); setReason(''); setConfirmed(false); }}>Cancel Changes</Button></div>
     </fieldset>
     {busy && <Status>Saving profile…</Status>}{notice && <Status error>{notice}</Status>}
   </form>;
@@ -62,7 +67,7 @@ const sectionGuidance: Record<string, { heading: string; purpose: string }> = {
     purpose: 'Coordinates independent Review, Returned and Delivery Teams. The PAD Manager allocates these teams for review, assessment of returned work and delivery activities, independently of Project Management.',
   },
 };
-function SectionForm({ section, reload }: { section: Section; reload: () => void }) {
+function SectionForm({ section, reload, saved, clearSaved }: { section: Section; reload: (action: string) => void; saved: boolean; clearSaved: () => void }) {
   const [name, setName] = useState(section.displayName);
   const [title, setTitle] = useState(section.managerDisplayTitle);
   const [description, setDescription] = useState(section.description ?? '');
@@ -81,13 +86,13 @@ function SectionForm({ section, reload }: { section: Section; reload: () => void
         version: section.version, name: restore ? null : name.trim(), title: restore ? null : title.trim(),
         description: restore ? null : description || null, restore, similarityOverride: override, overrideReason: override ? reason.trim() : null,
       } });
-      reload();
+      reload(section.sectionId);
     } catch (error) { setNotice(failure(error)); setBlocked(!(error instanceof ApiError && error.status === 400)); }
     finally { setBusy(false); }
   }
   const id = section.sectionId;
   const guidance = sectionGuidance[section.operationalFunctionCode];
-  return <form onSubmit={save} className="auth-form"><fieldset disabled={busy || blocked} className="organization-fields">
+  return <form onSubmit={save} onChange={clearSaved} className="auth-form"><fieldset disabled={busy || blocked} className="organization-fields">
     <legend>{guidance?.heading ?? section.displayName}</legend>
     <p>{guidance?.purpose ?? 'This section represents a configured operational function.'}</p>
     <div className="terminology-current"><div><strong>Current Name:</strong> {section.displayName}</div><div><strong>Current Manager Title:</strong> {section.managerDisplayTitle}</div></div>
@@ -99,7 +104,7 @@ function SectionForm({ section, reload }: { section: Section; reload: () => void
     <label><input type="checkbox" checked={override} onChange={e => setOverride(e.target.checked)} /> Explicit Similarity Override</label>
     <p>Use only when a proposed name or title has a similarity conflict. A reason is required and recorded in history. Exact duplicates cannot be overridden.</p>
     {override && <Field id={`${id}-reason`} label="Override Reason" required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />}
-    <Button type="submit">Save Terminology</Button>
+    <Button intent="primary" pending={busy} saved={saved} pendingLabel="Saving…" type="submit">Save Terminology</Button>
   </fieldset>{busy && <Status>Saving terminology…</Status>}{notice && <Status error>{notice}</Status>}</form>;
 }
 // Use the runtime timezone catalog and preserve a stored legacy identifier.
@@ -116,7 +121,7 @@ export function timezoneLabel(zone: string, date: Date) {
 function timezoneOptions(saved: string | null) {
   return Array.from(new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...(saved ? [saved] : [])])).sort();
 }
-function CalendarForm({ calendar, editable, reload }: { calendar: Calendar; editable: boolean; reload: () => void }) {
+function CalendarForm({ calendar, editable, reload, saved, clearSaved }: { calendar: Calendar; editable: boolean; reload: (action: string) => void; saved: boolean; clearSaved: () => void }) {
   const [zone, setZone] = useState(calendar.timezone ?? '');
   const [date] = useState(() => new Date());
   const [options] = useState(() => timezoneOptions(calendar.timezone));
@@ -127,11 +132,11 @@ function CalendarForm({ calendar, editable, reload }: { calendar: Calendar; edit
     event.preventDefault(); if (busy || blocked) return;
     if (!zone.trim()) { setNotice('Timezone is required.'); return; }
     setBusy(true); setNotice('');
-    try { await request(CALENDAR, { method: 'POST', body: { timezone: zone.trim() } }); reload(); }
+    try { await request(CALENDAR, { method: 'POST', body: { timezone: zone.trim() } }); reload("calendar"); }
     catch (error) { setNotice(failure(error)); setBlocked(!(error instanceof ApiError && error.status === 400)); }
     finally { setBusy(false); }
   }
-  return editable ? <form onSubmit={save} className="auth-form"><fieldset disabled={busy || blocked} className="organization-fields">
+  return editable ? <form onSubmit={save} onChange={clearSaved} className="auth-form"><fieldset disabled={busy || blocked} className="organization-fields">
     <div className="field"><label htmlFor="organization-timezone">Timezone</label>
       <select id="organization-timezone" value={zone} required onChange={e => setZone(e.target.value)}>
         <option value="">Select a timezone</option>
@@ -139,11 +144,11 @@ function CalendarForm({ calendar, editable, reload }: { calendar: Calendar; edit
       </select>
     </div>
     <p>UTC offsets reflect the current date and may change with daylight saving time. Reload before editing because the calendar API does not check an expected revision.</p>
-    <Button type="submit">Save Timezone</Button></fieldset>{busy && <Status>Saving timezone…</Status>}{notice && <Status error>{notice}</Status>}</form>
+    <Button intent="primary" pending={busy} saved={saved} pendingLabel="Saving…" type="submit">Save Timezone</Button></fieldset>{busy && <Status>Saving timezone…</Status>}{notice && <Status error>{notice}</Status>}</form>
     : <div><p>Organization Timezone</p><p>{calendar.timezone ? timezoneLabel(calendar.timezone, date) : 'Not configured'}</p></div>;
 }
 type Loaded = { profile: Profile; sections?: Section[]; calendar?: Calendar; settingsError?: string };
-function OrganizationContent({ revision, reload }: { revision: number; reload: () => void }) {
+function OrganizationContent({ updated, reload, savedAction, clearSaved }: { updated: boolean; reload: (action: string) => void; savedAction: string; clearSaved: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -167,23 +172,33 @@ function OrganizationContent({ revision, reload }: { revision: number; reload: (
   if (error) return <Status error>{error}</Status>;
   if (!loaded) return <Status>Loading organization…</Status>;
   const { profile, sections, calendar, settingsError } = loaded;
-  return <>{revision > 0 && <Status>Organization information refreshed.</Status>}
+  return <>{updated && <Status success>Organization information updated.</Status>}
     <section className="panel"><h2>Organizational Profile</h2>
       <p>The Organizational Profile contains the organization's official name and description. This information identifies the organization throughout EPMS.</p>
       <p>All authenticated users can view the Organizational Profile.</p>
-      <p>Only the System Administrator can update the organization name.</p>
-      {profile.canEditName ? <ProfileForm profile={profile} reload={reload} field="name" /> : <><h3>Organization Name</h3><p>{profile.name}</p></>}
-      <p>Only the Organization Administrator can update the organization description.</p>
-      {profile.canEditDescription ? <ProfileForm profile={profile} reload={reload} field="description" /> : <><h3>Organization Description</h3><p>{profile.description ?? 'No description'}</p></>}
+      <p>System Administrators, Organization Administrators and Human Resources Managers can update the organization name.</p>
+      {profile.canEditName ? <ProfileForm profile={profile} reload={reload} field="name" saved={savedAction === 'name'} clearSaved={clearSaved} /> : <><h3>Organization Name</h3><p>{profile.name}</p></>}
+      <p>Organization Administrators, Human Resources Managers and Human Resources Generalists can update the organization description.</p>
+      {profile.canEditDescription ? <ProfileForm profile={profile} reload={reload} field="description" saved={savedAction === 'description'} clearSaved={clearSaved} /> : <><h3>Organization Description</h3><p>{profile.description ?? 'No description'}</p></>}
       <dl><dt>Organization ID</dt><dd>{profile.organizationId}</dd><dt>Status</dt><dd>{profile.active ? 'Active' : 'Inactive'}</dd><dt>Created</dt><dd>{new Date(profile.createdAt).toLocaleString()}</dd><dt>Last updated</dt><dd>{new Date(profile.updatedAt).toLocaleString()}</dd></dl>
     </section>
     {settingsError && <Status error>{settingsError}</Status>}
-    {sections && <section className="panel"><h2>Project Terminology</h2><p>Customize the section names, manager titles and descriptions of Project Management and Project Assurance &amp; Delivery to match your organization. Both sections operate independently and have distinct responsibilities. Renaming does not change their responsibilities, team relationships, permissions or project lifecycle rules.</p>{sections.map(section => <SectionForm key={section.sectionId} section={section} reload={reload} />)}</section>}
-    {calendar && <section className="panel"><h2>Calendar Settings</h2><p>The organization timezone establishes the time reference used for calendar events and reminders.</p><p>Only the Organization Administrator can update the organization timezone.</p><CalendarForm calendar={calendar} editable={profile.canEditCalendar} reload={reload} /></section>}
+    {sections && <section className="panel"><h2>Project Terminology</h2><p>Customize the section names, manager titles and descriptions of Project Management and Project Assurance &amp; Delivery to match your organization. Both sections operate independently and have distinct responsibilities. Renaming does not change their responsibilities, team relationships, permissions or project lifecycle rules.</p>{sections.map(section => <SectionForm key={section.sectionId} section={section} reload={reload} saved={savedAction === section.sectionId} clearSaved={clearSaved} />)}</section>}
+    {(profile.canManageDepartments ?? profile.canEditProfile) && <Departments />}
+    {calendar && <section className="panel"><h2>Calendar Settings</h2><p>The organization timezone establishes the time reference used for calendar events and reminders.</p><p>Only the Organization Administrator can update the organization timezone.</p><CalendarForm calendar={calendar} editable={profile.canEditCalendar} reload={reload} saved={savedAction === 'calendar'} clearSaved={clearSaved} /></section>}
   </>;
 }
 export function Organization() {
   const [revision, setRevision] = useState(0);
-  const reload = () => setRevision(value => value + 1);
-  return <><PageHeading>Organization</PageHeading><Button onClick={reload}>Reload organization</Button><OrganizationContent key={revision} revision={revision} reload={reload} /><OrganizationBranding manage /></>;
+  const [updated, setUpdated] = useState(false);
+  const [savedAction, setSavedAction] = useState('');
+  useEffect(() => {
+    if (!savedAction) return;
+    const timer = window.setTimeout(() => setSavedAction(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [savedAction, revision]);
+  const reload = (action: string) => { setSavedAction(action); setUpdated(true); setRevision(value => value + 1); };
+  const clearSaved = () => setSavedAction('');
+  const refresh = () => { clearSaved(); setUpdated(false); setRevision(value => value + 1); };
+  return <><PageHeading>Organization</PageHeading><Button intent="secondary" onClick={refresh}>Reload organization</Button><OrganizationContent key={revision} updated={updated} reload={reload} savedAction={savedAction} clearSaved={clearSaved} /><OrganizationBranding manage /></>;
 }

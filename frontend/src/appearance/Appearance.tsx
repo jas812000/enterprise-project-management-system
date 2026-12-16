@@ -11,7 +11,7 @@ function validated(value: Preferences): Preferences {
   if (!value || !['SYSTEM', 'LIGHT', 'DARK'].includes(value.theme) || !['COMFORTABLE', 'COMPACT'].includes(value.density) || !['EXPANDED', 'COLLAPSED'].includes(value.sidebar) || !Number.isSafeInteger(value.version) || value.version < 0) throw new Error('Invalid appearance response');
   return value;
 }
-type State = { preferences: Preferences; ready: boolean; error: string; busy: boolean; save: (next: Preferences) => Promise<void>; reload: () => void };
+type State = { preferences: Preferences; ready: boolean; error: string; busy: boolean; save: (next: Preferences) => Promise<boolean>; reload: () => void };
 const Context = createContext<State | null>(null);
 export function useAppearance() { const state = useContext(Context); if (!state) throw new Error('Missing appearance provider'); return state; }
 export function AppearanceProvider({ children }: { children: ReactNode }) {
@@ -39,13 +39,15 @@ function AccountAppearance({ children, enabled }: { children: ReactNode; enabled
   function reload() { setReady(false); setError(''); setRevision(value => value + 1); }
   async function save(next: Preferences) {
     const controller = active.current;
-    if (!ready || locked.current || !enabled || !controller || controller.signal.aborted) return;
+    if (!ready || locked.current || !enabled || !controller || controller.signal.aborted) return false;
     locked.current = true; setBusy(true); setError('');
     try {
       const value = await request<Preferences>(path, { method: 'PUT', body: { ...next, version: preferences.version }, signal: controller.signal });
-      if (!controller.signal.aborted) setPreferences(validated(value));
+      if (controller.signal.aborted) return false;
+      setPreferences(validated(value));
+      return true;
     }
-    catch (cause) { if (controller.signal.aborted) return; setReady(false); setError(cause instanceof ApiError && cause.status === 409 ? 'Appearance changed on another device. Reload preferences before saving.' : 'Unable to save appearance. Reload preferences before trying again.'); }
+    catch (cause) { if (controller.signal.aborted) return false; setReady(false); setError(cause instanceof ApiError && cause.status === 409 ? 'Appearance changed on another device. Reload preferences before saving.' : 'Unable to save appearance. Reload preferences before trying again.'); return false; }
     finally { locked.current = false; if (!controller.signal.aborted) setBusy(false); }
   }
   return <Context.Provider value={{ preferences, ready, busy, error, save, reload }}>
@@ -54,14 +56,21 @@ function AccountAppearance({ children, enabled }: { children: ReactNode; enabled
 }
 export function AppearanceSettings() {
   const { preferences, ready, busy, error, save, reload } = useAppearance();
-  return <><PageHeading>User Settings</PageHeading><section className="panel"><h2>Appearance</h2>
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    if (!restored) return;
+    const timer = window.setTimeout(() => setRestored(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [restored]);
+  async function restore() { setRestored(await save(defaults)); }
+  return <><PageHeading>Settings</PageHeading><section className="panel"><h2>Appearance</h2>
     <p>Appearance preferences are saved to your account and restored when you sign in on another device.</p>
     {error && <Status error>{error}</Status>}{!ready && !error && <Status>Loading preferences…</Status>}
-    <fieldset disabled={!ready || busy} className="organization-fields"><legend>Display Preferences</legend>
+    <fieldset disabled={!ready || busy} className="organization-fields" onChange={() => setRestored(false)}><legend>Display Preferences</legend>
       <label htmlFor="appearance-theme">Application Theme</label><select id="appearance-theme" value={preferences.theme} onChange={e => void save({ ...preferences, theme: e.target.value as Preferences['theme'] })}><option value="SYSTEM">System — Follow device settings</option><option value="LIGHT">Light</option><option value="DARK">Dark</option></select>
       <label htmlFor="appearance-density">Display Density</label><select id="appearance-density" value={preferences.density} onChange={e => void save({ ...preferences, density: e.target.value as Preferences['density'] })}><option value="COMFORTABLE">Comfortable</option><option value="COMPACT">Compact</option></select>
       <label htmlFor="appearance-sidebar">Sidebar</label><select id="appearance-sidebar" value={preferences.sidebar} onChange={e => void save({ ...preferences, sidebar: e.target.value as Preferences['sidebar'] })}><option value="EXPANDED">Expanded</option><option value="COLLAPSED">Collapsed</option></select>
-      <Button onClick={() => void save(defaults)}>Restore Default Appearance</Button>
-    </fieldset>{busy && <Status>Saving appearance…</Status>}{ready && !busy && <Status>Appearance preferences are saved.</Status>}<Button disabled={busy} onClick={reload}>Reload Preferences</Button>
+      <Button intent="primary" pending={busy} saved={restored} pendingLabel="Saving…" onClick={() => void restore()}>Restore Default Appearance</Button>
+    </fieldset>{busy && <Status>Saving appearance…</Status>}{ready && !busy && <Status success>Appearance preferences are saved.</Status>}<Button intent="secondary" disabled={busy} onClick={() => { setRestored(false); reload(); }}>Reload Preferences</Button>
   </section></>;
 }

@@ -139,12 +139,49 @@ public class AuthenticatedSessionValidationFilter
                 } else {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 }
+            } else if (userRepository.initialAccessRestricted(user.orElseThrow().getUserId())
+                    && !initialAccessAllowed(request.getRequestURI().substring(request.getContextPath().length()),
+                            request.getMethod(), user.orElseThrow().getUserId())) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/problem+json");
+                response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"Forbidden\","
+                        + "\"status\":403,\"detail\":\"Access to this resource is denied.\"}");
             } else {
                 SessionDeadlineEnforcement.recordActivity(session, java.time.Instant.now());
                 continueChain = true;
             }
         }
         return continueChain;
+    }
+
+    // Home, Settings, About, own profile and essential self-service only. No business API prefix grants.
+    /* default */ static boolean initialAccessAllowed(String path, String method, UUID owner) {
+        String ownProfile = "/api/employees/" + owner;
+        return switch (method) {
+            case "GET" -> switch (path) {
+                case "/api/auth/me", "/api/auth/csrf", "/api/auth/recovery/status",
+                        "/api/auth/recovery/assisted/capability",
+                        "/api/settings/appearance", "/api/employees/me/work-email",
+                        "/api/employees/action-inbox", "/api/employees/me", "/profile" -> true;
+                default -> "/".equals(path) || "/index.html".equals(path) || "/settings".equals(path)
+                        || "/about".equals(path) || "/access-denied".equals(path) || "/change-password".equals(path)
+                        || "/notifications".equals(path)
+                        || (ownProfile + "/personal").equals(path) || (ownProfile + "/identity").equals(path)
+                        || (ownProfile + "/corrections").equals(path)
+                        || path.matches(ownProfile + "/corrections/[0-9a-fA-F-]{36}")
+                        || path.startsWith("/assets/") || "/favicon.ico".equals(path)
+                        || path.matches("/api/projects/[0-9a-fA-F-]{36}/assistant-project");
+            };
+            case "POST" -> "/api/auth/logout".equals(path) || "/api/auth/change-password".equals(path)
+                    || "/api/employees/me/work-email/confirm".equals(path)
+                    || (ownProfile + "/personal").equals(path) || (ownProfile + "/photo").equals(path)
+                    || (ownProfile + "/corrections").equals(path)
+                    || path.matches("/api/employees/correction-inbox/[0-9a-fA-F-]{36}/acknowledge")
+                    || path.matches("/api/employees/action-inbox/[0-9a-fA-F-]{36}/acknowledge")
+                    || path.matches("/api/projects/[0-9a-fA-F-]{36}/assistant-proposals");
+            case "PUT" -> "/api/settings/appearance".equals(path);
+            default -> false;
+        };
     }
 
     private boolean isPersistentSessionValid(jakarta.servlet.http.HttpSession session, UUID userId) {

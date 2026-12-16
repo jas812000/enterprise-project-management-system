@@ -62,7 +62,7 @@ export const assistedRecovery = {
 export function useAssistedRecoveryOfficer() {
   const { assistedEnabled } = useRecoveryAvailability();
   const { session } = useSession();
-  const userId = session.kind === 'authenticated' && !session.user.mustChangePassword ? session.user.userId : '';
+  const userId = session.kind === 'authenticated' && !session.user.mustChangePassword && !session.user.initialAccessRestricted ? session.user.userId : '';
   const [authority, setAuthority] = useState('');
   useEffect(() => {
     if (!assistedEnabled || !userId) return;

@@ -1,8 +1,8 @@
 # EPMS Role-Based Access Control (RBAC) Specification
 
-**Status:** Approved role catalog and policy decisions; detailed permission assignments remain proposed until reviewed.
+**Status:** Historical role and proposed detailed permission matrix; the current departmental and resource-scoped implementation is summarized below.
 **Scope:** One organization per EPMS instance.
-**Implementation status:** V12 database RBAC foundation is implemented and has passed isolated database acceptance and backend regression tests; authenticated Java RBAC administration and authorization enforcement remain pending. Detailed individual grants are not yet approved as policy.
+**Implementation status:** Authenticated Java RBAC and protected database commands are implemented. The original V12 matrix below is historical; it is not an exhaustive current authorization contract.
 **Decision date:** 2026-11-21.
 
 ## 1. Approved role catalog
@@ -165,3 +165,20 @@ V144 extends the authentication audit event catalog and introduces internal curr
 ### Verified account recovery (V147)
 
 `PASSWORD_RECOVERY_ADMIN_ASSIST` is granted explicitly to `SYSTEM_ADMIN` and `CYBERSECURITY` only. It permits initiating and independently approving identity-verified recovery cases, never self-approval or recovery of one's own account. The authority is checked at each operation and again when the reset token is consumed. It does not grant any other business or security administration privileges. Emergency recovery of a System Administrator requires two other authorized people and the same identity verification.
+
+## Current departmental and job boundaries (V170–V172)
+
+Six permanent department identities and their 16 catalog positions are defined in V170:
+
+| Department | Job positions |
+| --- | --- |
+| Management | System Administrator; Organization Administrator |
+| Human Resources | HR Manager; HR Generalist |
+| Cybersecurity | Cybersecurity Manager; Cybersecurity Specialist |
+| Auditing | Auditing Manager; Auditor |
+| Project Management | Project Manager; Project Management Assistant; Team Lead; Team Member; Viewer |
+| Project Assurance & Delivery (PAD) | PAD Manager; PAD Team Lead; PAD Team Member |
+
+Department membership alone grants no job or operational authority. Department identities are permanent; authorized renaming does not change their codes. Personnel changes require separate authenticated actors, current versions and reasons. Privileged Management job appointments require System Administrator authority; other general job appointments require Organization Administrator or System Administrator authority subject to protected eligibility checks. HR and security jobs use their specialized appointment commands, not the general job endpoint. Cybersecurity Specialist retains the internal CYBERSECURITY_ANALYST code. Auditing Manager has independent read-only audit access, not security mutation authority.
+
+Development and PAD Team management are independently scoped. A Team Lead may lead only one Team, while employees may hold multiple Team memberships. Removing one membership does not remove another. Teams may participate in multiple Projects; open Project participation prevents archival. Viewer retains scoped read-only authority. Project Management Assistants have assigned-Project read and draft proposal access, not independent approval or Team administration. The effective Project Manager reviews proposals; approval rechecks scope and draft version. Server-side authorization and protected SQL remain authoritative; navigation and catalog entries are not permission grants.

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jamesstevens.epms.team.repository.TeamCommandRepository;
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -61,6 +62,7 @@ class TeamCommandBoundaryIntegrationTest {
     private static Fixture fixture(Connection c, UUID org) throws SQLException {
         UUID admin = user(c, org, "admin");
         UUID leader = user(c, org, "leader");
+        EmployeeJobFixture.seed(c, leader, "TEAM_LEAD");
         execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'", admin);
         UUID team = id(c, "INSERT INTO public.teams(organization_id,name) VALUES (?,?) RETURNING team_id", org, "V31 " + UUID.randomUUID());
         UUID member = join(c, admin, team, leader);
@@ -120,6 +122,7 @@ class TeamCommandBoundaryIntegrationTest {
             Fixture f = fixtureForScenario(c);
             UUID org = id(c, "SELECT organization_id FROM public.teams WHERE team_id=?", f.team());
             UUID candidate = user(c, org, "candidate");
+            EmployeeJobFixture.seed(c, candidate, "TEAM_LEAD");
             UUID outsider = user(c, org, "outsider");
             TeamCommandRepository commands = new TeamCommandRepository(runtimeJdbc());
             assertThrows(DataAccessException.class, () -> commands.joinMember(outsider, f.team(), candidate, "Denied"));
@@ -146,7 +149,9 @@ class TeamCommandBoundaryIntegrationTest {
             Fixture f = fixtureForScenario(c);
             UUID org = id(c, "SELECT organization_id FROM public.teams WHERE team_id=?", f.team());
             UUID replacement = user(c, org, "replacement");
+            EmployeeJobFixture.seed(c, replacement, "TEAM_LEAD");
             UUID other = user(c, org, "other");
+            EmployeeJobFixture.seed(c, other, "TEAM_LEAD");
             TeamCommandRepository commands = new TeamCommandRepository(runtimeJdbc());
             UUID member = commands.joinMember(f.admin(), f.team(), replacement, "Join");
             UUID otherMember = commands.joinMember(f.admin(), f.team(), other, "Join");
@@ -176,6 +181,7 @@ class TeamCommandBoundaryIntegrationTest {
             commands.transition(f.admin(), f.team(), "ACTIVE", "Activate");
             commands.transition(other.admin(), other.team(), "ACTIVE", "Activate");
             UUID candidate = user(c, org, "emergency-replacement");
+            EmployeeJobFixture.seed(c, candidate, "TEAM_LEAD");
             UUID membership = commands.joinMember(f.admin(), f.team(), candidate, "Join");
             commands.endPlanned(f.admin(), f.team(), f.assignment(), membership, "Replace");
             UUID missing = UUID.randomUUID();

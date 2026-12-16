@@ -62,6 +62,7 @@ it('persists density and sidebar and restores defaults with the current version'
   expect(document.querySelector('.appearance-root')).toHaveAttribute('data-sidebar', 'collapsed');
   await userEvent.click(screen.getByRole('button', { name: 'Restore Default Appearance' }));
   await waitFor(() => expect(screen.getByLabelText('Sidebar')).toHaveValue('EXPANDED'));
+  expect(await screen.findByRole('button', { name: 'Saved' })).toHaveAttribute('data-state', 'saved');
   expect(JSON.parse(fetcher.mock.calls[7][1].body)).toEqual({ ...defaults, version: 2 });
 });
 it('retains published logo and requires refresh after upload failure', async () => {

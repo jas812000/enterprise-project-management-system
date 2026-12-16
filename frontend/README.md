@@ -22,7 +22,7 @@ Open `http://127.0.0.1:5173`. Vite listens on loopback and forwards `/api` to `h
 - Organization profile, project terminology, manager titles and Calendar Settings with timezone identifiers and date-specific UTC offsets. Versioned profile and terminology writes require current versions; the calendar API does not use this version contract. Reload organization after conflicting or uncertain writes.
 - Account appearance preferences: Light, Dark or System theme; Comfortable or Compact density; expanded or collapsed sidebar. Organization logo uploads are quarantined and require a clean scan before publication. See [branding and appearance](../docs/frontend/branding-and-appearance.md).
 
-The System Administrator edits the organization name; the Organization Administrator edits its description. Either may manage its logo. Other authenticated users can read the profile and published logo. The server rechecks permissions for every operation. Dedicated Team, Project, Task, Label and user-administration browser workflows are not yet available.
+The System Administrator edits the organization name; the Organization Administrator edits its description. Either may manage its logo. Other authenticated users can read the profile and published logo. The server rechecks permissions for every operation. Employee and Department administration and scoped Team workspaces are implemented. Dedicated Project, Task and Label browser workflows are not yet available.
 
 ## Security and integration
 
@@ -40,3 +40,9 @@ npm run build
 ```
 
 Vitest, React Testing Library and jsdom cover components and interaction contracts; TypeScript checks static types, ESLint checks source, and the production build creates the deployable browser assets in `dist/`. Run repository [Quality Gates](../quality/README.md) for integrated scanner checks. Browser acceptance and backend integration testing supplement these tests.
+
+## Employee and Team workspaces
+
+EPMS provides employee directory and onboarding, department and job assignment, employment administration, security restrictions, employee notifications, and scoped Team workspaces. The six permanent departments have stable identities; department membership is separate from a job appointment. Team membership and Project participation are reusable relationships, not implicit global privileges.
+
+Department selection precedes job selection. Development and PAD Team management use server-provided capabilities; PAD classification must precede membership. Multiple memberships remain independent; leadership is restricted to one Team. The Projects tab reports finalized Project relationships within its reporting scope; an empty list does not establish that a Team has no open draft participation. The server enforces archival restrictions independently of that view.

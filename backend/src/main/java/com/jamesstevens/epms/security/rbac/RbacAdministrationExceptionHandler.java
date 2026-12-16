@@ -14,6 +14,8 @@ import java.sql.SQLException;
 /** Sanitizes RBAC-specific errors without exposing database error text. */
 @RestControllerAdvice(assignableTypes = RbacAdministrationController.class)
 public class RbacAdministrationExceptionHandler {
+    private static final String INSUFFICIENT_PRIVILEGE = "42501";
+    private static final String BUSINESS_REJECTION = "P0001";
     private static final Logger LOGGER = LoggerFactory.getLogger(RbacAdministrationExceptionHandler.class);
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -30,20 +32,26 @@ public class RbacAdministrationExceptionHandler {
     public ResponseEntity<ProblemDetail> database(DataAccessException exception) {
         Throwable cause = exception;
         boolean businessRejection = false;
+        boolean denied = false;
         while (cause != null) {
-            if (cause instanceof SQLException sql && "P0001".equals(sql.getSQLState())) {
-                businessRejection = true;
-                break;
+            if (cause instanceof SQLException sql) {
+                denied = INSUFFICIENT_PRIVILEGE.equals(sql.getSQLState());
+                businessRejection = BUSINESS_REJECTION.equals(sql.getSQLState());
+                if (denied || businessRejection) {
+                    break;
+                }
             }
             cause = cause.getCause();
         }
         ResponseEntity<ProblemDetail> response;
-        if (businessRejection) {
+        if (denied) {
+            response = problem(HttpStatus.FORBIDDEN, "RBAC Access Denied", "RBAC administration is not permitted.");
+        } else if (businessRejection) {
             response = problem(HttpStatus.CONFLICT, "RBAC Operation Rejected",
                     "The requested role change was rejected.");
         } else {
             if (LOGGER.isErrorEnabled()) {
-                LOGGER.error("RBAC database operation failed: {}", exception);
+                LOGGER.error("RBAC database operation failed; consult authorized diagnostic records.");
             }
             response = problem(HttpStatus.SERVICE_UNAVAILABLE, "RBAC Temporarily Unavailable",
                     "RBAC administration is temporarily unavailable.");

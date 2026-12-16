@@ -1,5 +1,7 @@
 package com.jamesstevens.epms.security.service;
 
+import com.jamesstevens.epms.testsupport.EmployeeJobFixture;
+
 import com.jamesstevens.epms.user.service.UserCredentialService;
 import java.util.UUID;
 import org.json.JSONObject;
@@ -49,10 +51,25 @@ class AssistedRecoveryHttpIntegrationTest {
                 RETURNING user_id
                 """, UUID.class, organization, email);
         credentials.createCredential(id, CURRENT, false);
+        if ("ORG_ADMIN".equals(role)) {
+            EmployeeJobFixture.seed(jdbc, id, "ORG_ADMIN");
+        } else if ("CYBERSECURITY".equals(role)) {
+            EmployeeJobFixture.seed(jdbc, id, "CYBERSECURITY_ANALYST");
+        }
         jdbc.update("""
                 INSERT INTO security_user_roles(user_id,role_id,granted_by_user_id)
                 SELECT ?,role_id,? FROM security_roles WHERE code=?
                 """, id, id, role);
+        if ("CYBERSECURITY".equals(role)) {
+            jdbc.queryForObject("SELECT public.epms_employee_security_department(?,?,'CYBERSECURITY')",
+                    UUID.class, organization, id);
+            jdbc.update("""
+                    INSERT INTO public.employee_security_positions(user_id,organization_id,department_id,position_code,assignment_id)
+                    SELECT u.user_id,u.organization_id,u.department_id,'CYBERSECURITY_ANALYST',a.assignment_id
+                    FROM public.users u JOIN public.security_user_roles a USING(user_id)
+                    JOIN public.security_roles r USING(role_id) WHERE u.user_id=? AND r.code='CYBERSECURITY'
+                    """, id);
+        }
         return email;
     }
 
@@ -94,7 +111,11 @@ class AssistedRecoveryHttpIntegrationTest {
                 """, UUID.class, owner);
         // A normally authenticated Member must receive a sanitized denial, not the global 500 response.
         mvc.perform(get(BASE + "/queue").session(oldSession)).andExpect(status().isForbidden())
-                .andExpect(content().string(""));
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.detail").value("Access to this resource is denied."));
         mvc.perform(get(BASE + "/capability").session(oldSession)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canAssist").value(false));
         String approve = BASE + "/queue/" + request + "/approve";
