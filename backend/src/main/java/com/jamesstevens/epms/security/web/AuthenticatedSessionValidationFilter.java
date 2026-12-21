@@ -162,7 +162,8 @@ public class AuthenticatedSessionValidationFilter
                 case "/api/auth/me", "/api/auth/csrf", "/api/auth/recovery/status",
                         "/api/auth/recovery/assisted/capability",
                         "/api/settings/appearance", "/api/employees/me/work-email",
-                        "/api/employees/action-inbox", "/api/employees/me", "/profile" -> true;
+                        "/api/employees/action-inbox", "/api/employees/me", "/profile",
+                        "/api/projects/assistant-projects" -> true;
                 default -> "/".equals(path) || "/index.html".equals(path) || "/settings".equals(path)
                         || "/about".equals(path) || "/access-denied".equals(path) || "/change-password".equals(path)
                         || "/notifications".equals(path)

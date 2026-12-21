@@ -97,9 +97,23 @@ public class ProjectDraftRepository {
         return jdbc.queryForObject("SELECT public.epms_project_finalized_read(?, ?)", String.class, actor, project);
     }
 
+    public String setupContext(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_setup_context(?, ?)", String.class, actor, project);
+    }
+
+    public String setupOptions(UUID actor, UUID project, String kind, String query, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_project_setup_options(?, ?, ?, ?, ?)",
+                String.class, actor, project, kind, query, offset);
+    }
+
     public UUID assistantAssign(UUID actor, UUID project, UUID assistant, Boolean enabled, String reason) {
         return jdbc.queryForObject("SELECT public.epms_project_assistant_assign(?, ?, ?, ?, ?)",
                 UUID.class, actor, project, assistant, enabled, reason);
+    }
+
+    public String assistantDirectory(UUID actor, int limit, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_project_assistant_directory(?,?,?)",
+                String.class, actor, limit, offset);
     }
 
     public String assistantRead(UUID actor, UUID project) {

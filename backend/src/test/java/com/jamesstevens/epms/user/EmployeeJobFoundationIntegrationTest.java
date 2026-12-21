@@ -39,6 +39,8 @@ class EmployeeJobFoundationIntegrationTest {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration").load();
+        Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration").target("172").load().migrate();
         flyway.migrate();
         flyway.validate();
         runtimePassword = UUID.randomUUID().toString();
@@ -297,18 +299,22 @@ class EmployeeJobFoundationIntegrationTest {
             UUID project = jdbc.queryForObject("SELECT project_id FROM public.epms_project_draft(?,?,?,?,?,?,?,?,?)",
                     UUID.class, manager, "CREATE", null, null, "Assistant project", null, null, null, null);
             assertNotNull(project);
+            verifyWorkspaceDraftDiscovery(jdbc, manager, project);
             Long version = jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)", Long.class,
                     admin, "APPOINT_PM", project, 0L, manager, "Appointment");
+            verifyWorkspaceDraftDiscovery(jdbc, manager, project);
             assertNotNull(version);
             String read = "SELECT public.epms_project_assistant_read(?,?)";
             String assign = "SELECT public.epms_project_assistant_assign(?,?,?,?,?)";
             String propose = "SELECT public.epms_project_assistant_propose(?,?,?,?,?,?,?)";
             String decide = "SELECT public.epms_project_assistant_decide(?,?,?,?,?)";
             assertThrows(DataAccessException.class, () -> jdbc.queryForObject(read, String.class, assistant, project));
+            verifyAssistantDirectory(jdbc, assistant, project, false);
             assertThrows(DataAccessException.class, () -> jdbc.queryForObject(assign, UUID.class,
                     assistant, project, assistant, true, "Self assignment"));
             assertNotNull(jdbc.queryForObject(assign, UUID.class, manager, project, assistant, true, "Explicit scope"));
             assertTrue(jdbc.queryForObject(read, String.class, assistant, project).contains("Assistant project"));
+            verifyAssistantDirectory(jdbc, assistant, project, true);
             assertThrows(DataAccessException.class, () -> jdbc.queryForObject(read, String.class, assistant, UUID.randomUUID()));
             UUID proposal = jdbc.queryForObject(propose, UUID.class, assistant, project, version,
                     "Proposed name", "Draft", null, null);
@@ -322,9 +328,39 @@ class EmployeeJobFoundationIntegrationTest {
                     manager, project, proposal, true, "Duplicate approval"));
             assertNotNull(jdbc.queryForObject(assign, UUID.class, manager, project, assistant, false, "Remove scope"));
             assertThrows(DataAccessException.class, () -> jdbc.queryForObject(read, String.class, assistant, project));
+            verifyAssistantDirectory(jdbc, assistant, project, false);
             assertTrue(flag(connection, "SELECT NOT has_table_privilege('epms_rbac_runtime', "
                     + "'public.project_assistant_draft_proposals', 'SELECT')"));
         }
+    }
+
+    private static void verifyWorkspaceDraftDiscovery(JdbcTemplate jdbc, UUID manager, UUID project) {
+        String portfolio = jdbc.queryForObject("SELECT public.epms_project_portfolio(?,?,?,?,?,?,?,?,?,?)",
+                String.class, manager, "SEARCH", "Assistant project", "PENDING_SETUP", null, null,
+                null, "NAME", 50, 0);
+        assertNotNull(portfolio);
+        assertTrue(portfolio.contains(project.toString()));
+        String overview = jdbc.queryForObject("SELECT public.epms_project_workspace_overview(?,?)",
+                String.class, manager, project);
+        assertNotNull(overview);
+        assertTrue(overview.contains("\"canReadDraft\": true"));
+        assertTrue(overview.contains("\"canEditDraft\": true"));
+        assertTrue(overview.contains("\"canReadOperational\": false"));
+        String capabilities = jdbc.queryForObject("SELECT public.epms_project_workspace_capabilities(?)",
+                String.class, manager);
+        assertNotNull(capabilities);
+        assertTrue(capabilities.contains("\"canCreate\": true"));
+    }
+
+    private static void verifyAssistantDirectory(JdbcTemplate jdbc, UUID assistant, UUID project, boolean visible) {
+        String directory = jdbc.queryForObject("SELECT public.epms_project_assistant_directory(?,?,?)",
+                String.class, assistant, 50, 0);
+        assertNotNull(directory);
+        assertEquals(visible, directory.contains(project.toString()));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT public.epms_project_workspace_overview(?,?)", String.class, assistant, project));
+        assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                "SELECT public.epms_project_assistant_directory(?,?,?)", String.class, assistant, 101, 0));
     }
 
     @Test

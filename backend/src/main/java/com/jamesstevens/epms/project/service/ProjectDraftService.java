@@ -6,6 +6,7 @@ import com.jamesstevens.epms.user.repository.UserRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -23,9 +24,24 @@ public class ProjectDraftService {
         this.users = users;
     }
 
+    public String setupContext(UUID project) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.setupContext(actor, project));
+    }
+
+    public String setupOptions(UUID project, String kind, String query, int offset) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.setupOptions(actor, project, kind, query, offset));
+    }
+
     public UUID assistantAssign(UUID project, UUID assistant, Boolean enabled, String reason) {
         UUID actor = ProjectServiceSupport.actorId(users);
         return ProjectServiceSupport.execute(() -> drafts.assistantAssign(actor, project, assistant, enabled, reason));
+    }
+
+    public String assistantDirectory(int limit, int offset) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> drafts.assistantDirectory(actor, limit, offset));
     }
 
     public String assistantRead(UUID project) {
@@ -53,8 +69,10 @@ public class ProjectDraftService {
     public ProjectDraftView execute(String operation, UUID project, Long version, String name,
                                     String description, LocalDate start, LocalDate end, String reason) {
         UUID actor = ProjectServiceSupport.actorId(users);
-        ProjectDraftView view = ProjectServiceSupport.execute(() -> drafts.execute(actor, operation,
-                project, version, name, description, start, end, reason));
+        Supplier<ProjectDraftView> action = () -> drafts.execute(actor, operation,
+                project, version, name, description, start, end, reason);
+        ProjectDraftView view = "CREATE".equals(operation)
+                ? ProjectServiceSupport.executeDraftCreate(action) : ProjectServiceSupport.execute(action);
         if (view == null || view.projectId() == null) {
             throw new AccessDeniedException("Project draft operation denied");
         }

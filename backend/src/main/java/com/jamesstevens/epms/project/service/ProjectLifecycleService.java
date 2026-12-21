@@ -19,6 +19,11 @@ public class ProjectLifecycleService {
         this.users = users;
     }
 
+    public String workspace(UUID project) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return requireWorkflow(ProjectServiceSupport.execute(() -> repository.workspace(actor, project)));
+    }
+
     public long transition(UUID project, String operation, Long version, String code, String reason) {
         UUID actor = ProjectServiceSupport.actorId(users);
         Long result = ProjectServiceSupport.execute(

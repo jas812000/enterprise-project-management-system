@@ -112,6 +112,21 @@ public class ProjectCollaborationService {
         return ProjectServiceSupport.execute(() -> repository.portfolio(actor, mode, query));
     }
 
+    public String workspaceCapabilities() {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.workspaceCapabilities(actor));
+    }
+
+    public String workspaceOverview(UUID project) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.workspaceOverview(actor, project));
+    }
+
+    public String supportWorkspace(UUID project) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.supportWorkspace(actor, project));
+    }
+
     public String assuranceReport(UUID project) {
         UUID actor = actor();
         return ProjectServiceSupport.execute(() -> repository.assuranceReport(actor, project));

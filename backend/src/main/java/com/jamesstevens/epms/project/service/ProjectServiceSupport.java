@@ -16,6 +16,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 /** Shared trusted actor resolution and sanitized database failure translation. */
 public final class ProjectServiceSupport {
+    public static final String PROJECT_NAME_EXISTS = "PROJECT_NAME_EXISTS";
+
     private ProjectServiceSupport() {
     }
 
@@ -41,11 +43,19 @@ public final class ProjectServiceSupport {
         try {
             return action.get();
         } catch (DataAccessException exception) {
-            throw translate(exception);
+            throw translate(exception, false);
         }
     }
 
-    private static RuntimeException translate(DataAccessException exception) {
+    public static <T> T executeDraftCreate(Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (DataAccessException exception) {
+            throw translate(exception, true);
+        }
+    }
+
+    private static RuntimeException translate(DataAccessException exception, boolean creating) {
         RuntimeException translated =
                 new DataAccessResourceFailureException("Project operation unavailable");
 
@@ -60,7 +70,11 @@ public final class ProjectServiceSupport {
                             new ResourceNotFoundException("Governance resource unavailable");
                     case "22023" ->
                             new IllegalArgumentException("Invalid Project operation");
-                    case "23505", "23514", "40001" ->
+                    case "23505" -> creating && sql.getMessage() != null
+                            && sql.getMessage().contains("\"ux_projects_org_normalized_name\"")
+                            ? new ResourceConflictException(PROJECT_NAME_EXISTS)
+                            : new ResourceConflictException("Project operation conflicts with current data");
+                    case "23514", "40001" ->
                             new ResourceConflictException("Project operation conflicts with current data");
                     default ->
                             new DataAccessResourceFailureException("Project operation unavailable");

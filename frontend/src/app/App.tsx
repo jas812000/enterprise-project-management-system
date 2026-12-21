@@ -2,6 +2,9 @@ import { Routes, Route, Link, Navigate, Outlet, useLocation } from 'react-router
 import { AppearanceProvider, AppearanceSettings } from '../appearance/Appearance';
 import { BrandLogo } from '../appearance/Branding';
 import { AppLayout } from '../layouts/AppLayout';
+import { Projects, ProjectDetails, AssignedProjectsPage } from '../pages/Projects';
+import { ProjectReports } from '../pages/ProjectReporting';
+import { ProjectInbox } from '../pages/ProjectInbox';
 import { Home } from '../pages/Home';
 import { Organization } from '../pages/Organization';
 import { Employees } from '../pages/Employees';
@@ -78,6 +81,11 @@ export function App() {
       <Route path="cybersecurity" element={<CybersecurityWorkspace />} />
       <Route path="security-restrictions" element={<SecurityRestrictions />} />
       <Route path="security-audit" element={<SecurityAudit />} />
+      <Route path="projects" element={<Projects />} />
+      <Route path="projects/assigned" element={<AssignedProjectsPage />} />
+      <Route path="projects/reports" element={<ProjectReports />} />
+      <Route path="projects/inbox" element={<ProjectInbox />} />
+      <Route path="projects/:projectId" element={<ProjectDetails />} />
       <Route path="teams" element={<Teams />} />
       <Route path="teams/:teamId" element={<TeamDetails />} />
       <Route path="account-recovery" element={<AssistedRecoveryWorkspace />} />

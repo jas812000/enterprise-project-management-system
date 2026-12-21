@@ -1,0 +1,65 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { expect,it,vi } from 'vitest';
+import { AllocatedTeams,ProjectStatusBadge,ProjectTiles } from './ProjectPresentation';
+import { PortfolioCalendar } from './PortfolioCalendar';
+it('shows three full-width project tiles per group with keyboard-operable navigation',async()=>{
+  const items=Array.from({length:7},(_,i)=>({id:String(i),content:<button>Project {i+1}</button>}));
+  const {rerender}=render(<ProjectTiles items={items}/>);
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  expect(screen.getByText('1–3 of 7 projects on this page')).toBeVisible();
+  const next=screen.getByRole('button',{name:'Next Project Tiles'});
+  next.focus();await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('button',{name:'Project 4'})).toBeVisible();
+  expect(screen.getByText('4–6 of 7 projects on this page')).toBeVisible();
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  await userEvent.click(next);
+  expect(screen.getByRole('button',{name:'Project 7'})).toBeVisible();
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(next).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Project Tile Page 3'})).toHaveAttribute('aria-current','page');
+  await userEvent.click(screen.getByRole('button',{name:'Previous Project Tiles'}));
+  expect(screen.getByRole('button',{name:'Project 4'})).toBeVisible();
+  await userEvent.click(screen.getByRole('button',{name:'Project Tile Page 1'}));
+  expect(screen.getByRole('button',{name:'Project 1'})).toBeVisible();
+  rerender(<ProjectTiles items={items.slice(0,1)}/>);
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(screen.queryByRole('button',{name:'Next Project Tiles'})).not.toBeInTheDocument();
+  expect(screen.getByRole('list')).toHaveClass('project-tiles');
+});
+it('groups teams by function with a separate section',()=>{
+  render(<AllocatedTeams teams={[{id:'a',name:'Alpha',function:'DEVELOPMENT'},{id:'b',name:'Beta',function:'DEVELOPMENT'},{id:'c',name:'Delivery',function:'DELIVERY'}]}/>);
+  expect(screen.getByRole('heading',{name:'Development Team(s)'})).toBeVisible();
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
+});
+it('opens the current month and renders Sunday-first project bars and switches views',async()=>{
+  const now=new Date();
+  const y=now.getFullYear(),m=String(now.getMonth()+1).padStart(2,'0');
+  const project={projectId:'a',name:'Project Alpha',status:'PLANNED',startDate:y+'-'+m+'-01',endDate:y+'-'+m+'-'+String(new Date(y,now.getMonth()+1,0).getDate())};
+  const event={itemId:'e',projectId:'a',kind:'MILESTONE',title:'Customer review',scheduledOn:y+'-'+m+'-'+String(now.getDate()).padStart(2,'0')};
+  vi.stubGlobal('fetch',vi.fn((url:string)=>Promise.resolve(new Response(JSON.stringify(url.includes('/calendar?')?[event]:[project]),{status:200}))));
+  render(<MemoryRouter><PortfolioCalendar/></MemoryRouter>);
+  expect(screen.getByRole('button',{name:'Month'})).toHaveAttribute('aria-pressed','true');
+  expect((await screen.findAllByRole('link',{name:'Project Alpha'})).length).toBeGreaterThan(0);
+  const week=screen.getByText('Sunday').parentElement!;
+  expect(within(week).getAllByText(/day$/)[0]).toHaveTextContent('Sunday');
+  await userEvent.click(screen.getByRole('button',{name:'Year'}));
+  expect(await screen.findByRole('heading',{name:String(y)})).toBeVisible();
+  await userEvent.click(screen.getByRole('button',{name:'Week'}));
+  expect(screen.getByRole('button',{name:'Week'})).toHaveAttribute('aria-pressed','true');
+  expect(await screen.findByRole('heading',{name:'Daily Schedule'})).toBeVisible();
+  expect(await screen.findByText('Customer review')).toBeVisible();
+  await userEvent.click(screen.getByRole('button',{name:'Day'}));
+  expect(screen.getByRole('button',{name:'Day'})).toHaveAttribute('aria-pressed','true');
+  expect(await screen.findByRole('heading',{name:'Scheduled Projects'})).toBeVisible();
+  expect(await screen.findByText('Customer review')).toBeVisible();
+});
+
+it('distinguishes incomplete project setup from pending and approved decisions',()=>{
+  render(<><ProjectStatusBadge value="PENDING_SETUP"/><ProjectStatusBadge value="PENDING"/><ProjectStatusBadge value="AGREED"/><ProjectStatusBadge value="REJECTED"/></>);
+  expect(screen.getByText('Pending Setup')).toHaveAttribute('data-tone','danger');
+  expect(screen.getByText('Pending')).toHaveAttribute('data-tone','warning');
+  expect(screen.getByText('Approved')).toHaveAttribute('data-tone','success');
+  expect(screen.getByText('Rejected')).toHaveAttribute('data-tone','danger');
+});

@@ -4,7 +4,7 @@
 
 The Enterprise Project Management System (EPMS) is an organization-based project management application being developed as a portfolio-quality full-stack system using modern enterprise Java technologies.
 
-EPMS is a single-organization application: each deployed instance serves one organization. Organization, user, security, Team, Project, Task and Label backend capabilities are implemented. The React frontend provides session authentication, password recovery, Organization settings, account appearance preferences, employee and department administration, and scoped Team workspaces. Dedicated Project, Task and Label browser workflows and production deployment remain in development.
+EPMS is a single-organization application: each deployed instance serves one organization. Organization, user, security, Team, Project, Task and Label backend capabilities are implemented. The React frontend provides session authentication, password recovery, Organization settings, account appearance preferences, employee and department administration, and scoped Team workspaces. Scoped Project browser workflows are implemented. Dedicated Task and Label browser workflows and production deployment remain in development.
 
 ## Technology Stack
 
@@ -136,7 +136,7 @@ documentation rather than assuming that every scanner runs in both environments.
 
 | Technology | Purpose in EPMS |
 | --- | --- |
-| OpenAPI 3.1.1 | Static, machine-readable API description of 177 explicit operations. |
+| OpenAPI 3.1.1 | Static, machine-readable API description of 250 explicit operations. |
 | Postman Collection v2.1 | Saved reference requests and isolated authentication and business workflows. |
 | OpenAPI Spec Validator 0.9.0 | Development-only formal specification validation in an isolated Python environment. |
 | Postman CLI 1.97.3 | Development-only execution of actual HTTP requests and assertions. |
@@ -150,14 +150,14 @@ The automated workflows use a temporary Spring Boot HTTP server and disposable
 PostgreSQL test data, not the persistent development database. Never populate
 shared collection or environment files with real credentials. The API uses
 session authentication and CSRF protection, not JWT bearer authentication.
-The original 169 operations retain their source-specific review evidence. Two Organization profile operations have been added; isolated runtime acceptance is required. The specification
+The specification documents 250 operations, retaining prior source-specific review evidence and identifying additional Project workspace references. The specification
 retains operation-level `x-verification-pending` limitations and classifies
 them in `x-verification-scope`; these include additional source/branch detail
 that was not exhaustively reviewed and runtime variants not independently
 executed. The `x-contract-source-index` is source navigation, not an exhaustive
 permission matrix. Representative runtime verification is not exhaustive.
 The reconciliation corrects identified contract discrepancies without
-changing production application code. Final focused validation passed.
+changing production application code. Independent execution of newly added reference requests is not claimed.
 Mandatory pull request CI checks remain required before merge.
 
 ### Frontend development
@@ -182,7 +182,7 @@ containerization and production deployment remain future work.
 
 ## Application capabilities and limitations
 
-The backend implements organization and user persistence, authentication and scoped RBAC, Team leadership and lifecycle, Project and Task workflows, labels, collaboration, attachments, notifications, calendar data, time tracking, reporting and exports. The browser interface currently supports Sign In, password changes, account recovery, Organization profile, terminology, calendar settings, branding and appearance preferences. Employee and department administration, scoped Team management and personal notifications are also available in the browser. Dedicated Project, Task and Label browser workflows remain API-backed.
+The backend implements organization and user persistence, authentication and scoped RBAC, Team leadership and lifecycle, Project and Task workflows, labels, collaboration, attachments, notifications, calendar data, time tracking, reporting and exports. The browser interface currently supports Sign In, password changes, account recovery, Organization profile, terminology, calendar settings, branding and appearance preferences. Employee and department administration, scoped Team management and personal notifications are also available in the browser. Project browser workspaces include discovery, setup, lifecycle, collaboration, calendar, reporting and governance. Dedicated Task and Label browser workflows remain API-backed.
 
 Recovery is disabled by default. Ordinary email recovery and two-person face-to-face assistance are implemented, including sole-System-Administrator recovery by two eligible Cybersecurity officers. Production activation requires verified staffing, SMTP/TLS and emergency operational readiness. See [password recovery](docs/security/password-recovery.md) and [emergency recovery](docs/security/emergency-recovery.md).
 

@@ -30,6 +30,7 @@ it('explains duplicate pending requests without claiming employment was changed'
   await user.selectOptions(screen.getByLabelText('Employment Operation'), 'SUSPEND');
   const warning = screen.getByText('Access, existing roles and Team duties will be revoked. Resolve leadership and direct-report obligations before proceeding.');
   expect(warning).toHaveAttribute('role', 'alert');
+  expect(warning).toHaveAttribute('data-tone', 'warning');
   await user.type(screen.getByLabelText('Employment Change Reason'), 'Fixture');
   await user.click(screen.getByLabelText('Confirm This Operation'));
   await user.click(screen.getByRole('button', { name: 'Submit Employment Request' }));

@@ -9,9 +9,13 @@
   --text: #17365d;
   --text-secondary: #475569;
   --status-danger: #991b1b;
+  --feedback-danger-background: #fee2e2;
   --status-info: #1e40af;
+  --feedback-info-background: #dbeafe;
   --status-success: #166534;
+  --feedback-success-background: #dcfce7;
   --status-warning: #854d0e;
+  --feedback-warning-background: #fef3a0;
   --border: #64748b;
   --action: #2563eb;
   --action-text: #fff;
@@ -37,9 +41,13 @@
   --text: #f8fafc;
   --text-secondary: #cbd5e1;
   --status-danger: #fecaca;
+  --feedback-danger-background: #450a0a;
   --status-info: #bfdbfe;
+  --feedback-info-background: #172554;
   --status-success: #bbf7d0;
+  --feedback-success-background: #052e16;
   --status-warning: #fde68a;
+  --feedback-warning-background: #422006;
   --border: #94a3b8;
   --action: #60a5fa;
   --action-text: #0f172a;
@@ -58,9 +66,13 @@
     --text: #f8fafc;
     --text-secondary: #cbd5e1;
     --status-danger: #fecaca;
+    --feedback-danger-background: #450a0a;
     --status-info: #bfdbfe;
+    --feedback-info-background: #172554;
     --status-success: #bbf7d0;
+    --feedback-success-background: #052e16;
     --status-warning: #fde68a;
+    --feedback-warning-background: #422006;
     --border: #94a3b8;
     --action: #60a5fa;
     --action-text: #0f172a;
@@ -165,6 +177,7 @@ input {
 
 .skip-link {
   position: absolute;
+  z-index: 20;
   top: -10rem;
   left: 1rem;
   padding: 0.5rem;
@@ -213,6 +226,13 @@ footer {
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.25rem;
+}
+
+textarea {
+  font: inherit;
+  min-height: 6rem;
+  padding: 0.5rem;
+  resize: vertical;
 }
 
 .organization-fields textarea {
@@ -480,7 +500,7 @@ main a.team-navigation-button {
   color: #fff;
 }
 
-.auth-shell > main > p {
+.auth-shell > main > p:where(:not(.epms-feedback)) {
   color: #fff;
 }
 
@@ -722,6 +742,10 @@ main a.team-navigation-button {
   padding: 0.75rem;
 }
 
+.project-team-group li {
+  padding-block: 0.25rem;
+}
+
 [data-density="compact"] .team-directory li {
   padding: 0.5rem;
 }
@@ -828,6 +852,11 @@ main a.team-navigation-button {
 
 .employee-spaced-form .field {
   margin-bottom: 1rem;
+}
+
+.project-workspace form + .field,
+.project-workspace form + button {
+  margin-block-start: 0.75rem;
 }
 
 [data-density="compact"] .employee-spaced-form .field {
@@ -945,13 +974,29 @@ main a.team-navigation-button {
   }
 }
 
+.epms-feedback {
+  padding: 0.75rem 1rem;
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+  background: var(--feedback-info-background, #dbeafe);
+  color: var(--status-info, #1e40af);
+}
+
 .epms-feedback[data-tone="success"] {
-  color: var(--status-success);
+  color: var(--status-success, #166534);
+  background: var(--feedback-success-background, #dcfce7);
+  font-weight: 600;
+}
+
+.epms-feedback[data-tone="warning"] {
+  color: var(--status-warning, #854d0e);
+  background: var(--feedback-warning-background, #fef3a0);
   font-weight: 600;
 }
 
 .epms-feedback[data-tone="error"] {
-  color: var(--status-danger);
+  color: var(--status-danger, #991b1b);
+  background: var(--feedback-danger-background, #fee2e2);
   font-weight: 600;
 }
 
@@ -1050,4 +1095,357 @@ input[type="file"]::file-selector-button {
   color: var(--button-secondary-text);
   font: inherit;
   cursor: pointer;
+}
+
+.project-dates {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin-block: 0.5rem;
+}
+
+.project-dates dt {
+  font-weight: 700;
+}
+
+.project-dates dd {
+  margin: 0;
+}
+
+.project-description {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Consistent entry controls (including native Safari dropdowns). */
+.appearance-root select {
+  min-height: 2.75rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  font: inherit;
+}
+
+.appearance-root select:not([multiple], [size]) {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(135deg, currentcolor 50%, transparent 50%);
+  background-position: right 1rem center, right 0.7rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+
+.appearance-root .field input:not([type="checkbox"], [type="radio"], [type="file"]) {
+  min-height: 2.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (forced-colors: active) {
+  .appearance-root select:not([multiple], [size]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
+.project-card-dates {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+}
+
+.project-workspace form:not(.team-toolbar),
+.project-workspace form fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.project-workspace form fieldset > button,
+.project-workspace form:not(.team-toolbar) > button {
+  justify-self: start;
+}
+
+.authenticated-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.authenticated-shell .header {
+  position: relative;
+  z-index: 5;
+}
+
+.authenticated-shell .shell {
+  min-height: 0;
+}
+
+.authenticated-shell .shell > nav {
+  overflow: auto;
+}
+
+.authenticated-content {
+  min-width: 0;
+  overflow: auto;
+}
+
+@media (width <= 42rem) {
+  .authenticated-shell .shell {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .authenticated-shell .shell > nav {
+    max-height: 35dvh;
+  }
+}
+
+.project-error-line {
+  display: block;
+}
+
+.project-indented {
+  margin-inline-start: 1rem;
+}
+
+.project-allocated {
+  margin-block: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+
+.project-allocated > h4 {
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.project-team-group {
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  margin-block: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.project-team-group h5 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
+.project-team-group ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.project-detail-label {
+  font-size: 1.125rem;
+}
+
+.project-team-leader {
+  color: var(--text-secondary);
+  display: block;
+  font-size: 0.95rem;
+}
+
+.project-decision-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.25rem;
+  color: #991b1b;
+  background: #fee2e2;
+  font-weight: 700;
+}
+
+.project-decision-badge[data-tone="success"] {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.project-decision-badge[data-tone="warning"] {
+  color: #725300;
+  background: #fef3a0;
+}
+
+.project-decision-badge[data-tone="neutral"] {
+  color: var(--text);
+  background: var(--navigation);
+}
+
+.project-workspace .project-decision-status p {
+  margin-block: 0.5rem;
+}
+
+.project-proposal form fieldset {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.project-tile-strip {
+  margin-block: 1rem;
+}
+
+.project-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.project-tile-strip .project-tiles .team-card-entry {
+  min-width: 0;
+  height: 9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.project-tile-strip .project-tiles .team-card-entry:hover {
+  border-color: var(--action);
+}
+
+.project-tiles .team-card-link {
+  height: 100%;
+  padding: 1.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.project-tiles .project-card-dates {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+}
+
+.project-tile-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.project-tile-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.project-tile-count {
+  margin: 0;
+}
+
+@media (width <= 44rem) {
+  .project-tile-strip .project-tiles .team-card-entry {
+    height: 11rem;
+  }
+
+  .project-tiles .team-card-link {
+    align-content: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+  }
+}
+
+.project-calendar-scroll {
+  overflow-x: auto;
+}
+
+.project-calendar-grid {
+  min-width: 42rem;
+  border: 1px solid var(--border);
+}
+
+.calendar-day {
+  min-width: 0;
+}
+
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.calendar-day .calendar-week {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.calendar-week-content {
+  min-height: 5rem;
+  align-content: start;
+}
+
+.calendar-date {
+  min-height: 1.5rem;
+}
+
+.calendar-project-bar,
+.calendar-event {
+  display: block;
+  padding: 0.25rem;
+  border-radius: 0.25rem;
+  overflow-wrap: anywhere;
+  background: var(--navigation);
+  text-decoration: underline;
+}
+
+.calendar-project-bar {
+  background: var(--action);
+  color: var(--action-text);
+}
+
+.project-team-group .project-single-team {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.calendar-project-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.calendar-agenda {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(9rem, 1fr));
+  min-width: 63rem;
+  border: 1px solid var(--border);
+}
+
+.calendar-agenda-day {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.calendar-agenda-cell {
+  padding: 0.5rem;
+  border-inline-end: 1px solid var(--border);
+  min-height: 12rem;
+}
+
+.calendar-agenda-cell h5 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
+.calendar-agenda-event {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  margin-block: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  overflow-wrap: anywhere;
 }
