@@ -35,6 +35,16 @@ public class ProjectPortfolioController {
         return json(service.portfolio("SEARCH", query));
     }
 
+    @GetMapping("/capabilities")
+    public ResponseEntity<String> workspaceCapabilities() {
+        return json(service.workspaceCapabilities());
+    }
+
+    @GetMapping("/{projectId}/overview")
+    public ResponseEntity<String> workspaceOverview(@PathVariable("projectId") UUID project) {
+        return json(service.workspaceOverview(project));
+    }
+
     @GetMapping("/count")
     public ResponseEntity<String> count(@ModelAttribute ProjectPortfolioQuery query) {
         return json(service.portfolio("COUNT", query));
@@ -80,6 +90,11 @@ public class ProjectPortfolioController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=project-portfolio." + extension)
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(MediaType.parseMediaType(media)).body(bytes);
+    }
+
+    @GetMapping("/{projectId}/support")
+    public ResponseEntity<String> supportWorkspace(@PathVariable("projectId") UUID project) {
+        return json(service.supportWorkspace(project));
     }
 
     @GetMapping("/{projectId}/assurance")

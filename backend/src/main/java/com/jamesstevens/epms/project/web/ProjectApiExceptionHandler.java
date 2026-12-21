@@ -3,6 +3,7 @@ package com.jamesstevens.epms.project.web;
 import com.jamesstevens.epms.common.exception.ResourceConflictException;
 import com.jamesstevens.epms.common.exception.ResourceNotFoundException;
 import com.jamesstevens.epms.label.web.LabelCommandController;
+import com.jamesstevens.epms.project.service.ProjectServiceSupport;
 import com.jamesstevens.epms.organization.web.OrganizationProfileController;
 import com.jamesstevens.epms.task.web.TaskCommandController;
 import com.jamesstevens.epms.task.web.TaskReportController;
@@ -56,8 +57,17 @@ public class ProjectApiExceptionHandler {
     }
 
     @ExceptionHandler(ResourceConflictException.class)
-    public ProblemDetail conflict() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Project operation conflicts with current data.");
+    public ProblemDetail conflict(ResourceConflictException exception) {
+        final ProblemDetail problem;
+        if (ProjectServiceSupport.PROJECT_NAME_EXISTS.equals(exception.getMessage())) {
+            problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                    "A project with this name already exists. Choose a different Project Name.");
+            problem.setProperty("code", ProjectServiceSupport.PROJECT_NAME_EXISTS);
+        } else {
+            problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                    "Project operation conflicts with current data.");
+        }
+        return problem;
     }
 
     @ExceptionHandler(DataAccessException.class)

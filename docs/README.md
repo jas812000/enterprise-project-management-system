@@ -59,3 +59,5 @@ security decisions, API contracts and reproducible procedures remain versioned.
 - [Branding and Appearance Standard](frontend/branding-and-appearance.md)
 
 - [Employee security restrictions](security/employee-security-restrictions.md) — departmental appointments, account restrictions and personnel boundaries.
+
+- [Project workspaces](../frontend/README.md#project-workspaces) — browser workflows and protected API integration.

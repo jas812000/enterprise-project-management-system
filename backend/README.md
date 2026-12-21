@@ -53,3 +53,9 @@ Testcontainers uses disposable databases, not the persistent EPMS database. Live
 ## Organizational and personnel services
 
 EPMS provides employee directory and onboarding, department and job assignment, employment administration, security restrictions, employee notifications, and scoped Team workspaces. The six permanent departments have stable identities; department membership is separate from a job appointment. Team membership and Project participation are reusable relationships, not implicit global privileges. V170 defines the permanent catalog; V171 separates department and job assignment and protects assistant proposals; V172 protects scoped Team management and reusable Project relationships. Apply migrations only through the migration operator. Project Management Assistants may read assigned Projects and prepare draft proposals; effective Project Manager review is required before a proposal changes the draft.
+
+## Project workspaces
+
+The Projects landing page provides scoped discovery and project creation. Project setup includes appointments, team allocation, schedule, acceptance criteria, recipient designation, readiness and finalization. Assigned Project Management Assistants use a separate directory and proposal workflow. Lifecycle, reviews, delivery, blockers, attachments, communications, inbox, calendar, reporting and governance use protected server operations. Capability flags control presentation, not authorization. The server rechecks resource scope and current authority; versioned commands require the current version. Criterion withdrawal retains historical decisions and evidence. Attachment download remains subject to clean scanning and access checks.
+
+The protected workspace operations and criterion withdrawal are supplied by migrations V173–V177. Apply through the existing migration utility; application startup does not apply migrations. See the [API specification](../docs/openapi/epms.openapi.json).

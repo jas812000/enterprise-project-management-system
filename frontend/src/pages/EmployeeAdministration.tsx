@@ -56,9 +56,9 @@ export function EmploymentAdministration({ employee, saved, account = false, req
         {account && !employee.active && !employee.securityRestricted && employee.employmentStatus === 'ACTIVE' && <option value="RESTORE_ACCESS">Restore baseline Member access</option>}
         {account && (employee.active || employee.securityResumePending) && <option value="DEACTIVATE_ACCESS">Deactivate Account Access</option>}
       </select>
-      {(operation === 'SUSPEND' || operation === 'SEPARATE' || operation === 'DEACTIVATE_ACCESS') && <><Status error>Access, existing roles and Team duties will be revoked. Resolve leadership and direct-report obligations before proceeding.</Status>
+      {(operation === 'SUSPEND' || operation === 'SEPARATE' || operation === 'DEACTIVATE_ACCESS') && <><Status warning>Access, existing roles and Team duties will be revoked. Resolve leadership and direct-report obligations before proceeding.</Status>
         <label><input type="checkbox" name="emergency" /> Emergency transition — invoke existing emergency succession safeguards</label></>}
-      {account && employee.securityRestricted && <Status error>Cybersecurity restrictions cannot be lifted here. Deactivation cancels any pending automatic restoration.</Status>}
+      {account && employee.securityRestricted && <Status warning>Cybersecurity restrictions cannot be lifted here. Deactivation cancels any pending automatic restoration.</Status>}
       {account && operation === 'RESTORE_ACCESS' && <p>Restores baseline access only. Operational roles and Team relationships must be assigned separately.</p>}
       {operation === 'ACTIVATE' && <p>Activating employment does not restore security roles, account access or Team assignments.</p>}
       <Field id={account ? "account-reason" : "employment-reason"} name="reason" label={account ? "Account Change Reason" : "Employment Change Reason"} required maxLength={500} />

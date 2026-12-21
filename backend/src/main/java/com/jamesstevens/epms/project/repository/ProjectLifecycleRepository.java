@@ -16,6 +16,11 @@ public class ProjectLifecycleRepository {
         this.jdbc = jdbc;
     }
 
+    public String workspace(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_lifecycle_workspace(?,?)", String.class,
+                actor, project);
+    }
+
     public Long transition(UUID actor, UUID project, String operation, Long version, String code, String reason) {
         return jdbc.queryForObject("SELECT public.epms_project_lifecycle(?,?,?,?,?,?)", Long.class,
                 actor, project, operation, version, code, reason);

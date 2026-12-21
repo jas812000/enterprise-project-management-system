@@ -1423,6 +1423,28 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .content(PROVISION_BODY.replace(PROVISION_EMAIL, address))).andExpect(status().isForbidden());
     }
 
+    private void verifySetupWorkspace(MockHttpSession manager, MockHttpSession system, String resource)
+            throws Exception {
+        mvc.perform(get(resource + "/setup-context").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEdit").value(true))
+                .andExpect(jsonPath("$.canAppointPm").value(false))
+                .andExpect(jsonPath("$.canManage").value(false));
+        mvc.perform(get(resource + "/setup-context").session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(resource + "/setup-options").param("kind", "PM").session(manager))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(resource + "/setup-options").param("kind", "bad").session(manager))
+                .andExpect(status().isBadRequest());
+        MockHttpSession admin = login("ORG_ADMIN");
+        mvc.perform(get(resource + "/setup-context").session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canAppointPm").value(true))
+                .andExpect(jsonPath("$.canEdit").value(false));
+        mvc.perform(get(resource).session(admin)).andExpect(status().isForbidden());
+        mvc.perform(get(resource + "/setup-options").param("kind", "PM").param("query", "Project")
+                .session(admin)).andExpect(status().isOk()).andExpect(jsonPath("$.items").isArray());
+        mvc.perform(get("/api/project-portfolio").param("query", "HTTP draft example").session(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("HTTP draft example"));
+    }
+
     private void verifyProtectedDraftHttp(MockHttpSession system) throws Exception {
         String address = "b4-draft-manager@example.invalid";
         createActor("PROJECT_MANAGER", address);
@@ -1440,10 +1462,16 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         UUID id = fixtures.queryForObject("SELECT project_id FROM public.projects WHERE name=?",
                 UUID.class, "HTTP draft example");
         assertNotNull(id);
+        mvc.perform(post(path).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("HTTP draft example", "http  draft example")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_NAME_EXISTS"));
+        assertEquals(1, fixtures.queryForObject("SELECT count(*) FROM public.projects WHERE name=?",
+                Integer.class, "HTTP draft example"));
         String resource = path + "/" + id;
         mvc.perform(get(resource).session(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("HTTP draft example"));
         mvc.perform(get(resource).session(system)).andExpect(status().isForbidden());
+        verifySetupWorkspace(manager, system, resource);
         mvc.perform(get(resource + "/readiness")).andExpect(status().isUnauthorized());
         mvc.perform(get(resource + "/readiness").session(system)).andExpect(status().isForbidden());
         mvc.perform(get(resource + "/readiness").session(manager)).andExpect(status().isOk())
@@ -1524,6 +1552,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(post(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isConflict());
         verifyAcceptanceHttp(system, admin, manager, creator, administrator, project);
+        verifyCriterionWithdrawalHttp(admin, manager, managerId);
         verifyManagerReplacementHttp(system, admin, manager, creator, project, creatorId);
         verifyPadReplacementHttp(system, admin, creator, project, creatorId);
         verifyManagementAlternateHttp(system, admin, creator, project);
@@ -1534,6 +1563,62 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyNotificationHttp(creator, system, project);
         verifyCollaborationHttp(creator, system, project);
         verifyCancellationHttp(system, admin, creator, project);
+    }
+
+    private void verifyCriterionWithdrawalHttp(MockHttpSession admin, MockHttpSession manager, UUID managerId)
+            throws Exception {
+        mvc.perform(post("/api/projects").session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Criterion withdrawal example\"}")).andExpect(status().isCreated());
+        UUID project = fixtures.queryForObject("SELECT project_id FROM public.projects WHERE name=?",
+                UUID.class, "Criterion withdrawal example");
+        assertNotNull(project);
+        String resource = "/api/projects/" + project;
+        String criteria = resource + "/criteria";
+        mvc.perform(post(resource + "/appointments/project-manager").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(relationshipBody(0, managerId)))
+                .andExpect(status().isOk());
+        String address = "withdrawal-recipient@example.invalid";
+        UUID recipientId = createActor("MEMBER", address);
+        MockHttpSession recipient = loginAddress(address);
+        mvc.perform(put(criteria).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"version":1,"title":"Withdrawable","measurement":"Measured","evidenceRequirement":"Report"}
+                        """)).andExpect(status().isOk());
+        UUID criterion = fixtures.queryForObject(
+                "SELECT criterion_id FROM public.project_acceptance_criteria WHERE project_id=?", UUID.class, project);
+        assertNotNull(criterion);
+        mvc.perform(put(resource + "/acceptance-recipient").session(manager).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(relationshipBody(2, recipientId)))
+                .andExpect(status().isOk());
+        mvc.perform(post(criteria + "/" + criterion + "/agreement").session(recipient).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(decisionBody(3, 1)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].agreementStatus").value("AGREED"));
+        verifyWithdrawalCommand(manager, recipient, resource, criterion);
+    }
+
+    private void verifyWithdrawalCommand(MockHttpSession manager, MockHttpSession recipient, String resource,
+            UUID criterion) throws Exception {
+        String remove = resource + "/criteria/" + criterion + "/remove";
+        String body = "{\"version\":4,\"reason\":\"Superseded requirement\"}";
+        mvc.perform(post(remove).session(recipient).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(remove).session(manager).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(remove).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("4", "3"))).andExpect(status().isConflict());
+        mvc.perform(post(remove).session(manager).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(5))
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(resource + "/criteria").session(recipient)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        assertEquals("Superseded requirement", fixtures.queryForObject(
+                "SELECT withdrawal_reason FROM public.project_acceptance_criteria WHERE criterion_id=?",
+                String.class, criterion));
+        assertEquals(1, fixtures.queryForObject(
+                "SELECT count(*) FROM public.project_acceptance_decision_history WHERE criterion_id=?",
+                Integer.class, criterion));
+        assertTrue(mvc.perform(get(resource + "/readiness").session(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString().contains("ACCEPTANCE_CRITERION_REQUIRED"));
     }
 
     private void verifyManagerReplacementHttp(MockHttpSession system, MockHttpSession admin,
@@ -1728,6 +1813,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 "SELECT public.epms_employee_initial_access_restricted(?)", Boolean.class, recipientId)));
         mvc.perform(get(criteria).session(recipient)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].agreementStatus").value("PENDING"));
+        mvc.perform(get(resource + "/setup-context").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientName").isNotEmpty());
         verifyHttpCriterionDecisions(manager, recipient, delivery, criteria, criterion);
         verifyScheduleRemovalHttp(manager, formerCreator, resource, project);
         verifyFinalizationHttp(system, manager, formerCreator, delivery, administrator, project, criterion);
@@ -2341,6 +2428,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
             MockHttpSession outsider, UUID project) throws Exception {
         String resource = "/api/projects/" + project;
         String start = resource + "/lifecycle/start";
+        verifyLifecycleWorkspaceHttp(system, manager, outsider, project);
+        verifySupportWorkspaceHttp(system, manager, outsider, project);
         long version = publicationVersion(project);
         String body = lifecycleReason(version);
         mvc.perform(post(start).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -2365,6 +2454,35 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyFinalAssuranceHttp(manager, outsider, project);
         mvc.perform(get(resource + "/operational").session(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.lifecycleStatus").value("IN_PROGRESS"));
+    }
+
+    private void verifySupportWorkspaceHttp(MockHttpSession system, MockHttpSession manager,
+            MockHttpSession outsider, UUID project) throws Exception {
+        String path = "/api/project-portfolio/" + project + "/support";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(publicationVersion(project)))
+                .andExpect(jsonPath("$.canCommunicate").value(true))
+                .andExpect(jsonPath("$.canUpload").value(true))
+                .andExpect(jsonPath("$.canReadCalendar").value(true))
+                .andExpect(jsonPath("$.canAdministerRetention").value(false))
+                .andExpect(jsonPath("$.management.length()").value(0));
+    }
+
+    private void verifyLifecycleWorkspaceHttp(MockHttpSession system, MockHttpSession manager,
+            MockHttpSession outsider, UUID project) throws Exception {
+        String path = "/api/projects/" + project + "/lifecycle-workspace";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(system)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(publicationVersion(project)))
+                .andExpect(jsonPath("$.status").value("PLANNED"))
+                .andExpect(jsonPath("$.canStart").value(true))
+                .andExpect(jsonPath("$.canCancel").value(false))
+                .andExpect(jsonPath("$.interim.length()").value(0));
     }
 
     private void verifyPositiveTaskTimeHttp(MockHttpSession manager, MockHttpSession outsider, UUID project)
@@ -2730,7 +2848,22 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(assign)).andExpect(status().isForbidden());
         mvc.perform(post(reviewPath + "/assign").session(pad).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(assign)).andExpect(status().isOk());
+        verifyInterimWorkspaceHttp(manager, pad, reviewer, project, review);
         verifyInterimFindingsHttp(manager, outsider, pad, reviewer, reviewPath, version + 2);
+    }
+
+    private void verifyInterimWorkspaceHttp(MockHttpSession manager, MockHttpSession pad,
+            MockHttpSession reviewer, UUID project, UUID review) throws Exception {
+        String path = "/api/projects/" + project + "/lifecycle-workspace";
+        mvc.perform(get(path).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.interim[0].id").value(review.toString()))
+                .andExpect(jsonPath("$.interim[0].canComplete").value(false));
+        mvc.perform(get(path).session(pad)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.interim[0].canAssign").value(true))
+                .andExpect(jsonPath("$.interim[0].canComplete").value(false));
+        mvc.perform(get(path).session(reviewer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.interim[0].canAssign").value(false))
+                .andExpect(jsonPath("$.interim[0].canComplete").value(true));
     }
 
     private void verifyInterimFindingsHttp(MockHttpSession manager, MockHttpSession outsider, MockHttpSession pad,
@@ -3053,6 +3186,17 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(path).session(outsider)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(path).param("limit", "101").session(manager)).andExpect(status().isBadRequest());
+        mvc.perform(get(path + "/capabilities").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canCreate").value(true));
+        mvc.perform(get(path + "/" + project + "/overview").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(project.toString()))
+                .andExpect(jsonPath("$.canReadOperational").value(true))
+                .andExpect(jsonPath("$.canReadDraft").value(false))
+                .andExpect(jsonPath("$.description").doesNotExist());
+        mvc.perform(get(path + "/" + project + "/overview").session(outsider))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/projects/assistant-projects").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
         mvc.perform(get(path + "/" + project + "/assurance").session(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.deliveryEvents").value(1))
                 .andExpect(jsonPath("$.deliveryHistory.trainingRecords").isNumber())

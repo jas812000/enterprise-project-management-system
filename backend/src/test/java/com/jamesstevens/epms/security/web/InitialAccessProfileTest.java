@@ -27,6 +27,20 @@ class InitialAccessProfileTest {
     }
 
     @Test
+    void allowsOnlyAssignedAssistantDiscoveryWithinRestrictedProjectAccess() {
+        assertTrue(AuthenticatedSessionValidationFilter.initialAccessAllowed(
+                "/api/projects/assistant-projects", "GET", OWNER));
+        assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(
+                "/api/projects/assistant-projects", "POST", OWNER));
+        assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(
+                "/api/project-portfolio", "GET", OWNER));
+        assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(
+                "/api/project-portfolio/" + OTHER + "/overview", "GET", OWNER));
+        assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(
+                "/api/projects/" + OTHER + "/setup", "PUT", OWNER));
+    }
+
+    @Test
     void permitsOwnSelfServiceButNeverManagementOrReviewWrites() {
         for (String path : new String[]{OWN + "/personal", OWN + "/photo", OWN + "/corrections",
                 "/api/employees/correction-inbox/" + OTHER + "/acknowledge"}) {

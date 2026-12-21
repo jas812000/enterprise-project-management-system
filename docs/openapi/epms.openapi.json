@@ -3,7 +3,7 @@
   "info": {
     "title": "EPMS API",
     "version": "1.0.0-draft",
-    "description": "Source-derived OpenAPI 3.1.1 contract for 242 documented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination. The employee assignment and Project Management Assistant additions are source-derived; reference requests are not additional runtime acceptance evidence."
+    "description": "Source-derived OpenAPI 3.1.1 contract for 250 documented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination. The employee assignment and Project Management Assistant additions are source-derived; reference requests are not additional runtime acceptance evidence. Eight additional Project workspace and criterion withdrawal operations are source-derived; new reference requests have not been independently executed."
   },
   "servers": [
     {
@@ -7464,7 +7464,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "48",
+          "line": "104",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -7496,7 +7496,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 48,
+            "line": 104,
             "handler": "create"
           },
           "javaMethodCandidates": [
@@ -7650,7 +7650,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "55",
+          "line": "111",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -7666,7 +7666,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 55,
+            "line": 111,
             "handler": "read"
           },
           "javaMethodCandidates": [
@@ -7813,7 +7813,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "60",
+          "line": "116",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -7849,7 +7849,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 60,
+            "line": 116,
             "handler": "save"
           },
           "javaMethodCandidates": [
@@ -7996,7 +7996,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "66",
+          "line": "122",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -8028,7 +8028,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 66,
+            "line": 122,
             "handler": "archive"
           },
           "javaMethodCandidates": [
@@ -8182,7 +8182,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "77",
+          "line": "133",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -8195,7 +8195,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 77,
+            "line": 133,
             "handler": "schedule"
           },
           "javaMethodCandidates": [
@@ -8349,7 +8349,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "82",
+          "line": "138",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -8378,7 +8378,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 82,
+            "line": 138,
             "handler": "saveSchedule"
           },
           "javaMethodCandidates": [
@@ -8454,7 +8454,7 @@
           "ProjectDraft"
         ],
         "summary": "Criteria",
-        "description": "Application operation implemented by ProjectDraftController.criteria. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_criteria (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_READ; additionally eligible delivery verifier or latest eligible designated recipient may read. Available in Pending Setup or finalized IN_REVIEW, DELIVERED, COMPLETED, or ON_HOLD with resume status IN_REVIEW or DELIVERED.",
+        "description": "Application operation implemented by ProjectDraftController.criteria. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_criteria (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_READ; additionally eligible delivery verifier or latest eligible designated recipient may read. Available in Pending Setup or finalized IN_REVIEW, DELIVERED, COMPLETED, or ON_HOLD with resume status IN_REVIEW or DELIVERED. V177 excludes withdrawn criteria from the active acceptance snapshot; historical records remain retained.",
         "security": [
           {
             "sessionCookie": []
@@ -8541,7 +8541,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "94",
+          "line": "150",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -8554,7 +8554,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 94,
+            "line": 150,
             "handler": "criteria"
           },
           "javaMethodCandidates": [
@@ -8615,7 +8615,7 @@
           "ProjectDraft"
         ],
         "summary": "Save criteria",
-        "description": "Application operation implemented by ProjectDraftController.saveCriteria. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_criteria (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_UPDATE; Pending Setup only; current project version required. Existing criterion required when updating.",
+        "description": "Application operation implemented by ProjectDraftController.saveCriteria. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_criteria (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Nonarchived Project; effective PM with the applicable permission, or eligible PROJECT_MANAGER draft creator before any permanent or acting management appointment and while no PM is appointed. PROJECT_UPDATE; Pending Setup only; current project version required. Existing criterion required when updating. V177 excludes withdrawn criteria from the active acceptance snapshot; historical records remain retained.",
         "security": [
           {
             "sessionCookie": []
@@ -8695,7 +8695,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "99",
+          "line": "155",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -8724,7 +8724,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 99,
+            "line": 155,
             "handler": "saveCriteria"
           },
           "javaMethodCandidates": [
@@ -8867,7 +8867,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "110",
+          "line": "172",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -8892,7 +8892,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 110,
+            "line": 172,
             "handler": "appointProjectManager"
           },
           "javaMethodCandidates": [
@@ -9054,7 +9054,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "117",
+          "line": "179",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -9079,7 +9079,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 117,
+            "line": 179,
             "handler": "replaceProjectManager"
           },
           "javaMethodCandidates": [
@@ -9232,7 +9232,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "124",
+          "line": "186",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -9257,7 +9257,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 124,
+            "line": 186,
             "handler": "appointPadManager"
           },
           "javaMethodCandidates": [
@@ -9586,7 +9586,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "131",
+          "line": "193",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -9611,7 +9611,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 131,
+            "line": 193,
             "handler": "allocateTeam"
           },
           "javaMethodCandidates": [
@@ -9693,7 +9693,7 @@
           "ProjectDraft"
         ],
         "summary": "Designate recipient",
-        "description": "Application operation implemented by ProjectDraftController.designateRecipient. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_acceptance_decision (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Effective PM with PROJECT_UPDATE designates recipient. Current nonnegative Project version required; successful decision increments version and records immutable recipient/criterion history. Returns the current acceptance snapshot. Available during Pending Setup, or when finalized IN_REVIEW (including ON_HOLD with saved IN_REVIEW status) and delivery approval exists. The new recipient must be currently eligible and differ from the existing recipient. No criterion revision or approval flag is accepted by this relationship request.",
+        "description": "Application operation implemented by ProjectDraftController.designateRecipient. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_acceptance_decision (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Effective PM with PROJECT_UPDATE designates recipient. Current nonnegative Project version required; successful decision increments version and records immutable recipient/criterion history. Returns the current acceptance snapshot. Available during Pending Setup, or when finalized IN_REVIEW (including ON_HOLD with saved IN_REVIEW status) and delivery approval exists. The new recipient must be currently eligible and differ from the existing recipient. No criterion revision or approval flag is accepted by this relationship request. V177 rechecks current recipient eligibility and excludes withdrawn criteria from decisions.",
         "security": [
           {
             "sessionCookie": []
@@ -9773,7 +9773,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "144",
+          "line": "206",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -9802,7 +9802,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 144,
+            "line": 206,
             "handler": "designateRecipient"
           },
           "javaMethodCandidates": [
@@ -9875,7 +9875,7 @@
           "ProjectDraft"
         ],
         "summary": "Agree criterion",
-        "description": "Application operation implemented by ProjectDraftController.agreeCriterion. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_acceptance_decision (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Only the currently designated eligible recipient may record agreement. Current nonnegative Project version required; successful decision increments version and records immutable recipient/criterion history. Returns the current acceptance snapshot. Available during Pending Setup, or when finalized IN_REVIEW (including ON_HOLD with saved IN_REVIEW status) and delivery approval exists. Criterion must belong to the Project; its current revision and explicit approval boolean required. Records AGREED or REJECTED.",
+        "description": "Application operation implemented by ProjectDraftController.agreeCriterion. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_acceptance_decision (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Only the currently designated eligible recipient may record agreement. Current nonnegative Project version required; successful decision increments version and records immutable recipient/criterion history. Returns the current acceptance snapshot. Available during Pending Setup, or when finalized IN_REVIEW (including ON_HOLD with saved IN_REVIEW status) and delivery approval exists. Criterion must belong to the Project; its current revision and explicit approval boolean required. Records AGREED or REJECTED. V177 rechecks current recipient eligibility and excludes withdrawn criteria from decisions.",
         "security": [
           {
             "sessionCookie": []
@@ -9964,7 +9964,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "151",
+          "line": "213",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -9993,7 +9993,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 151,
+            "line": 213,
             "handler": "agreeCriterion"
           },
           "javaMethodCandidates": [
@@ -10066,7 +10066,7 @@
           "ProjectDraft"
         ],
         "summary": "Verify criterion",
-        "description": "Application operation implemented by ProjectDraftController.verifyCriterion. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_acceptance_decision (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Eligible delivery verifier, distinct from the designated eligible recipient, records verification. Current nonnegative Project version required; successful decision increments version and records immutable recipient/criterion history. Returns the current acceptance snapshot. This command is restricted to Pending Setup; finalized operational verification uses the separate delivery command. Current eligible designated recipient must exist and be distinct from the delivery verifier. Current criterion revision and explicit approval boolean required; records VERIFIED or REJECTED.",
+        "description": "Application operation implemented by ProjectDraftController.verifyCriterion. Session CSRF token required for this unsafe HTTP method. Endpoint is conditionally enabled: @ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\"). The actual service and database enforce business rules and resource authorization. Response defined by protected SQL function epms_project_acceptance_decision (V111__protected_delivery_closeout_transitions.sql).  Protected policy (V111__protected_delivery_closeout_transitions.sql): Eligible delivery verifier, distinct from the designated eligible recipient, records verification. Current nonnegative Project version required; successful decision increments version and records immutable recipient/criterion history. Returns the current acceptance snapshot. This command is restricted to Pending Setup; finalized operational verification uses the separate delivery command. Current eligible designated recipient must exist and be distinct from the delivery verifier. Current criterion revision and explicit approval boolean required; records VERIFIED or REJECTED. V177 rechecks current recipient eligibility and excludes withdrawn criteria from decisions.",
         "security": [
           {
             "sessionCookie": []
@@ -10155,7 +10155,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "158",
+          "line": "220",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -10184,7 +10184,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 158,
+            "line": 220,
             "handler": "verifyCriterion"
           },
           "javaMethodCandidates": [
@@ -10346,7 +10346,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "165",
+          "line": "227",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -10375,7 +10375,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 165,
+            "line": 227,
             "handler": "removeScheduleItem"
           },
           "javaMethodCandidates": [
@@ -10538,7 +10538,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "174",
+          "line": "236",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -10558,7 +10558,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 174,
+            "line": 236,
             "handler": "readiness"
           },
           "javaMethodCandidates": [
@@ -10711,7 +10711,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "179",
+          "line": "241",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -10747,7 +10747,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 179,
+            "line": 241,
             "handler": "finalizeSetup"
           },
           "javaMethodCandidates": [
@@ -10907,7 +10907,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "184",
+          "line": "246",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -10935,7 +10935,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-            "line": 184,
+            "line": 246,
             "handler": "finalizedProject"
           },
           "javaMethodCandidates": [
@@ -13209,7 +13209,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "49",
+          "line": "56",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -13241,7 +13241,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 49,
+            "line": 56,
             "handler": "start"
           },
           "javaMethodCandidates": [
@@ -13380,7 +13380,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "54",
+          "line": "61",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -13405,7 +13405,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 54,
+            "line": 61,
             "handler": "hold"
           },
           "javaMethodCandidates": [
@@ -13544,7 +13544,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "60",
+          "line": "67",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -13569,7 +13569,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 60,
+            "line": 67,
             "handler": "resume"
           },
           "javaMethodCandidates": [
@@ -13708,7 +13708,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "65",
+          "line": "72",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -13733,7 +13733,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 65,
+            "line": 72,
             "handler": "cancel"
           },
           "javaMethodCandidates": [
@@ -13872,7 +13872,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "71",
+          "line": "78",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -13901,7 +13901,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 71,
+            "line": 78,
             "handler": "requestReview"
           },
           "javaMethodCandidates": [
@@ -14078,7 +14078,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "76",
+          "line": "83",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -14107,7 +14107,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 76,
+            "line": 83,
             "handler": "assignReview"
           },
           "javaMethodCandidates": [
@@ -14284,7 +14284,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "83",
+          "line": "90",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -14313,7 +14313,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 83,
+            "line": 90,
             "handler": "completeReview"
           },
           "javaMethodCandidates": [
@@ -14497,7 +14497,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "90",
+          "line": "97",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -14510,7 +14510,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 90,
+            "line": 97,
             "handler": "readReview"
           },
           "javaMethodCandidates": [
@@ -14696,7 +14696,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "127",
+          "line": "134",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -14725,7 +14725,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 127,
+            "line": 134,
             "handler": "followup"
           },
           "javaMethodCandidates": [
@@ -14903,7 +14903,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "133",
+          "line": "140",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -14917,7 +14917,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 133,
+            "line": 140,
             "handler": "readFollowups"
           },
           "javaMethodCandidates": [
@@ -15083,7 +15083,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "139",
+          "line": "146",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -15112,7 +15112,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 139,
+            "line": 146,
             "handler": "requestLifecycle"
           },
           "javaMethodCandidates": [
@@ -15269,7 +15269,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "152",
+          "line": "159",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -15282,7 +15282,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 152,
+            "line": 159,
             "handler": "readLifecycleRequests"
           },
           "javaMethodCandidates": [
@@ -15452,7 +15452,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "145",
+          "line": "152",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -15481,7 +15481,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 145,
+            "line": 152,
             "handler": "decideLifecycle"
           },
           "javaMethodCandidates": [
@@ -15638,7 +15638,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "158",
+          "line": "165",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -15667,7 +15667,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 158,
+            "line": 165,
             "handler": "reportBlocker"
           },
           "javaMethodCandidates": [
@@ -15824,7 +15824,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "169",
+          "line": "176",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -15837,7 +15837,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 169,
+            "line": 176,
             "handler": "readBlockers"
           },
           "javaMethodCandidates": [
@@ -16007,7 +16007,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-          "line": "163",
+          "line": "170",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -16036,7 +16036,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
-            "line": 163,
+            "line": 170,
             "handler": "actOnBlocker"
           },
           "javaMethodCandidates": [
@@ -18853,7 +18853,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "38",
+          "line": "48",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -18873,7 +18873,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 38,
+            "line": 48,
             "handler": "count"
           },
           "javaMethodCandidates": [
@@ -19153,7 +19153,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "43",
+          "line": "53",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -19166,7 +19166,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 43,
+            "line": 53,
             "handler": "autocomplete"
           },
           "javaMethodCandidates": [
@@ -19449,7 +19449,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "48",
+          "line": "58",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -19469,7 +19469,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 48,
+            "line": 58,
             "handler": "metrics"
           },
           "javaMethodCandidates": [
@@ -19749,7 +19749,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "53",
+          "line": "63",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -19762,7 +19762,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 53,
+            "line": 63,
             "handler": "summary"
           },
           "javaMethodCandidates": [
@@ -20045,7 +20045,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "58",
+          "line": "68",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -20061,7 +20061,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 58,
+            "line": 68,
             "handler": "export"
           },
           "javaMethodCandidates": [
@@ -20334,7 +20334,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "66",
+          "line": "76",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -20350,7 +20350,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 66,
+            "line": 76,
             "handler": "excel"
           },
           "javaMethodCandidates": [
@@ -20628,7 +20628,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "71",
+          "line": "81",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -20644,7 +20644,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 71,
+            "line": 81,
             "handler": "pdf"
           },
           "javaMethodCandidates": [
@@ -20839,7 +20839,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "85",
+          "line": "100",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -20852,7 +20852,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 85,
+            "line": 100,
             "handler": "report"
           },
           "javaMethodCandidates": [
@@ -21089,7 +21089,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "90",
+          "line": "105",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -21113,7 +21113,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 90,
+            "line": 105,
             "handler": "calendar"
           },
           "javaMethodCandidates": [
@@ -21330,7 +21330,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "95",
+          "line": "110",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -21343,7 +21343,7 @@
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-            "line": 95,
+            "line": 110,
             "handler": "workload"
           },
           "javaMethodCandidates": [
@@ -37317,7 +37317,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "55",
+          "line": "70",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -37394,7 +37394,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "60",
+          "line": "82",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -37459,7 +37459,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "65",
+          "line": "87",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -37537,7 +37537,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "71",
+          "line": "93",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -37611,7 +37611,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
-          "line": "76",
+          "line": "98",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -37633,6 +37633,1105 @@
           "tokenField": "token",
           "refreshAfterLogin": true
         }
+      }
+    },
+    "/api/projects/{id}/setup-context": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer"
+                    },
+                    "canAppointPm": {
+                      "type": "boolean"
+                    },
+                    "canAppointPad": {
+                      "type": "boolean"
+                    },
+                    "canAllocateDevelopment": {
+                      "type": "boolean"
+                    },
+                    "canAllocatePad": {
+                      "type": "boolean"
+                    },
+                    "canManage": {
+                      "type": "boolean"
+                    },
+                    "canReviewProposals": {
+                      "type": "boolean"
+                    },
+                    "canEdit": {
+                      "type": "boolean"
+                    },
+                    "canRead": {
+                      "type": "boolean"
+                    },
+                    "canAgree": {
+                      "type": "boolean"
+                    },
+                    "canVerify": {
+                      "type": "boolean"
+                    },
+                    "pmId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "padAssignmentId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pmName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "padName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recipientName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "function": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "function"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "canAppointPm",
+                    "canAppointPad",
+                    "canAllocateDevelopment",
+                    "canAllocatePad",
+                    "canManage",
+                    "canReviewProposals",
+                    "canEdit",
+                    "canRead",
+                    "canAgree",
+                    "canVerify",
+                    "pmId",
+                    "padAssignmentId",
+                    "pmName",
+                    "padName",
+                    "recipientName",
+                    "teams"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectDraftController_setupContext",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Setup context",
+        "description": "Scoped setup capabilities and current relationships. Session authentication applies.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "57",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ]
+      }
+    },
+    "/api/projects/{id}/setup-options": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "assigned": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "assigned"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectDraftController_setupOptions",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Setup options",
+        "description": "Eligible candidates within the requested setup scope; pages contain at most 20 candidates. Session authentication applies.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PM",
+                "PAD",
+                "TEAM",
+                "RECIPIENT",
+                "ASSISTANT"
+              ]
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "62",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ]
+      }
+    },
+    "/api/projects/assistant-projects": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "projectId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "startDate": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endDate": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "projectId",
+                          "name",
+                          "status",
+                          "startDate",
+                          "endDate"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "projects",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectDraftController_assistantDirectory",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Assistant directory",
+        "description": "Assigned assistant projects only; no general portfolio access. Session authentication applies.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "maximum": 10000
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "75",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ]
+      }
+    },
+    "/api/projects/{id}/criteria/{criterionId}/remove": {
+      "post": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAcceptanceSnapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectDraftController_removeCriterion",
+        "tags": [
+          "ProjectDraft"
+        ],
+        "summary": "Remove criterion",
+        "description": "Withdraw an active draft criterion using the current project version and a reason. Prior decisions and evidence are retained; withdrawn criteria are excluded from the active snapshot. Session authentication applies. Fresh CSRF token required.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "criterionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectDraftController.java",
+          "line": "161",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDraftController_ArchiveRequest"
+              }
+            }
+          }
+        },
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        }
+      }
+    },
+    "/api/projects/{id}/lifecycle-workspace": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Scoped lifecycle capabilities, review histories, blockers, delivery and eligible options; nested projections are not exhaustively specified."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectLifecycleController_workspace",
+        "tags": [
+          "ProjectLifecycle"
+        ],
+        "summary": "Workspace",
+        "description": "Scoped lifecycle workspace; server rechecks authorization on every command. Session authentication applies.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectLifecycleController.java",
+          "line": "51",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ]
+      }
+    },
+    "/api/project-portfolio/capabilities": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "canCreate": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "canCreate"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectPortfolioController_workspaceCapabilities",
+        "tags": [
+          "ProjectPortfolio"
+        ],
+        "summary": "Workspace capabilities",
+        "description": "Current actor project creation capability. Session authentication applies.",
+        "parameters": [],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
+          "line": "38",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ]
+      }
+    },
+    "/api/project-portfolio/{projectId}/overview": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "startDate": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "endDate": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canReadDraft": {
+                      "type": "boolean"
+                    },
+                    "canEditDraft": {
+                      "type": "boolean"
+                    },
+                    "canReadOperational": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "name",
+                    "status",
+                    "startDate",
+                    "endDate",
+                    "canReadDraft",
+                    "canEditDraft",
+                    "canReadOperational"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectPortfolioController_workspaceOverview",
+        "tags": [
+          "ProjectPortfolio"
+        ],
+        "summary": "Workspace overview",
+        "description": "Scoped project overview and draft/operational read capabilities. Session authentication applies.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
+          "line": "43",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ]
+      }
+    },
+    "/api/project-portfolio/{projectId}/support": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful handler response (verify in isolated runtime).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Scoped support capabilities, management, team and communication options; nested projections are not exhaustively specified."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "403": {
+            "description": "CSRF validation or access denied; response may differ by filter or handler."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "ProjectPortfolioController_supportWorkspace",
+        "tags": [
+          "ProjectPortfolio"
+        ],
+        "summary": "Support workspace",
+        "description": "Scoped project support workspace; capabilities do not grant independent command authority. Session authentication applies.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
+          "line": "95",
+          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+        },
+        "x-verification-pending": [
+          "Independent reference request execution and exhaustive response/denial variants remain unverified."
+        ]
       }
     }
   },

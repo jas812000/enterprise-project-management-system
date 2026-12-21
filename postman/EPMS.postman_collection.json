@@ -13184,6 +13184,159 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Project workspace — disposable fixture reference only",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get(\"allowReferenceRequests\") !== \"I_HAVE_VERIFIED_ISOLATED_TEST_DATA\" || pm.variables.get(\"referenceRequestName\") !== pm.info.requestName) { pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "Setup context",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{gProjectId}}/setup-context",
+            "description": "Scoped setup capabilities and current relationships. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Setup options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{gProjectId}}/setup-options?kind=PM&query=&offset=0",
+            "description": "Eligible candidates within the requested setup scope; pages contain at most 20 candidates. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Assistant directory",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/assistant-projects?limit=20&offset=0",
+            "description": "Assigned assistant projects only; no general portfolio access. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Remove criterion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{gProjectId}}/criteria/{{gCriterionId}}/remove",
+            "description": "Withdraw an active draft criterion using the current project version and a reason. Prior decisions and evidence are retained; withdrawn criteria are excluded from the active snapshot. Verified disposable fixture and explicit per-request opt-in required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"version\": {{gProjectVersion}}, \"reason\": \"Disposable fixture criterion withdrawal\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Workspace",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{gProjectId}}/lifecycle-workspace",
+            "description": "Scoped lifecycle workspace; server rechecks authorization on every command. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Workspace capabilities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/project-portfolio/capabilities",
+            "description": "Current actor project creation capability. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Workspace overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/project-portfolio/{{gProjectId}}/overview",
+            "description": "Scoped project overview and draft/operational read capabilities. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Support workspace",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/project-portfolio/{{gProjectId}}/support",
+            "description": "Scoped project support workspace; capabilities do not grant independent command authority. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "variable": [

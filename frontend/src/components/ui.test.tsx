@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { Button } from './ui';
+import { Button, Status } from './ui';
 
 it('uses explicit action intents without changing native submit semantics', () => {
   render(<><Button type="submit">Save</Button><Button intent="secondary">Cancel</Button><Button intent="success">Approve</Button><Button intent="danger">Reject</Button><Button intent="warning">Suspend</Button></>);
@@ -32,4 +32,19 @@ it('shows saved only after explicit confirmation and blocks pending duplicates',
   expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('data-state', 'saved');
   rerender(<Button onClick={click}>Save</Button>);
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+it('assigns each shared feedback tone and preserves live-region semantics', () => {
+  render(<><Status error>Duplicate project</Status><Status warning>Setup incomplete</Status><Status success>Draft saved</Status><Status>No teams allocated</Status></>);
+  for (const [message, tone, role] of [
+    ['Duplicate project', 'error', 'alert'],
+    ['Setup incomplete', 'warning', 'alert'],
+    ['Draft saved', 'success', 'status'],
+    ['No teams allocated', 'neutral', 'status'],
+  ]) {
+    const feedback = screen.getByText(message);
+    expect(feedback).toHaveClass('epms-feedback');
+    expect(feedback).toHaveAttribute('data-tone', tone);
+    expect(feedback).toHaveAttribute('role', role);
+  }
 });

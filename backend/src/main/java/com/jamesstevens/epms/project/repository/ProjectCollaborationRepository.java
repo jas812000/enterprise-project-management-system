@@ -109,6 +109,18 @@ public class ProjectCollaborationRepository {
                 query.teamId(), query.sort(), query.limit(), query.offset());
     }
 
+    public String workspaceCapabilities(UUID actor) {
+        return jdbc.queryForObject("SELECT public.epms_project_workspace_capabilities(?)", String.class, actor);
+    }
+
+    public String workspaceOverview(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_workspace_overview(?,?)", String.class, actor, project);
+    }
+
+    public String supportWorkspace(UUID actor, UUID project) {
+        return jdbc.queryForObject("SELECT public.epms_project_support_workspace(?,?)", String.class, actor, project);
+    }
+
     public String assuranceReport(UUID actor, UUID project) {
         return jdbc.queryForObject("SELECT public.epms_project_assurance_report(?,?)", String.class, actor, project);
     }

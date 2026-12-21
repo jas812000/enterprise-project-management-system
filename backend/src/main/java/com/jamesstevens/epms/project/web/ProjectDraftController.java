@@ -11,7 +11,9 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -51,9 +54,29 @@ public class ProjectDraftController {
     public record AssistantDecision(@NotNull Boolean approved,
                                     @NotBlank @Size(max = 500) String reason) implements ProjectStrictRequest { }
 
+    @GetMapping(value = "/{id}/setup-context", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> setupContext(@PathVariable("id") UUID project) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(drafts.setupContext(project));
+    }
+
+    @GetMapping(value = "/{id}/setup-options", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> setupOptions(@PathVariable("id") UUID project,
+            @RequestParam("kind") String kind, @RequestParam(name = "query", defaultValue = "") String query,
+            @RequestParam(name = "offset", defaultValue = "0") int offset) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(drafts.setupOptions(project, kind, query, offset));
+    }
+
     @PostMapping("/{id}/assistant-assignments")
     public UUID assistantAssign(@PathVariable("id") UUID projectId, @Valid @RequestBody AssistantAssignment request) {
         return drafts.assistantAssign(projectId, request.employeeId(), request.enabled(), request.reason());
+    }
+
+    @GetMapping(value = "/assistant-projects", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> assistantDirectory(@RequestParam(name = "limit", defaultValue = "50") int limit,
+                                                       @RequestParam(name = "offset", defaultValue = "0") int offset) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_JSON).body(drafts.assistantDirectory(limit, offset));
     }
 
     @GetMapping(value = "/{id}/assistant-project", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -133,6 +156,12 @@ public class ProjectDraftController {
     public String saveCriteria(@PathVariable("id") UUID projectId, @Valid @RequestBody CriteriaRequest request) {
         return drafts.criteria("SAVE", projectId, request.version(), request.criterionId(), request.title(),
                 request.measurement(), request.evidenceRequirement());
+    }
+
+    @PostMapping(value = "/{id}/criteria/{criterionId}/remove", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String removeCriterion(@PathVariable("id") UUID projectId, @PathVariable("criterionId") UUID criterionId,
+                                  @Valid @RequestBody ArchiveRequest request) {
+        return drafts.criteria("REMOVE", projectId, request.version(), criterionId, request.reason(), null, null);
     }
 
     public record RelationshipRequest(@NotNull @Min(0) Long version, @NotNull UUID targetId,

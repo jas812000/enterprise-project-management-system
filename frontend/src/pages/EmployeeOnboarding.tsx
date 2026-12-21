@@ -114,6 +114,6 @@ export function AddEmployee({ options, cancel, saved }: { options: OnboardingOpt
         <Field id="employee-reason" name="reason" label="Provisioning Reason" required maxLength={500} />
         <div className="employee-form-actions"><Button intent="primary" pending={busy} type="submit">{busy ? 'Creating Employee…' : 'Create Employee'}</Button><Button intent="secondary" onClick={cancel}>Cancel</Button></div>
       </section>
-    </fieldset></form>{error && <p role="status">Employee creation has not been confirmed.</p>}
+    </fieldset></form>{error && <p className="epms-feedback" data-tone="warning" role="status">Employee creation has not been confirmed.</p>}
   </section>;
 }

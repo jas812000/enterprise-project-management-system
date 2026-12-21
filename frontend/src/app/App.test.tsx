@@ -21,6 +21,7 @@ function showWithWorkspace(allowed: boolean, security: SecurityProfile | null, p
   const fetcher = vi.fn(); responses.forEach(response => fetcher.mockResolvedValueOnce(response));
   // Background workspace reads must not consume authentication or business API responses.
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/projects/assistant-projects?')) return Promise.resolve(json({ total: 0, projects: [] }));
     if (url === '/api/employees/me') {
       return Promise.resolve(security === null ? json({}, 403) : json({
         ...identity, employeeNumber: null, departmentId: null, departmentName: null,
@@ -340,11 +341,14 @@ it('restricts a newly provisioned employee to personal account access', async ()
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/', '/notifications', '/settings', '/about']);
   expect(await screen.findByText(/Operational access is available after an authorized assignment/)).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Assigned Projects' })).toBeVisible();
+  expect(await screen.findByText('No authorized projects on this page.')).toBeVisible();
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(expect.stringContaining('/api/project-portfolio'), expect.anything());
   expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/employees/me', expect.anything());
   await userEvent.setup().click(screen.getByRole('button', { name: 'Account menu' }));
   expect(screen.getByRole('link', { name: 'My Profile' })).toHaveAttribute('href', '/profile');
 });
-it.each(['/organization', '/employees', '/teams', '/teams/fixture', '/cybersecurity', '/security-audit', '/security-restrictions', '/account-recovery'])('blocks restricted direct route %s', async path => {
+it.each(['/organization', '/employees', '/teams', '/teams/fixture', '/projects', '/projects/assigned', '/projects/11111111-1111-1111-1111-111111111111', '/cybersecurity', '/security-audit', '/security-restrictions', '/account-recovery'])('blocks restricted direct route %s', async path => {
   show(path, json({ ...identity, initialAccessRestricted: true }));
   expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeVisible();
 });
@@ -363,4 +367,15 @@ it('allows restricted employees to open only their own profile without directory
   expect(await screen.findByText('Test User', { selector: 'h2' })).toBeVisible();
   expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/employees/me', expect.objectContaining({ method: 'GET' }));
   expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/employees?search=&offset=0&limit=1', expect.anything());
+});
+
+it('exposes Projects navigation and protects the project workspace during initial access', async () => {
+  show('/', json(identity));
+  expect(await screen.findByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/projects');
+  const home = screen.getByRole('link', { name: 'Home' });
+  home.focus();
+  await userEvent.tab();
+  expect(screen.getByRole('link', { name: 'Organization' })).toHaveFocus();
+  await userEvent.tab({ shift: true });
+  expect(home).toHaveFocus();
 });

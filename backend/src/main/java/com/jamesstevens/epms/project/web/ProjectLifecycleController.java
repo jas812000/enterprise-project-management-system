@@ -10,7 +10,9 @@ import jakarta.validation.constraints.Size;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,6 +47,11 @@ public class ProjectLifecycleController {
     public record FindingsRequest(@NotNull @Min(0) Long version, @NotBlank @Size(max = 500) String findings,
                                    @NotBlank @Size(max = 500) String recommendations)
             implements ProjectStrictRequest { }
+
+    @GetMapping(value = "/lifecycle-workspace", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> workspace(@PathVariable("id") UUID project) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.workspace(project));
+    }
 
     @PostMapping("/lifecycle/start")
     public VersionResult start(@PathVariable("id") UUID project, @Valid @RequestBody ReasonRequest request) {
