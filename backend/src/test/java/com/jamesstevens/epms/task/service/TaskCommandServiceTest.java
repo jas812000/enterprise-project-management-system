@@ -114,6 +114,14 @@ class TaskCommandServiceTest {
     }
 
     @Test
+    void reviewerHistoryForwardsActorAndRejectsDeniedResult() {
+        authenticate(true, false);
+        when(commands.reviewerHistory(actor, project, task, 20, 0)).thenReturn("{}").thenReturn(null);
+        assertEquals("{}", service.reviewerHistory(project, task, 20, 0));
+        assertThrows(AccessDeniedException.class, () -> service.reviewerHistory(project, task, 20, 0));
+    }
+
+    @Test
     void createTimeForwardsActorAndRejectsDeniedResult() {
         authenticate(true, false);
         when(commands.createTime(actor, project, task, new TaskCommands.TimeCreate(date, 30,

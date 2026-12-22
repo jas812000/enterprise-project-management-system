@@ -34,6 +34,11 @@ public class ProjectNotificationController {
         return privateResponse(service.updatePreferences(enabled));
     }
 
+    @GetMapping("/unread")
+    public ResponseEntity<String> unread() {
+        return privateResponse(service.unread());
+    }
+
     @GetMapping
     public ResponseEntity<String> inbox(@RequestParam(name = "limit", defaultValue = "50") int limit,
                                         @RequestParam(name = "offset", defaultValue = "0") int offset) {

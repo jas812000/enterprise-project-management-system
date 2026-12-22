@@ -8,6 +8,15 @@ import static com.jamesstevens.epms.security.web.SessionDeadlinePolicy.*;
 class SessionDeadlinePolicyTest {
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
 
+    @Test void rollingBrowserSessionRequiresRecentActivityAndKeepsAbsoluteLimit() {
+        assertEquals(Result.VALID, evaluate(START.plusSeconds(1900), START, START,
+                START.plusSeconds(1200), true));
+        assertEquals(Result.IDLE_EXPIRED, evaluate(START.plusSeconds(3000), START, START,
+                START.plusSeconds(1200), true));
+        assertEquals(Result.ABSOLUTE_EXPIRED, evaluate(START.plus(ABSOLUTE_LIMIT), START, START,
+                START.plus(ABSOLUTE_LIMIT).minusSeconds(1), true));
+    }
+
     @Test void validJustBeforeAuthenticationDeadline() {
         assertEquals(Result.VALID, evaluate(START.plusSeconds(899), START, START, START));
     }

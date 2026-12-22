@@ -15,9 +15,14 @@ public final class SessionDeadlinePolicy {
     private SessionDeadlinePolicy() { }
 
     /** Expiration is inclusive: a deadline is expired at its exact instant. */
-    @SuppressWarnings("PMD.OnlyOneReturn") // Ordered deadline checks preserve first-expired precedence.
     public static Result evaluate(Instant now, Instant sessionCreated,
             Instant authenticatedAt, Instant lastActivityAt) {
+        return evaluate(now, sessionCreated, authenticatedAt, lastActivityAt, false);
+    }
+
+    @SuppressWarnings("PMD.OnlyOneReturn") // Preserve first-expired precedence.
+    public static Result evaluate(Instant now, Instant sessionCreated,
+            Instant authenticatedAt, Instant lastActivityAt, boolean rolling) {
         Objects.requireNonNull(now, "now");
         Objects.requireNonNull(sessionCreated, "sessionCreated");
         Objects.requireNonNull(authenticatedAt, "authenticatedAt");
@@ -33,7 +38,7 @@ public final class SessionDeadlinePolicy {
         if (!now.isBefore(lastActivityAt.plus(IDLE_LIMIT))) {
             return Result.IDLE_EXPIRED;
         }
-        if (!now.isBefore(authenticatedAt.plus(AUTHENTICATION_VALIDITY))) {
+        if (!rolling && !now.isBefore(authenticatedAt.plus(AUTHENTICATION_VALIDITY))) {
             return Result.REAUTHENTICATION_REQUIRED;
         }
         return Result.VALID;

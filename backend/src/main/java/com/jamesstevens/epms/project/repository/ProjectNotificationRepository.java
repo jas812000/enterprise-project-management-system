@@ -26,6 +26,10 @@ public class ProjectNotificationRepository {
                 String.class, actor, enabled, true);
     }
 
+    public String unread(UUID actor) {
+        return jdbc.queryForObject("SELECT public.epms_project_notification_unread(?)", String.class, actor);
+    }
+
     public String inbox(UUID actor, int limit, int offset) {
         return jdbc.queryForObject("SELECT public.epms_project_notification_inbox(?,?,?)",
                 String.class, actor, limit, offset);

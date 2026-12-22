@@ -2504,6 +2504,7 @@ class ProjectCommandIntegrationTest {
             verifyAssignmentCommands(c, project, manager, securityAdmin, lead, member, task);
             assertNotNull(scalar(c, "SELECT public.epms_task_assignment(?,?,?,?,?,?,?)",
                     lead, "ASSIGN", project, prerequisite, 0L, member, null));
+            verifyMemberWorkspace(c, member, project, task);
             verifyDependencyCommands(c, project, manager, securityAdmin, task, prerequisite);
             verifyTaskReadAndDependencyRemoval(c, project, manager, securityAdmin, task, prerequisite);
             execute(c, "RESET ROLE");
@@ -2524,6 +2525,20 @@ class ProjectCommandIntegrationTest {
             c.rollback();
             c.setAutoCommit(true);
         }
+    }
+
+    private static void verifyMemberWorkspace(Connection c, UUID member, UUID project, UUID task)
+            throws SQLException {
+        assertNull(scalar(c, "SELECT public.epms_browser_policy(?,?)", member, 10));
+        assertTrue(flag(c, """
+                SELECT jsonb_array_length(h->'statuses') > 0
+                  AND NOT (h->>'canReview')::boolean
+                  AND jsonb_array_length(h->'assignments') = 2
+                  AND h->'assignments'->0->>'end_comment' IS NULL
+                  AND h->'assignments'->0->>'end_reason_code' IS NULL
+                  AND h->'statuses'->0->>'new_status_code' = 'TO_DO'
+                FROM (SELECT public.epms_task_history(?,?,?)::jsonb AS h) AS events
+                """, member, project, task));
     }
 
     private static void verifyTaskReadAndDependencyRemoval(Connection c, UUID project, UUID manager,
@@ -2905,10 +2920,35 @@ class ProjectCommandIntegrationTest {
         assertNotNull(scalar(c, TASK_TRANSITION, a.member(), a.project(), task, "SUBMIT", 2L, null, null));
         assertNotNull(scalar(c, TASK_TRANSITION, reviewer, a.project(), task, "RETURN", 3L, null, "Correct"));
         assertNotNull(scalar(c, delegation, a.lead(), a.project(), participation, "REVOKE", reviewer, "End review"));
+        verifyReviewerAccessHistory(c, a, participation, reviewer);
         assertNotNull(scalar(c, TASK_TRANSITION, a.member(), a.project(), task, "RESTART", 4L, null, null));
         assertNotNull(scalar(c, TASK_TRANSITION, a.member(), a.project(), task, "SUBMIT", 5L, null, null));
         assertNull(scalar(c, TASK_TRANSITION, reviewer, a.project(), task, "APPROVE", 6L, null, null));
         verifyTaskAssignmentLoss(c, a, team, reviewer, task);
+    }
+
+    private static void verifyReviewerAccessHistory(Connection c, TaskLifecycleActors a, UUID participation,
+            UUID reviewer) throws SQLException {
+        String history = "SELECT public.epms_task_reviewer_history(?,?,?,?,?)";
+        assertNull(scalar(c, history, a.member(), a.project(), participation, 20, 0));
+        assertNull(scalar(c, history, reviewer, a.project(), participation, 20, 0));
+        assertNull(scalar(c, history, a.manager(), a.project(), UUID.randomUUID(), 20, 0));
+        assertTrue(flag(c, """
+                SELECT h->>'total'='2' AND h->'events'->0->>'operation_code'='REVOKE'
+                  AND h->'events'->0->>'reason'='End review'
+                  AND h->'events'->0->>'reviewer_name' IS NOT NULL
+                  AND h->'events'->0->>'actor_name' IS NOT NULL
+                FROM (SELECT public.epms_task_reviewer_history(?,?,?,?,?)::jsonb AS h) q
+                """, a.lead(), a.project(), participation, 1, 0));
+        assertTrue(flag(c, """
+                SELECT h->'events'->0->>'operation_code'='GRANT'
+                  AND h->'events'->0->>'reason'='Review work'
+                FROM (SELECT public.epms_task_reviewer_history(?,?,?,?,?)::jsonb AS h) q
+                """, a.manager(), a.project(), participation, 1, 1));
+        assertFalse(flag(c, "SELECT has_table_privilege(current_user, "
+                + "'public.task_reviewer_delegation_history','SELECT')"));
+        assertNull(scalar(c, "SELECT public.epms_task_reviewer_command(?,?,?,?,?,?)",
+                a.manager(), a.project(), participation, "GRANT", reviewer, "Denied"));
     }
 
     private static void verifyTaskAssignmentLoss(Connection c, TaskLifecycleActors a, UUID team, UUID replacement,
@@ -3051,6 +3091,14 @@ class ProjectCommandIntegrationTest {
                 SELECT count(*)=0 FROM public.project_notifications WHERE source_kind='TASK_EVENT'
                 AND source_id=? AND recipient_user_id=?
                 """, event, a.securityAdmin()));
+        execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        assertTrue(flag(c, """
+                SELECT (public.epms_project_notification_unread(?)::jsonb->>'unread')::int > 0
+                """, a.member()));
+        assertTrue(flag(c, """
+                SELECT (public.epms_project_notification_unread(?)::jsonb->>'unread')::int = 0
+                """, a.securityAdmin()));
+        execute(c, "RESET ROLE");
     }
 
     private static void verifyTaskTimeAndCollaboration(Connection c, TaskLifecycleActors a, UUID task)

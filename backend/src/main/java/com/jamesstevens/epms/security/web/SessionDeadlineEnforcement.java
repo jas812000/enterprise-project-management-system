@@ -12,9 +12,14 @@ final class SessionDeadlineEnforcement {
 
     private SessionDeadlineEnforcement() { }
 
-    @SuppressWarnings({"PMD.CommentDefaultAccessModifier", "PMD.OnlyOneReturn"})
-    // Package-private security helper; early returns fail closed on malformed session state.
+    @SuppressWarnings("PMD.CommentDefaultAccessModifier")
+    // Package-private helper for sessions requiring fresh authentication.
     static boolean isWithinDeadlines(HttpSession session, Instant now) {
+        return isWithinDeadlines(session, now, false);
+    }
+
+    @SuppressWarnings({"PMD.CommentDefaultAccessModifier", "PMD.OnlyOneReturn"})
+    static boolean isWithinDeadlines(HttpSession session, Instant now, boolean rolling) {
         Objects.requireNonNull(session);
         Objects.requireNonNull(now);
         Object started = session.getAttribute(START);
@@ -26,7 +31,7 @@ final class SessionDeadlineEnforcement {
         }
         try {
             return SessionDeadlinePolicy.evaluate(now, Instant.ofEpochMilli(start),
-                    Instant.ofEpochMilli(auth), Instant.ofEpochMilli(last))
+                    Instant.ofEpochMilli(auth), Instant.ofEpochMilli(last), rolling)
                     == SessionDeadlinePolicy.Result.VALID;
         } catch (IllegalArgumentException | ArithmeticException exception) {
             return false;

@@ -132,3 +132,9 @@ Never permanently elevate application or migration roles for convenience.
 ### Consolidated migration preflight
 
 The dry run reports all detected role/schema and membership boundary violations together before blocking migration. Missing roles are reported separately. Review and reconcile each finding using the authorized provisioning procedure; the utility never automatically revokes pre-existing privileges.
+
+### Browser session and task workspace migrations (V178–V180)
+
+V178 introduces the organization inactivity policy and audit table, protected browser activity, and scoped Task board/history projections. V179 adds recovery classification, corrective deficiency discovery and a protected unread notification count. V180 adds protected reviewer delegation history and a scoped reviewer-management capability; it does not add a table.
+
+Use the existing recovery, isolated restore/rehearsal, migration-owner elevation (when required), cleanup and live audit procedure. V178 requires the auth and RBAC function owners and V179–V180 require the RBAC function owner as recorded in the checked migration prerequisites. Existing source migrations are immutable. Application startup does not migrate the persistent database.

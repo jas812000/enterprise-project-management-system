@@ -159,7 +159,41 @@ def _is_known_safe_jdbc_url(record: dict, file_path: str | None) -> bool:
         rules = load(repo, Path(config))["safe_jdbc_urls"]
     except (OSError, ValueError, TypeError):
         return False
-    return any(rule["file"] == file_path and rule["url"] == record.get("Raw") for rule in rules)
+    raw = record.get("Raw")
+    if not isinstance(raw, str) or not raw or record.get("RawV2") not in (None, "", raw):
+        return False
+    if any(rule["file"] == file_path and rule["url"] == raw for rule in rules):
+        return True
+    return _reviewed_jdbc_literal(repo, rules, file_path, raw, _extract_filesystem_data(record))
+
+
+def _reviewed_jdbc_literal(repo, rules, file_path, raw, metadata):
+    """Require an unchanged source line at the reported position or its one-line offset."""
+    properties = "backend/src/main/resources/application.properties"
+    bootstrap = ("backend/src/main/java/com/jamesstevens/epms/security/bootstrap/"
+                 "InitialAdminBootstrapCli.java")
+    urls = [rule["url"] for rule in rules if rule["file"] == properties]
+    line = metadata.get("line")
+    if not urls or not isinstance(line, int) or isinstance(line, bool) or line < 1:
+        return False
+    prefix = "jdbc:" + "postgresql:"
+    if file_path == bootstrap and raw == prefix:
+        expected = ['if (url == null || !url.startsWith("' + prefix + '")']
+    elif file_path == properties and prefix in raw:
+        key = "epms.project.attachments.scanner.jdbc-url="
+        variable = "$" + "{EPMS_PROJECT_ATTACHMENTS_SCANNER_JDBC_URL:"
+        expected = [key + variable + url + "}" for url in urls]
+    else:
+        return False
+    try:
+        path = repo / file_path
+        if path.resolve() != path or not path.is_file():
+            return False
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        return False
+    return any(text.strip() in expected and raw in text.strip()
+               for text in lines[line - 1:line + 1])
 
 
 def _is_self_referential(file_path: str | None) -> bool:

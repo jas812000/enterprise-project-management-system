@@ -1,3 +1,4 @@
+import { IdleSettings } from "../components/SessionClock";
 import { Routes, Route, Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AppearanceProvider, AppearanceSettings } from '../appearance/Appearance';
 import { BrandLogo } from '../appearance/Branding';
@@ -31,7 +32,7 @@ function Protected() {
 function SettingsWorkspace() {
   const { session } = useSession();
   const restricted = session.kind === 'authenticated' && session.user.initialAccessRestricted;
-  return <><AppearanceSettings /><section className="panel"><h2>Account Security</h2>
+  return <><AppearanceSettings /><IdleSettings /><section className="panel"><h2>Account Security</h2>
     <Link className="team-navigation-button" to="/change-password">Change Password</Link>
     {restricted && <OwnWorkEmailVerification owner={session.user.userId} />}</section>
     {!restricted && <RecoveryAdministration />}</>;

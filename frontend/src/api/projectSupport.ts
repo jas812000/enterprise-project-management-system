@@ -17,7 +17,7 @@ export type Retention = { held: boolean; eligibleAt: string | null; status: stri
 export type Communication = { eventId: string; authorId: string; body: string; occurredAt: string; previousId?: string; replyToId?: string; correctionReason?: string; read?: boolean; archived?: boolean; scope?: string };
 export type CalendarItem = { item_id: string; operation_code: string; project_version: number; title: string; kind: string; scheduled_on: string; scheduled_at?: string; zone_name?: string; reminder_minutes?: number[] };
 export type Calendar = { version: number; history: CalendarItem[]; milestones: { item_id: string; title: string; due_date: string }[] };
-export type Notice = { notificationId: string; projectId: string | null; eventCode: string; severity: string; deliveredAt: string; readAt: string | null; acknowledgedAt: string | null };
+export type Notice = { notificationId: string; taskId?: string | null; projectId: string | null; eventCode: string; severity: string; deliveredAt: string; readAt: string | null; acknowledgedAt: string | null };
 export type DispatchFailure = { sourceKind: string; sourceId: string; eventCode: string; outcome: string; attemptedAt: string };
 const project = (id: string) => '/api/projects/' + encodeURIComponent(id);
 export const portfolioPath = '/api/project-portfolio';
@@ -39,6 +39,7 @@ export const supportApi = {
   timezone: (signal?: AbortSignal) => request<{timezone: string|null}>('/api/project-calendar-settings',{signal}),
   setTimezone: (timezone:string) => post('/api/project-calendar-settings',{timezone}),
   assurance: (id:string,signal?:AbortSignal) => request<Record<string,number|string>>(portfolioPath+'/'+encodeURIComponent(id)+'/assurance',{signal}),
+  unreadNotices: (signal?:AbortSignal) => request<{unread:number}>('/api/project-notifications/unread',{signal}),
   notices: (offset:number,signal?:AbortSignal) => request<Notice[]>('/api/project-notifications?limit=20&offset='+offset,{signal}),
   receipt: (id:string,action:'read'|'acknowledge') => post('/api/project-notifications/'+encodeURIComponent(id)+'/'+action),
   preferences: (signal?:AbortSignal) => request<{communicationEnabled:boolean}>('/api/project-notifications/preferences',{signal}),

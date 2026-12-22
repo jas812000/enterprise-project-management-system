@@ -26,6 +26,11 @@ public class ServletSessionDatabaseAdapter {
                 Boolean.class, userId, sessionId));
     }
 
+    public boolean touch(UUID userId, UUID sessionId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT public.epms_browser_activity(?, ?)",
+                Boolean.class, userId, sessionId));
+    }
+
     public void logout(UUID userId, UUID sessionId) {
         jdbc.queryForObject(
                 "SELECT public.epms_auth_servlet_logout(?, ?)",
