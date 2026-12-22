@@ -13,7 +13,11 @@ it('loads and persists account appearance with its expected version', async () =
   render(<SessionProvider><AppearanceProvider><AppearanceSettings /></AppearanceProvider></SessionProvider>);
   await waitFor(() => expect(screen.getByLabelText('Application Theme')).toBeEnabled());
   const theme = screen.getByLabelText('Application Theme');
+  expect(screen.queryByText('Appearance preferences are saved.')).toBeNull();
   await userEvent.selectOptions(theme, 'DARK');
+  expect(document.querySelector('.appearance-root')).toHaveAttribute('data-theme', 'system');
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await screen.findByText('Appearance preferences are saved.');
   await waitFor(() => expect(theme).toHaveValue('DARK'));
   expect(JSON.parse(fetcher.mock.calls[3][1].body)).toEqual({ ...defaults, theme: 'DARK' });
   expect(document.querySelector('.appearance-root')).toHaveAttribute('data-theme', 'dark');
@@ -24,6 +28,7 @@ it('blocks edits after stale version until reload', async () => {
   await waitFor(() => expect(screen.getByLabelText('Application Theme')).toBeEnabled());
   const theme = screen.getByLabelText('Application Theme');
   await userEvent.selectOptions(theme, 'LIGHT');
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('another device'); expect(theme).toBeDisabled();
 });
 it('shows only published logo to a read-only user', async () => {
@@ -56,13 +61,18 @@ it('persists density and sidebar and restores defaults with the current version'
   render(<SessionProvider><AppearanceProvider><AppearanceSettings /></AppearanceProvider></SessionProvider>);
   await waitFor(() => expect(screen.getByLabelText('Display Density')).toBeEnabled());
   await userEvent.selectOptions(screen.getByLabelText('Display Density'), 'COMPACT');
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(document.querySelector('.appearance-root')).toHaveAttribute('data-density', 'compact'));
   await waitFor(() => expect(screen.getByLabelText('Display Density')).toHaveValue('COMPACT'));
   await userEvent.selectOptions(screen.getByLabelText('Sidebar'), 'COLLAPSED');
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(document.querySelector('.appearance-root')).toHaveAttribute('data-sidebar', 'collapsed'));
   await waitFor(() => expect(screen.getByLabelText('Sidebar')).toHaveValue('COLLAPSED'));
   expect(document.querySelector('.appearance-root')).toHaveAttribute('data-sidebar', 'collapsed');
   await userEvent.click(screen.getByRole('button', { name: 'Restore Default Appearance' }));
   await waitFor(() => expect(screen.getByLabelText('Sidebar')).toHaveValue('EXPANDED'));
-  expect(await screen.findByRole('button', { name: 'Saved' })).toHaveAttribute('data-state', 'saved');
+  expect(await screen.findByText('Appearance preferences are saved.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
   expect(JSON.parse(fetcher.mock.calls[7][1].body)).toEqual({ ...defaults, version: 2 });
 });
 it('retains published logo and requires refresh after upload failure', async () => {

@@ -1,6 +1,9 @@
+import { taskDate } from './TaskBoard';
+import { laneStyle } from './TaskBoard';
+import { ProjectTasks } from './ProjectTasks';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../api/client';
 import { defaultProjectFilters, PROJECT_MAX_OFFSET, PROJECT_PAGE_SIZE, projectsApi, projectStatuses, projectStatusLabel, validProjectId } from '../api/projects';
 import type { AssistantProject, ProjectDescription, ProjectFilters, ProjectOverview, ProjectSummary } from '../api/projects';
@@ -40,12 +43,12 @@ function Result<T>({ state, children }: { state: ReadState<T>; children: (value:
   return <>{children(state.value)}</>;
 }
 function Dates({ project }: { project: Pick<ProjectSummary, 'startDate' | 'endDate'> }) {
-  return <><dt>Start Date</dt><dd>{project.startDate ?? 'Not scheduled'}</dd><dt>End Date</dt><dd>{project.endDate ?? 'Not scheduled'}</dd></>;
+  return <><dt>Start Date</dt><dd>{project.startDate ? taskDate(project.startDate) : 'Not scheduled'}</dd><dt>End Date</dt><dd>{project.endDate ? taskDate(project.endDate) : 'Not scheduled'}</dd></>;
 }
 function ProjectList({ page, offset, onPage, select }: { page: Page; offset: number; onPage: (offset: number) => void; select?: (id: string) => void }) {
   return <><ProjectTiles items={page.projects.map(project => {
     const content = <><span><strong>{project.name}</strong><span className="team-card-subtitle"><ProjectStatusBadge value={project.status}/></span></span>
-      <span className="project-card-dates"><strong>Start Date</strong><span>{project.startDate ?? 'Not scheduled'}</span><strong>End Date</strong><span>{project.endDate ?? 'Not scheduled'}</span></span></>;
+      <span className="project-card-dates"><strong>Start Date</strong><span>{project.startDate ? taskDate(project.startDate) : 'Not scheduled'}</span><strong>End Date</strong><span>{project.endDate ? taskDate(project.endDate) : 'Not scheduled'}</span></span></>;
     return {id:project.projectId,content:select ? <Button className="team-card-link" intent="plain" aria-label={project.name} onClick={() => select(project.projectId)}>{content}</Button>
         : <Link tabIndex={0} className="team-card-link" aria-label={project.name} to={`/projects/${encodeURIComponent(project.projectId)}`}>{content}</Link>};
   })}/>
@@ -122,12 +125,18 @@ function OperationalLeadership({ id }: { id: string }) {
   </dl><AllocatedTeams teams={teams.map(t=>({id:t.participationId,name:t.name,function:t.kind}))}/></section>;
 }
 function Overview({ id, reload, showWorkflow, openWorkflow, showSupport, openSupport }: { id: string; reload: () => void; showWorkflow: boolean; openWorkflow: () => void; showSupport: boolean; openSupport: () => void }) {
+  const [searchParams] = useSearchParams();
   const [load] = useState(() => (signal: AbortSignal) => projectsApi.overview(id, signal));
   return <Result state={useRead(load)}>{(project: ProjectOverview) => <><PageHeading>{project.name}</PageHeading>
-    <section className="panel team-panel"><h2>Overview</h2><dl className="project-dates"><dt>Status</dt><dd><ProjectStatusBadge value={project.status}/></dd><Dates project={project} /></dl>
+    <section className="panel team-panel"><h2>Overview</h2><dl className="project-dates"><dt>Status</dt><dd>{project.status === 'IN_PROGRESS'
+      ? <span className="project-decision-badge" style={{...laneStyle(project.status), color:'inherit'}}>{projectStatusLabel(project.status)}</span>
+      : <ProjectStatusBadge value={project.status}/>}</dd><Dates project={project} /></dl>
       {project.canReadDraft === true && <Description projectId={id} mode="draft" />}
       {project.canReadDraft !== true && project.canReadOperational === true && <Description projectId={id} mode="operational" />}
-    </section>{project.status === 'PENDING_SETUP' ? <PendingLeadership id={id} reload={reload} /> : <OperationalLeadership id={id} />}{project.status !== 'PENDING_SETUP' && (showWorkflow ? <ProjectLifecycle id={id} reload={reload} /> : <Button onClick={openWorkflow}>Open Project Workflow</Button>)}{showSupport ? <ProjectSupport id={id} reload={reload}/> : <Button intent="secondary" onClick={openSupport}>Open Project Support</Button>}</>}</Result>;
+    </section>{project.status !== 'PENDING_SETUP' && <ProjectTasks key={searchParams.get("task") ?? ""} project={project} initialTask={searchParams.get("task") ?? undefined} />}{project.status === 'PENDING_SETUP' ? <PendingLeadership id={id} reload={reload} /> : <OperationalLeadership id={id} />}<div className="team-section-nav">
+      {project.status !== 'PENDING_SETUP' && !showWorkflow && <Button onClick={openWorkflow}>Open Project Workflow</Button>}
+      {!showSupport && <Button intent="secondary" onClick={openSupport}>Open Project Support</Button>}
+    </div>{project.status !== 'PENDING_SETUP' && (showWorkflow ? <ProjectLifecycle id={id} reload={reload} /> : null)}{showSupport ? <ProjectSupport id={id} reload={reload}/> : null}</>}</Result>;
 }
 export function ProjectDetails() {
   const { projectId = '' } = useParams();

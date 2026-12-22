@@ -1,3 +1,4 @@
+import { SessionClock } from "../components/SessionClock";
 import { useEffect, useRef, useState } from 'react';
 import { NotificationBell } from '../pages/EmployeeNotifications';
 import { acknowledgeViewedCorrections, forgetViewedCorrections } from '../api/correctionNotifications';
@@ -54,7 +55,7 @@ export function AppLayout() {
   }, [identity, location.pathname]);
   const standalone = ['/login', '/forgot-password', '/reset-password'].includes(location.pathname) || !user || user.mustChangePassword;
   const collapsed = preferences.sidebar === 'COLLAPSED';
-  return <><a className="skip-link" href="#main">Skip to content</a>{standalone ? <div className="auth-shell"><header><BrandLogo /></header><main id="main" tabIndex={-1}><Outlet /></main><nav aria-label="Public navigation">{!user && location.pathname !== '/login' && <NavLink tabIndex={0} to="/login">Sign in</NavLink>}{user && <SignOut />}</nav></div> : <div className="authenticated-shell"><header className="header"><BrandLogo compact /><span>Enterprise Project Management System</span><div className="employee-header-controls">{user && !user.mustChangePassword && <NotificationBell key={user.userId} owner={user.userId} restricted={restricted} />}<div className="account-menu">
+  return <><a className="skip-link" href="#main">Skip to content</a>{standalone ? <div className="auth-shell"><header><BrandLogo /></header><main id="main" tabIndex={-1}><Outlet /></main><nav aria-label="Public navigation">{!user && location.pathname !== '/login' && <NavLink tabIndex={0} to="/login">Sign in</NavLink>}{user && <SignOut />}</nav></div> : <div className="authenticated-shell">{user && <SessionClock key={user.userId} owner={user.userId} />}<header className="header"><BrandLogo compact /><span>Enterprise Project Management System</span><div className="employee-header-controls">{user && !user.mustChangePassword && <NotificationBell key={user.userId} owner={user.userId} restricted={restricted} />}<div className="account-menu">
       <button type="button" className="account-menu-toggle" aria-label="Account menu" aria-expanded={accountOpen}
         aria-controls="account-menu-links" onClick={() => setAccountOpen(value => !value)}>
         <span>{user.firstName} {user.lastName}</span><span aria-hidden="true">{accountOpen ? '⌃' : '⌄'}</span>

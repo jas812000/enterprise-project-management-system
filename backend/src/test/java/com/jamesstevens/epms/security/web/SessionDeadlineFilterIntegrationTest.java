@@ -54,4 +54,12 @@ class SessionDeadlineFilterIntegrationTest {
         verify(session, never()).setAttribute(eq("EPMS_AUTHENTICATED_AT"), any());
         verify(session, never()).setAttribute(eq("EPMS_SESSION_STARTED_AT"), any());
     }
+
+    @Test
+    void rollingBrowserActivityPreservesAbsoluteAndIdleLimits() {
+        HttpSession browser = session(START.toEpochMilli(), START.toEpochMilli(), START.plusSeconds(800).toEpochMilli());
+        assertTrue(SessionDeadlineEnforcement.isWithinDeadlines(browser, START.plusSeconds(1600), true));
+        assertFalse(SessionDeadlineEnforcement.isWithinDeadlines(browser, START.plusSeconds(2600), true));
+        assertFalse(SessionDeadlineEnforcement.isWithinDeadlines(browser, START.plusSeconds(1600), false));
+    }
 }

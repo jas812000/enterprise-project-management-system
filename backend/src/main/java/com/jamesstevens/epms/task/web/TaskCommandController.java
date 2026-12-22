@@ -78,6 +78,13 @@ public class TaskCommandController {
         return service.reviewer(project, request);
     }
 
+    @GetMapping("/reviewers/history")
+    public String reviewerHistory(@PathVariable(PROJECT) UUID project, @RequestParam UUID participationId,
+                                  @RequestParam(defaultValue = "20") int limit,
+                                  @RequestParam(defaultValue = "0") int offset) {
+        return service.reviewerHistory(project, participationId, limit, offset);
+    }
+
     @PostMapping("/{task}/time-entries")
     @ResponseStatus(HttpStatus.CREATED)
     public String createTime(@PathVariable(PROJECT) UUID project, @PathVariable(TASK) UUID task,

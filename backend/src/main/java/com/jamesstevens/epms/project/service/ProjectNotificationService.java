@@ -27,6 +27,11 @@ public class ProjectNotificationService {
         return ProjectServiceSupport.execute(() -> repository.updatePreferences(actor, enabled));
     }
 
+    public String unread() {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return ProjectServiceSupport.execute(() -> repository.unread(actor));
+    }
+
     public String inbox(int limit, int offset) {
         UUID actor = ProjectServiceSupport.actorId(users);
         return ProjectServiceSupport.execute(() -> repository.inbox(actor, limit, offset));

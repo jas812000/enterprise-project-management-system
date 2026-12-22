@@ -1067,14 +1067,27 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 UPDATE public.user_auth_sessions SET created_at=clock_timestamp()-interval '16 minutes',
                   absolute_expires_at=clock_timestamp()+interval '6 days' WHERE session_id=?
                 """, persistentId(authentication));
-        mvc.perform(get(SECTIONS).session(authentication)).andExpect(status().isUnauthorized());
+        mvc.perform(get(SECTIONS).session(authentication)).andExpect(status().isOk());
+        verifyExplicitActivity(address);
+    }
+
+    private void verifyExplicitActivity(String address) throws Exception {
         MockHttpSession activity = loginAddress(address);
         UUID session = persistentId(activity);
         fixtures.update("""
                 UPDATE public.user_auth_sessions SET last_activity_at=created_at,
+                  idle_expires_at=clock_timestamp()+interval '2 minutes',
                   absolute_expires_at=clock_timestamp()+interval '5 minutes' WHERE session_id=?
                 """, session);
         mvc.perform(get(SECTIONS).session(activity)).andExpect(status().isOk());
+        mvc.perform(get("/api/settings/session").session(activity)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.administrator").value(false));
+        assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
+                SELECT last_activity_at=created_at AND idle_expires_at<absolute_expires_at
+                FROM public.user_auth_sessions WHERE session_id=?
+                """, Boolean.class, session)));
+        mvc.perform(post("/api/settings/session/activity").session(activity).with(csrf()))
+                .andExpect(status().isOk());
         assertTrue(Boolean.TRUE.equals(fixtures.queryForObject("""
                 SELECT last_activity_at>created_at AND idle_expires_at=absolute_expires_at
                 FROM public.user_auth_sessions WHERE session_id=?
@@ -2116,7 +2129,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         verifyTaskDefinitionHttp(manager, system, path, task);
         verifyTaskAssignmentHttp(manager, lead, system, path, task, prerequisite);
         verifyTaskReassignmentHttp(manager, project, path, task);
-        verifyTaskReviewerHttp(lead, system, path, participation);
+        verifyTaskReviewerHttp(lead, manager, system, path, participation);
         verifyTaskSupportingHttp(manager, system, project, task);
         verifyTaskReportingHttp(manager, system, path);
         verifyTaskLifecycleHttp(manager, system, path, task, prerequisite);
@@ -2302,8 +2315,8 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 """, Boolean.class, clean, infected, clean, infected));
     }
 
-    private void verifyTaskReviewerHttp(MockHttpSession lead, MockHttpSession outsider, String path,
-            UUID participation) throws Exception {
+    private void verifyTaskReviewerHttp(MockHttpSession lead, MockHttpSession manager, MockHttpSession outsider,
+            String path, UUID participation) throws Exception {
         UUID reviewer = fixtures.queryForObject("SELECT user_id FROM public.users WHERE email=?",
                 UUID.class, "task-http-member@example.invalid");
         String body = """
@@ -2319,6 +2332,27 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(post(path + "/reviewers").session(lead).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(body.replace("GRANT", "REVOKE")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.operation_code").value("REVOKE"));
+        verifyReviewerHistoryHttp(lead, manager, outsider, path, participation);
+    }
+
+    private void verifyReviewerHistoryHttp(MockHttpSession lead, MockHttpSession manager, MockHttpSession outsider,
+            String path, UUID participation) throws Exception {
+        String history = path + "/reviewers/history";
+        String scope = participation.toString();
+        mvc.perform(get(history).param("participationId", scope).session(outsider))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(history).param("participationId", scope).session(lead))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.events[0].operation_code").value("REVOKE"));
+        mvc.perform(get(history).param("participationId", scope).param("limit", "1").param("offset", "1")
+                .session(manager)).andExpect(status().isOk()).andExpect(jsonPath("$.events[0].operation_code")
+                .value("GRANT")).andExpect(jsonPath("$.events[0].reason").value("Review work"));
+        mvc.perform(get(history).param("participationId", UUID.randomUUID().toString()).session(manager))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path + "/board").session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewTeams[0].canManage").value(false));
+        mvc.perform(get(path + "/board").session(lead)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewTeams[0].canManage").value(true));
     }
 
     private void verifyTaskBoardHttp(MockHttpSession manager, MockHttpSession outsider, String path, UUID task)

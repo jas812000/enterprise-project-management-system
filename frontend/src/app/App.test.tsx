@@ -38,6 +38,8 @@ function showWithWorkspace(allowed: boolean, security: SecurityProfile | null, p
     if (url.startsWith('/api/organization/critical-notifications?')) return Promise.resolve(json({ total: 0, items: [] }));
     if (url === '/api/auth/recovery/status') return Promise.resolve(json({ enabled: false }));
     if (url === '/api/organization' && path !== '/organization') return Promise.resolve(json({ name: 'Acme Enterprises' }));
+    if (url === '/api/settings/session') return Promise.resolve(json({ administrator:false,minutes:30,started:1,last:1,now:1 }));
+    if (url === '/api/project-notifications/unread') return Promise.resolve(json({ unread: 0 }));
     if (url === '/api/settings/appearance') return Promise.resolve(json({ theme: 'SYSTEM', density: 'COMFORTABLE', sidebar: 'EXPANDED', version: 0 }));
     if (url === '/api/organization/branding') return Promise.resolve(json({ hasLogo: false, logoId: null, canManageLogo: false, status: 'NONE' }));
     return fetcher(url, init);

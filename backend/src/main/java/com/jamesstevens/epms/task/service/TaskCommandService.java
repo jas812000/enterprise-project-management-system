@@ -66,6 +66,12 @@ public class TaskCommandService {
         return authorized(ProjectServiceSupport.execute(() -> commands.reviewer(actor, project, request)));
     }
 
+    public String reviewerHistory(UUID project, UUID participation, int limit, int offset) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return authorized(ProjectServiceSupport.execute(
+                () -> commands.reviewerHistory(actor, project, participation, limit, offset)));
+    }
+
     public String createTime(UUID project, UUID task, TaskCommands.TimeCreate request) {
         UUID actor = ProjectServiceSupport.actorId(users);
         return authorized(ProjectServiceSupport.execute(() -> commands.createTime(actor, project, task, request)));

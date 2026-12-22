@@ -61,3 +61,5 @@ security decisions, API contracts and reproducible procedures remain versioned.
 - [Employee security restrictions](security/employee-security-restrictions.md) — departmental appointments, account restrictions and personnel boundaries.
 
 - [Project workspaces](../frontend/README.md#project-workspaces) — browser workflows and protected API integration.
+
+- [Task workspace and browser session contracts](frontend/task-workspace.md) — Phase 23 protected task workspace, reviewer history, notification attention and session policy (V178–V180).

@@ -50,6 +50,32 @@ class SecretScannerSecurityTests(unittest.TestCase):
             else:
                 os.environ[key] = value
 
+    def test_reviewed_jdbc_literals(self):
+        """Keep verified, altered, unrelated and extra-value findings visible."""
+        properties = "backend/src/main/resources/application.properties"
+        bootstrap = ("backend/src/main/java/com/jamesstevens/epms/security/bootstrap/"
+                     "InitialAdminBootstrapCli.java")
+        prefix = JDBC_PREFIX[:-2]
+        with tempfile.TemporaryDirectory() as folder:
+            os.environ["GITHUB_WORKSPACE"] = folder
+            for name, raw, source in (
+                (bootstrap, prefix, 'if (url == null || !url.startsWith("' + prefix + '")'),
+                (properties, LOCAL_JDBC + "}", "epms.project.attachments.scanner.jdbc-url="
+                 "$" + "{EPMS_PROJECT_ATTACHMENTS_SCANNER_JDBC_URL:" + LOCAL_JDBC + "}"),
+            ):
+                path = Path(folder) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("\n" + source, encoding="utf-8")
+                record = {"DetectorName": "JDBC", "Verified": False, "Raw": raw,
+                          "SourceMetadata": {"Data": {"Filesystem": {"line": 1}}}}
+                self.assertTrue(_is_known_safe_jdbc_url(record, name))
+                self.assertFalse(_is_known_safe_jdbc_url(record, "other"))
+                for change in ({"Verified": True}, {"RawV2": SECRET}, {"Raw": raw + SECRET},
+                               {"DetectorName": "Other"}, {"SourceMetadata": {}}):
+                    self.assertFalse(_is_known_safe_jdbc_url({**record, **change}, name))
+                path.write_text("\n" + source + SECRET, encoding="utf-8")
+                self.assertFalse(_is_known_safe_jdbc_url(record, name))
+
     def test_gitleaks_excludes_sensitive_metadata(self):
         """Verify gitleaks excludes sensitive metadata."""
         record = {

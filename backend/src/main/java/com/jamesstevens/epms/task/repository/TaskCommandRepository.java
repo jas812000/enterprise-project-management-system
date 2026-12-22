@@ -52,6 +52,11 @@ public class TaskCommandRepository {
                 actor, project, request.participationId(), request.operation(), request.reviewerId(), request.reason());
     }
 
+    public String reviewerHistory(UUID actor, UUID project, UUID participation, int limit, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_task_reviewer_history(?,?,?,?,?)", String.class,
+                actor, project, participation, limit, offset);
+    }
+
     public String createTime(UUID actor, UUID project, UUID task, TaskCommands.TimeCreate request) {
         return jdbc.queryForObject("SELECT public.epms_task_time_write(?,?,?,?,?,?,?,?)", String.class,
                 actor, project, task, null, null, request.workDate(), request.durationMinutes(), request.description());

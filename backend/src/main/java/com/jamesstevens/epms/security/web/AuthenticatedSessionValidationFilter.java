@@ -115,7 +115,7 @@ public class AuthenticatedSessionValidationFilter
                 }
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             } else if (!SessionDeadlineEnforcement.isWithinDeadlines(session,
-                    java.time.Instant.now())) {
+                    java.time.Instant.now(), !credential.get().isMustChangePassword())) {
                 SecurityContextHolder.clearContext();
                 session.invalidate();
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
@@ -147,7 +147,6 @@ public class AuthenticatedSessionValidationFilter
                 response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"Forbidden\","
                         + "\"status\":403,\"detail\":\"Access to this resource is denied.\"}");
             } else {
-                SessionDeadlineEnforcement.recordActivity(session, java.time.Instant.now());
                 continueChain = true;
             }
         }
@@ -161,7 +160,7 @@ public class AuthenticatedSessionValidationFilter
             case "GET" -> switch (path) {
                 case "/api/auth/me", "/api/auth/csrf", "/api/auth/recovery/status",
                         "/api/auth/recovery/assisted/capability",
-                        "/api/settings/appearance", "/api/employees/me/work-email",
+                        "/api/settings/session", "/api/settings/appearance", "/api/employees/me/work-email",
                         "/api/employees/action-inbox", "/api/employees/me", "/profile",
                         "/api/projects/assistant-projects" -> true;
                 default -> "/".equals(path) || "/index.html".equals(path) || "/settings".equals(path)
@@ -173,7 +172,8 @@ public class AuthenticatedSessionValidationFilter
                         || path.startsWith("/assets/") || "/favicon.ico".equals(path)
                         || path.matches("/api/projects/[0-9a-fA-F-]{36}/assistant-project");
             };
-            case "POST" -> "/api/auth/logout".equals(path) || "/api/auth/change-password".equals(path)
+            case "POST" -> "/api/settings/session/activity".equals(path)
+                    || "/api/auth/logout".equals(path) || "/api/auth/change-password".equals(path)
                     || "/api/employees/me/work-email/confirm".equals(path)
                     || (ownProfile + "/personal").equals(path) || (ownProfile + "/photo").equals(path)
                     || (ownProfile + "/corrections").equals(path)

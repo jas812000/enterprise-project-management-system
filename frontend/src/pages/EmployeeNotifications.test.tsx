@@ -6,10 +6,10 @@ import { ActionNotifications } from './ActionNotifications';
 import userEvent from '@testing-library/user-event';
 
 it('counts protected employee notifications without opening or acknowledging requests', async () => {
-  const fetcher = vi.fn().mockImplementation((path: string) => Promise.resolve(new Response(JSON.stringify({ total: path.includes('critical-notifications') ? 0 : path.includes('action-inbox') ? 1 : 2, items: [] }), { status: 200 })));
+  const fetcher = vi.fn().mockImplementation((path: string) => Promise.resolve(new Response(JSON.stringify(path.endsWith('/unread') ? { unread: 2 } : { total: path.includes('critical-notifications') ? 0 : path.includes('action-inbox') ? 1 : 2, items: [] }), { status: 200 })));
   vi.stubGlobal('fetch', fetcher);
   render(<MemoryRouter><NotificationBell owner="reviewer" /></MemoryRouter>);
-  expect(await screen.findByRole('link', { name: /3 employee notices requiring attention/ })).toHaveAttribute('href', '/notifications');
+  expect(await screen.findByRole('link', { name: /5 notices requiring attention/ })).toHaveAttribute('href', '/notifications');
   expect(fetcher.mock.calls.some(([url]) => String(url).includes('/acknowledge'))).toBe(false);
 });
 

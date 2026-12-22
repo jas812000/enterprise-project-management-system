@@ -44,6 +44,9 @@ export async function request<T = unknown>(path: string, options: Options = {}):
   if (method !== 'GET' && method !== 'HEAD' && (/^\/api\/employees(?:\/|$)/.test(url) || url.startsWith('/api/team-notifications/'))) {
     window.dispatchEvent(new Event('epms:employee-actions-changed'));
   }
+  if (method !== 'GET' && method !== 'HEAD' && /^\/api\/(projects|project-notifications)(?:\/|$)/.test(url)) {
+    window.dispatchEvent(new Event('epms:project-notices-changed'));
+  }
   if (result.status === 204 || result.status === 205 || method === 'HEAD') return undefined as T;
   if (options.response === 'blob') return await result.blob() as T;
   const text = await result.text();

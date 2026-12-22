@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ApiError, request } from '../api/client';
 import { useSession } from '../auth/session';
 import { Button, PageHeading, Status } from '../components/ui';
+import { useFeedback } from '../components/useFeedback';
 
 export type Preferences = { theme: 'SYSTEM' | 'LIGHT' | 'DARK'; density: 'COMFORTABLE' | 'COMPACT'; sidebar: 'EXPANDED' | 'COLLAPSED'; version: number };
 const defaults: Preferences = { theme: 'SYSTEM', density: 'COMFORTABLE', sidebar: 'EXPANDED', version: 0 };
@@ -55,22 +56,45 @@ function AccountAppearance({ children, enabled }: { children: ReactNode; enabled
   </Context.Provider>;
 }
 export function AppearanceSettings() {
+  const {session} = useSession();
+  const clockKey = session.kind === 'authenticated' ? 'epms-clock-'+session.user.userId : '';
   const { preferences, ready, busy, error, save, reload } = useAppearance();
-  const [restored, setRestored] = useState(false);
-  useEffect(() => {
-    if (!restored) return;
-    const timer = window.setTimeout(() => setRestored(false), 3000);
-    return () => window.clearTimeout(timer);
-  }, [restored]);
-  async function restore() { setRestored(await save(defaults)); }
+  const [draft, setDraft] = useState<Preferences>();
+  const [clockDraft, setClockDraft] = useState<string>();
+  const [feedback, report] = useFeedback();
+  const savedClock = localStorage.getItem(clockKey) ?? '12';
+  const next = draft ?? preferences;
+  const clock = clockDraft ?? savedClock;
+  const changed = next.theme !== preferences.theme || next.density !== preferences.density ||
+    next.sidebar !== preferences.sidebar || clock !== savedClock;
+  function update(value: Partial<Preferences>) {
+    report('');
+    setDraft({ ...next, ...value });
+  }
+  async function persist(restore = false) {
+    report('');
+    const values = restore ? defaults : next;
+    const time = restore ? '12' : clock;
+    if (await save(values)) {
+      localStorage.setItem(clockKey,time);
+      setDraft(undefined);
+      setClockDraft(undefined);
+      report('Appearance preferences are saved.');
+    }
+  }
   return <><PageHeading>Settings</PageHeading><section className="panel"><h2>Appearance</h2>
-    <p>Appearance preferences are saved to your account and restored when you sign in on another device.</p>
+    <p>Appearance preferences are saved to your account and restored when you sign in on another device. Task time format is saved on this device.</p>
     {error && <Status error>{error}</Status>}{!ready && !error && <Status>Loading preferences…</Status>}
-    <fieldset disabled={!ready || busy} className="organization-fields" onChange={() => setRestored(false)}><legend>Display Preferences</legend>
-      <label htmlFor="appearance-theme">Application Theme</label><select id="appearance-theme" value={preferences.theme} onChange={e => void save({ ...preferences, theme: e.target.value as Preferences['theme'] })}><option value="SYSTEM">System — Follow device settings</option><option value="LIGHT">Light</option><option value="DARK">Dark</option></select>
-      <label htmlFor="appearance-density">Display Density</label><select id="appearance-density" value={preferences.density} onChange={e => void save({ ...preferences, density: e.target.value as Preferences['density'] })}><option value="COMFORTABLE">Comfortable</option><option value="COMPACT">Compact</option></select>
-      <label htmlFor="appearance-sidebar">Sidebar</label><select id="appearance-sidebar" value={preferences.sidebar} onChange={e => void save({ ...preferences, sidebar: e.target.value as Preferences['sidebar'] })}><option value="EXPANDED">Expanded</option><option value="COLLAPSED">Collapsed</option></select>
-      <Button intent="primary" pending={busy} saved={restored} pendingLabel="Saving…" onClick={() => void restore()}>Restore Default Appearance</Button>
-    </fieldset>{busy && <Status>Saving appearance…</Status>}{ready && !busy && <Status success>Appearance preferences are saved.</Status>}<Button intent="secondary" disabled={busy} onClick={() => { setRestored(false); reload(); }}>Reload Preferences</Button>
+    <fieldset disabled={!ready || busy} className="organization-fields"><legend>Display Preferences</legend>
+      <label htmlFor="clock">Task time format on this device</label><select id="clock" value={clock} onChange={e => {report('');setClockDraft(e.target.value);}}><option value="12">12-hour</option><option value="24">24-hour</option></select>
+      <label htmlFor="appearance-theme">Application Theme</label><select id="appearance-theme" value={next.theme} onChange={e => update({theme:e.target.value as Preferences['theme']})}><option value="SYSTEM">System — Follow device settings</option><option value="LIGHT">Light</option><option value="DARK">Dark</option></select>
+      <label htmlFor="appearance-density">Display Density</label><select id="appearance-density" value={next.density} onChange={e => update({density:e.target.value as Preferences['density']})}><option value="COMFORTABLE">Comfortable</option><option value="COMPACT">Compact</option></select>
+      <label htmlFor="appearance-sidebar">Sidebar</label><select id="appearance-sidebar" value={next.sidebar} onChange={e => update({sidebar:e.target.value as Preferences['sidebar']})}><option value="EXPANDED">Expanded</option><option value="COLLAPSED">Collapsed</option></select>
+      <div className="team-section-nav">
+        <Button disabled={!changed || busy} onClick={() => void persist()}>Save Changes</Button>
+        <Button intent="secondary" disabled={busy} onClick={() => void persist(true)}>Restore Default Appearance</Button>
+      </div>
+    </fieldset>{busy && <Status>Saving appearance…</Status>}{feedback && <Status success>{feedback}</Status>}
+    <Button intent="secondary" disabled={busy} onClick={() => { report(''); setDraft(undefined); setClockDraft(undefined); reload(); }}>Reload Preferences</Button>
   </section></>;
 }

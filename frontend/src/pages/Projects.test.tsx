@@ -38,7 +38,7 @@ it('loads the scoped portfolio, submits filters, pages and opens a limited overv
   await user.click(await screen.findByRole('button', { name: 'Next Projects' }));
   await screen.findByText('Page 2 · 21 matching projects');
   expect(screen.getByRole('button', { name: 'Next Projects' })).toBeDisabled();
-  await user.click(screen.getByText('2027-01-01'));
+  await user.click(screen.getByText('Jan 1, 2027'));
   expect(await screen.findByRole('heading', { name: summary.name })).toBeVisible();
   expect(screen.queryByText(/authorized to edit/)).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Project Setup' })).not.toBeInTheDocument();

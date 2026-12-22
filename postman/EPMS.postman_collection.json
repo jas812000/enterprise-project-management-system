@@ -19,7 +19,7 @@
   ],
   "item": [
     {
-      "name": "Authentication smoke — isolated test only",
+      "name": "Authentication smoke \u2014 isolated test only",
       "item": [
         {
           "name": "Unauthenticated me",
@@ -247,7 +247,7 @@
       ]
     },
     {
-      "name": "Business acceptance — disposable fixture only",
+      "name": "Business acceptance \u2014 disposable fixture only",
       "event": [
         {
           "listen": "prerequest",
@@ -4320,7 +4320,7 @@
       ]
     },
     {
-      "name": "Scoped project smoke — prepared fixture only",
+      "name": "Scoped project smoke \u2014 prepared fixture only",
       "event": [
         {
           "listen": "prerequest",
@@ -4781,7 +4781,7 @@
       ]
     },
     {
-      "name": "Task smoke — prepared fixture only",
+      "name": "Task smoke \u2014 prepared fixture only",
       "event": [
         {
           "listen": "prerequest",
@@ -5109,7 +5109,7 @@
       ]
     },
     {
-      "name": "Manual functional examples — isolated fixtures only",
+      "name": "Manual functional examples \u2014 isolated fixtures only",
       "event": [
         {
           "listen": "prerequest",
@@ -5683,7 +5683,7 @@
       ]
     },
     {
-      "name": "LabelCommandController — reference only",
+      "name": "LabelCommandController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -5903,7 +5903,7 @@
       ]
     },
     {
-      "name": "OrganizationMessageController — reference only",
+      "name": "OrganizationMessageController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -5927,7 +5927,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "Returns the authenticated actor’s permitted independent organization messages; no automatic visibility of other recipients’ messages. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
+            "description": "Returns the authenticated actor\u2019s permitted independent organization messages; no automatic visibility of other recipients\u2019 messages. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
           },
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -5991,7 +5991,7 @@
       ]
     },
     {
-      "name": "ProjectAssuranceController — reference only",
+      "name": "ProjectAssuranceController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6143,7 +6143,7 @@
       ]
     },
     {
-      "name": "ProjectAttachmentController — reference only",
+      "name": "ProjectAttachmentController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6487,7 +6487,7 @@
       ]
     },
     {
-      "name": "ProjectCalendarSettingsController — reference only",
+      "name": "ProjectCalendarSettingsController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6554,7 +6554,7 @@
       ]
     },
     {
-      "name": "ProjectCommunicationController — reference only",
+      "name": "ProjectCommunicationController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6672,7 +6672,7 @@
       ]
     },
     {
-      "name": "ProjectDeliveryController — reference only",
+      "name": "ProjectDeliveryController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -6790,7 +6790,7 @@
       ]
     },
     {
-      "name": "ProjectDraftController — reference only",
+      "name": "ProjectDraftController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -7367,7 +7367,7 @@
       ]
     },
     {
-      "name": "ProjectExternalEvidenceController — reference only",
+      "name": "ProjectExternalEvidenceController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -7502,7 +7502,7 @@
       ]
     },
     {
-      "name": "ProjectGovernanceController — reference only",
+      "name": "ProjectGovernanceController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -7671,7 +7671,7 @@
       ]
     },
     {
-      "name": "ProjectLifecycleController — reference only",
+      "name": "ProjectLifecycleController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8163,7 +8163,7 @@
       ]
     },
     {
-      "name": "ProjectManagementAlternateController — reference only",
+      "name": "ProjectManagementAlternateController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8298,7 +8298,7 @@
       ]
     },
     {
-      "name": "ProjectNotificationController — reference only",
+      "name": "ProjectNotificationController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8343,7 +8343,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "Authenticated actor updates own routine communication preference through required communicationEnabled query parameter and CSRF protection; other users’ preferences unaffected. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
+            "description": "Authenticated actor updates own routine communication preference through required communicationEnabled query parameter and CSRF protection; other users\u2019 preferences unaffected. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
           },
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -8449,7 +8449,7 @@
       ]
     },
     {
-      "name": "ProjectPadManagementController — reference only",
+      "name": "ProjectPadManagementController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8516,7 +8516,7 @@
       ]
     },
     {
-      "name": "ProjectPortfolioController — reference only",
+      "name": "ProjectPortfolioController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8719,7 +8719,7 @@
       ]
     },
     {
-      "name": "ProjectTeamChangeController — reference only",
+      "name": "ProjectTeamChangeController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8803,7 +8803,7 @@
       ]
     },
     {
-      "name": "AdministrativeSessionController — reference only",
+      "name": "AdministrativeSessionController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8938,7 +8938,7 @@
       ]
     },
     {
-      "name": "MemberProvisioningController — reference only",
+      "name": "MemberProvisioningController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -8988,7 +8988,7 @@
       ]
     },
     {
-      "name": "RbacAdministrationController — reference only",
+      "name": "RbacAdministrationController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9072,7 +9072,7 @@
       ]
     },
     {
-      "name": "AccountUnlockController — reference only",
+      "name": "AccountUnlockController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9122,7 +9122,7 @@
       ]
     },
     {
-      "name": "AuthenticationController — reference only",
+      "name": "AuthenticationController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9219,7 +9219,7 @@
       ]
     },
     {
-      "name": "TaskCommandController — reference only",
+      "name": "TaskCommandController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9677,7 +9677,7 @@
       ]
     },
     {
-      "name": "TaskReportController — reference only",
+      "name": "TaskReportController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9761,7 +9761,7 @@
       ]
     },
     {
-      "name": "TeamAccountLifecycleController — reference only",
+      "name": "TeamAccountLifecycleController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -9811,7 +9811,7 @@
       ]
     },
     {
-      "name": "TeamNotificationController — reference only",
+      "name": "TeamNotificationController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10081,7 +10081,7 @@
       ]
     },
     {
-      "name": "TeamOperationsController — reference only",
+      "name": "TeamOperationsController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10369,7 +10369,7 @@
       ]
     },
     {
-      "name": "TeamProfileController — reference only",
+      "name": "TeamProfileController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10521,7 +10521,7 @@
       ]
     },
     {
-      "name": "SecurityConfig — reference only",
+      "name": "SecurityConfig \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10616,7 +10616,7 @@
       ]
     },
     {
-      "name": "OrganizationProfileController — reference only",
+      "name": "OrganizationProfileController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10683,7 +10683,7 @@
       ]
     },
     {
-      "name": "AppearanceController — reference only",
+      "name": "AppearanceController \u2014 reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -10836,7 +10836,7 @@
       ]
     },
     {
-      "name": "Password Recovery — reference only",
+      "name": "Password Recovery \u2014 reference only",
       "description": "Disposable fixtures only. Requests are intentionally skipped during collection runs. Never store real reset tokens in Postman environments.",
       "item": [
         {
@@ -11318,7 +11318,7 @@
       ]
     },
     {
-      "name": "HR employment requests — disposable fixtures only",
+      "name": "HR employment requests \u2014 disposable fixtures only",
       "item": [
         {
           "name": "Submit employment request as HR Generalist",
@@ -11435,7 +11435,7 @@
       ]
     },
     {
-      "name": "Employee security appointments and restrictions — disposable fixtures only",
+      "name": "Employee security appointments and restrictions \u2014 disposable fixtures only",
       "item": [
         {
           "name": "Appoint or remove Cybersecurity and Auditing personnel",
@@ -11619,7 +11619,7 @@
       ]
     },
     {
-      "name": "Employee account and email lifecycle — disposable fixtures only",
+      "name": "Employee account and email lifecycle \u2014 disposable fixtures only",
       "item": [
         {
           "name": "DEACTIVATE_ACCESS",
@@ -12413,7 +12413,7 @@
       ]
     },
     {
-      "name": "Employee personnel mutation references — disposable fixtures only",
+      "name": "Employee personnel mutation references \u2014 disposable fixtures only",
       "item": [
         {
           "name": "Edit official information",
@@ -12901,7 +12901,7 @@
       ]
     },
     {
-      "name": "Personnel assignments and Project assistant — disposable fixture reference only",
+      "name": "Personnel assignments and Project assistant \u2014 disposable fixture reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -13186,7 +13186,7 @@
       ]
     },
     {
-      "name": "Project workspace — disposable fixture reference only",
+      "name": "Project workspace \u2014 disposable fixture reference only",
       "event": [
         {
           "listen": "prerequest",
@@ -13333,6 +13333,148 @@
             ],
             "url": "{{baseUrl}}/api/project-portfolio/{{gProjectId}}/support",
             "description": "Scoped project support workspace; capabilities do not grant independent command authority. Verified disposable fixture and explicit per-request opt-in required."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Task workspace and browser sessions \u2014 disposable fixture reference only",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get(\"allowReferenceRequests\") !== \"I_HAVE_VERIFIED_ISOLATED_TEST_DATA\" || pm.variables.get(\"referenceRequestName\") !== pm.info.requestName) { pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "Read browser session policy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/settings/session",
+            "description": "Read the organization policy and current session timing; no activity renewal. Verified disposable fixture and exact per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Update organization inactivity limit",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/settings/session",
+            "description": "Active System Administrator only; numeric JSON body 2\u201330. Verified disposable fixture and exact per-request opt-in required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{gIdleMinutes}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Record current browser activity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/settings/session/activity",
+            "description": "Explicit session renewal subject to current deadlines and eligibility. Verified disposable fixture and exact per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Count unread Project notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/project-notifications/unread",
+            "description": "Read recipient-scoped unread count without changing receipts. Verified disposable fixture and exact per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Read reviewer access history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{gProjectId}}/tasks/reviewers/history?participationId={{gTaskParticipationId}}&limit=20&offset=0",
+            "description": "Effective manager or eligible scoped development lead. Verified disposable fixture and exact per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Filter recoverable tasks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{gProjectId}}/tasks/board?column=RECOVERY&limit=25&offset=0",
+            "description": "Scoped recovery board presentation. Verified disposable fixture and exact per-request opt-in required."
+          },
+          "response": []
+        },
+        {
+          "name": "Read projected Task history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{gProjectId}}/tasks/{{gTaskId}}/history",
+            "description": "Role-scoped workflow and dependency history. Verified disposable fixture and exact per-request opt-in required."
           },
           "response": []
         }

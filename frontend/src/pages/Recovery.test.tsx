@@ -84,6 +84,7 @@ function showOfficer(canApprove: boolean, startStatus = 201, path = '/settings',
     if (url === '/api/auth/me') return Promise.resolve(json({ userId: 'officer', email: 'officer@example.invalid', firstName: 'Recovery', lastName: 'Officer', mustChangePassword: false }));
     if (url === '/api/auth/recovery/status') return Promise.resolve(json({ enabled: true }));
     if (url === '/api/auth/csrf') return Promise.resolve(json({ token: 'fixture', headerName: 'X-CSRF-TOKEN' }));
+    if (url === '/api/settings/session' || url === '/api/settings/session/activity') return Promise.resolve(json({ administrator:false,minutes:30,started:1,last:1,now:1 }));
     if (url === '/api/settings/appearance') return Promise.resolve(json({ theme: 'SYSTEM', density: 'COMFORTABLE', sidebar: 'EXPANDED', version: 0 }));
     if (url === assistancePath) return Promise.resolve(json({ canAssist: true }));
     if (url === `${assistancePath}/cases` && init?.method !== 'POST') return Promise.resolve(json([{ caseId: caseReference, targetEmail, mode: 'ADMIN_ASSISTED', expiresAt: '2099-01-01T00:00:00Z', approved: false, canApprove }]));
