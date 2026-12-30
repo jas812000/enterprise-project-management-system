@@ -25,7 +25,7 @@ function CommunicationPage({id,context,kind,endpoint,recipientsAvailable,offset,
   function submit(e:FormEvent){e.preventDefault();if(command.disabled||!context.active||!body.trim()||(!target&&(!recipients.length||recipients.length>50))||(target?.action==='correct'&&!reason.trim()))return;
     void command.run(()=>supportApi.communicate(id,endpoint,{body:body.trim(),...(target?target.action==='reply'?{replyToId:target.event.eventId}:{previousId:target.event.eventId,reason:reason.trim()}:{recipients})}));}
   const name=(author:string)=>author===context.actorId?'You':context.people.find(p=>p.id===author)?.name??'Project participant';
-  return <Result state={state}>{items=><><ul className="team-directory">{items.map(e=><li key={e.eventId}><div><strong>{name(e.authorId)}</strong> · {new Date(e.occurredAt).toLocaleString()}<p className="project-description">{e.body}</p>
+  return <Result state={state}>{items=><><ul className="team-directory">{items.map(e=><li key={e.eventId}><div><strong>{name(e.authorId)}</strong>, {new Date(e.occurredAt).toLocaleString()}<p className="project-description">{e.body}</p>
     {e.correctionReason&&<p>Correction: {e.correctionReason}</p>}{e.replyToId&&<p>Reply to earlier message</p>}
     {context.active&&kind==='message'&&<Button intent="secondary" disabled={command.disabled} onClick={()=>{setTarget({event:e,action:'reply'});setBody('');setReason('');}}>Reply</Button>}
     {context.active&&e.authorId===context.actorId&&!items.some(x=>x.previousId===e.eventId)&&<Button intent="secondary" disabled={command.disabled} onClick={()=>{setTarget({event:e,action:'correct'});setBody(e.body);setReason('');}}>Correct</Button>}

@@ -237,6 +237,10 @@ public class User {
         return supervisorUserId;
     }
 
+    public boolean isExternalStakeholder() {
+        return UUID.fromString("0199a000-0000-7000-8000-000000000004").equals(accountTypeId);
+    }
+
     public UUID getAccountTypeId() {
         return accountTypeId;
     }

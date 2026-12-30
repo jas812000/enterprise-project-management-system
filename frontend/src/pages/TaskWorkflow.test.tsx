@@ -135,7 +135,7 @@ it('keeps cancellation read-only even for leads',async () => {
 });
 
 it.each(['lead','worker'])('displays authorized dependency links and reserves correction callouts for the assignee (%s)', async actor => {
-  const data={...card,lifecycle_status_code:'RETURNED',assignee_id:'worker'};
+  const data={...card,blocked:true,lifecycle_status_code:'RETURNED',assignee_id:'worker'};
   vi.stubGlobal('fetch',vi.fn(async () => new Response(JSON.stringify({
     taskId:'task',assignments:[],definitions:[],canReview:false,
     dependencies:[{depends_on_task_id:'earlier',title:'Earlier task',created_at:'2026-12-01'}],
@@ -145,6 +145,10 @@ it.each(['lead','worker'])('displays authorized dependency links and reserves co
   render(<TaskWorkflow id="alpha" card={data} detail={{...data,participation_id:'part',description:null}}
     actor={actor} members={[]} lead={actor==='lead'} manage={actor==='lead'} status="IN_PROGRESS" busy={false} save={vi.fn()}/>);
   expect(await screen.findByRole('link',{name:'Earlier task'})).toHaveAttribute('href','/projects/alpha?task=earlier');
+  const warning=screen.getByText('Blocked by unfinished prerequisites.');
+  expect(warning).toHaveAttribute('role','alert');
+  expect(warning).toHaveAttribute('data-tone','warning');
+  expect(warning.parentElement).toHaveClass('task-prerequisite-warning');
   for (const label of ['Active Reviewers','Prerequisites','Dependent Tasks'])
     expect(screen.getByText(label).tagName).toBe('DT');
   expect(screen.getByRole('link',{name:'Later task'})).toHaveAttribute('href','/projects/alpha?task=later');

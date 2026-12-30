@@ -337,3 +337,36 @@ it('shows Auditing jobs as readable choices without permitting personnel-only ap
   expect(screen.queryByRole('button', { name: 'Save Job Position' })).not.toBeInTheDocument();
   expect(fetcher.mock.calls.some(([path]) => String(path).endsWith('/job') || String(path).endsWith('/security-departmental-position'))).toBe(false);
 });
+
+it('combines department and account status in server directory filters', async () => {
+  const fetcher=vi.fn(async (path:string)=>path.includes('official-options') ? json({departments:[{id:'cyber',name:'Cybersecurity'}],supervisors:[]}) : json({matchingTotal:0,employees:[]}));
+  vi.stubGlobal('fetch',fetcher);
+  render(<Employees />);
+  const user=userEvent.setup();
+  await screen.findByRole('option',{name:'Cybersecurity'});
+  await user.selectOptions(screen.getByLabelText('Department'),'cyber');
+  await user.selectOptions(await screen.findByLabelText('Account Status'),'INACTIVE');
+  await waitFor(()=>expect(fetcher.mock.calls.some(([path])=>path.includes('/filtered?')&&path.includes('department=cyber')&&path.includes('account=INACTIVE'))).toBe(true));
+});
+
+it.each([
+  ['without-department','NoDept Evans','Assigned Evans'],
+  ['awaiting-job','NoJob Evans','Assigned Evans'],
+  ['active-employees','Assigned Evans','Suspended Evans'],
+  ['suspended-employees','Suspended Evans','Assigned Evans'],
+])('opens the matching protected workforce group %s',async (group,visible,hidden)=>{
+  const employees=[
+    {...employee,userId:'n',firstName:'NoDept',departmentId:null,jobCode:'SYSTEM_ADMIN',employmentStatus:'ACTIVE'},
+    {...employee,userId:'j',firstName:'NoJob',departmentId:'dept',jobCode:null,employmentStatus:'ACTIVE'},
+    {...employee,userId:'a',firstName:'Assigned',departmentId:'dept',jobCode:'MEMBER',employmentStatus:'ACTIVE'},
+    {...employee,userId:'s',firstName:'Suspended',departmentId:'dept',jobCode:'MEMBER',employmentStatus:'SUSPENDED'},
+  ];
+  const fetcher=vi.fn(async (path:string)=>path.includes('/filtered?')
+    ? json({matchingTotal:4,employees}) : json({},403));
+  vi.stubGlobal('fetch',fetcher);
+  render(<Employees initialPool={group}/>);
+  expect(await screen.findByRole('button',{name:visible})).toBeVisible();
+  expect(screen.queryByRole('button',{name:hidden})).toBeNull();
+  expect(screen.getByLabelText('Employee Group')).toHaveValue(group);
+  expect(fetcher.mock.calls.some(([path])=>path.includes('/filtered?'))).toBe(true);
+});

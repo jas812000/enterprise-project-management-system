@@ -13,7 +13,7 @@ function RetentionPanel({attachment,reload,asOf}:{attachment:Attachment;reload:(
     const available=data.status==='PURGED'?[]:[data.held?{id:'release-hold',name:'Release retention hold'}:{id:'hold',name:'Place retention hold'},
       ...(!data.held&&data.eligibleAt&&Date.parse(data.eligibleAt)<=asOf?[{id:'purge',name:'Permanently Purge Attachment'}]:[])];
     const choice=available.find(a=>a.id===selected);
-    return <><p>Retention hold: {data.held?'Active':'None'} · Eligible for purge: {data.eligibleAt?new Date(data.eligibleAt).toLocaleString():'Not eligible'}</p>
+    return <><p>Retention hold: {data.held?'Active':'None'}, Eligible for purge: {data.eligibleAt?new Date(data.eligibleAt).toLocaleString():'Not eligible'}</p>
       {available.map(a=><Button key={a.id} intent="secondary" disabled={command.disabled} onClick={()=>setSelected(a.id)}>{a.name}</Button>)}
       {choice&&<DecisionForm key={choice.id} decision={{title:choice.name,path:'',body:{},confirmation:true}} disabled={command.disabled} send={body=>void command.run(()=>supportApi.retentionAction(attachment.attachmentId,choice.id,String(body.reason)))}/>}
       {command.error&&<Status error>{command.error}</Status>}</>;
@@ -36,7 +36,7 @@ function AttachmentList({path,canUpload,canRetain,reload}:{path:string;canUpload
     setError('');void command.run(()=>supportApi.upload(path,file));}
   async function download(item:Attachment){if(item.status!=='CLEAN'||downloading||error)return;setDownloading(true);try{downloadFile(await supportApi.download(item.attachmentId),item.filename);}catch(cause){setError(supportError(cause));}finally{setDownloading(false);}}
   return <section className="team-panel"><h3>Attachments</h3><Button intent="secondary" disabled={command.busy||downloading} onClick={reload}>Refresh Attachments</Button>
-    <Result state={state}>{items=><>{items.length===0?<Status>No attachments.</Status>:<ul className="team-directory">{items.map(a=><li key={a.attachmentId}><div><strong>{a.filename}</strong><p>{a.status} · {a.size.toLocaleString()} bytes</p>
+    <Result state={state}>{items=><>{items.length===0?<Status>No attachments.</Status>:<ul className="team-directory">{items.map(a=><li key={a.attachmentId}><div><strong>{a.filename}</strong><p>{a.status}, {a.size.toLocaleString()} bytes</p>
       {a.status!=='CLEAN'&&<p>Download unavailable.</p>}{a.status==='CLEAN'&&<Button disabled={downloading||!!error||command.disabled} onClick={()=>void download(a)}>Download</Button>}
       {canRetain&&<Button intent="secondary" disabled={command.disabled} onClick={()=>setRetention({id:a.attachmentId,asOf:Date.now()})}>Retention Details</Button>}
       {retention?.id===a.attachmentId&&<RetentionPanel key={retention.id+retention.asOf} attachment={a} reload={reload} asOf={retention.asOf}/>}</div></li>)}</ul>}

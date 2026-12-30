@@ -63,3 +63,6 @@ security decisions, API contracts and reproducible procedures remain versioned.
 - [Project workspaces](../frontend/README.md#project-workspaces) — browser workflows and protected API integration.
 
 - [Task workspace and browser session contracts](frontend/task-workspace.md) — Phase 23 protected task workspace, reviewer history, notification attention and session policy (V178–V180).
+
+- [Dashboard and project visibility](frontend/dashboard-and-visibility.md) — Phase 24 dashboards, Viewer and external Stakeholder scope, V181–V188.
+- [Auditing work queue — proposed extension](audit-case-workflow-design.md) — future case workflow, separate from implemented security event history.

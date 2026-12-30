@@ -476,3 +476,9 @@ See [RBAC policy](docs/security/rbac-permission-matrix.md) for authorization, [p
 ## Organizational and Team administration
 
 EPMS provides employee directory and onboarding, department and job assignment, employment administration, security restrictions, employee notifications, and scoped Team workspaces. The six permanent departments have stable identities; department membership is separate from a job appointment. Team membership and Project participation are reusable relationships, not implicit global privileges. See [current authorization and appointment rules](docs/security/rbac-permission-matrix.md) and the [Team API](docs/team-rest-api.md).
+
+## Role-specific dashboards and project progress
+
+Phase 24 introduces role-scoped dashboards with protected project, task, workforce and security aggregates, navigation to authorized detailed workspaces, and separate internal Viewer and external Stakeholder progress views. An external Stakeholder represents an organization receiving a project; the account is not an employee and has no internal task, personnel or project command authority. Authorized managers control project-specific visibility. Authentication and recovery safeguards remain applicable.
+
+The local Phase 24 migration sequence is V181–V188. Use the independent migration operator; do not migrate on application startup. See [Dashboard and project visibility](docs/frontend/dashboard-and-visibility.md) for scope, migration and verification details. Audit-case management, distinct from security event history, remains a proposed extension.

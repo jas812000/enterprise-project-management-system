@@ -621,6 +621,50 @@ main a.team-navigation-button {
   justify-content: space-between;
 }
 
+
+.viewer-assignment-list {
+  max-width: 48rem;
+  margin-block: 1rem;
+}
+
+.viewer-assigned-list {
+  border-top: 1px solid currentcolor;
+  padding-top: 0.75rem;
+}
+
+.viewer-assignment-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(7rem, 9rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.viewer-assignment-row > [data-tone="success"] {
+  font-weight: 600;
+  color: var(--status-success);
+}
+
+.viewer-assignment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.viewer-confirmation,
+.viewer-assignment-pagination {
+  max-width: 40rem;
+}
+
+@media (width <= 640px) {
+  .viewer-assignment-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}
+
 .team-panel select,
 .team-toolbar select {
   min-height: 2.75rem;
@@ -975,6 +1019,9 @@ main a.team-navigation-button {
 }
 
 .epms-feedback {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
   padding: 0.75rem 1rem;
   border-radius: 0.375rem;
   overflow-wrap: anywhere;
@@ -1000,6 +1047,12 @@ main a.team-navigation-button {
   font-weight: 600;
 }
 
+.panel .viewer-no-matches[role="alert"] {
+  color: #000;
+  background: #fecaca;
+  font-weight: 600;
+}
+
 .employee-spaced-form {
   margin-block-start: 1rem;
 }
@@ -1008,8 +1061,34 @@ main a.team-navigation-button {
   min-width: 0;
 }
 
-.security-directory-entry {
+.team-directory .team-card-entry.security-directory-entry,
+[data-density="compact"] .team-directory .team-card-entry.security-directory-entry {
   padding: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.security-feedback {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.security-restricted-badge {
+  display: inline-block;
+  color: var(--status-danger);
+  font-weight: 700;
+  border: 1px solid currentcolor;
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.security-audit-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+}
+
+.security-audit-panel {
+  max-width: 70rem;
 }
 
 .employee-group-filter {
@@ -1206,7 +1285,26 @@ input[type="file"]::file-selector-button {
   overflow: auto;
 }
 
+.project-workspace:focus { outline: none; }
+
+.task-prerequisite-warning,
+.project-workspace > .epms-feedback[data-tone="error"] {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.project-workspace > .team-panel { max-width: 88rem; }
+
+.audit-entry {
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 1rem;
+}
+
 .authenticated-content {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   overflow: auto;
 }
@@ -1532,4 +1630,53 @@ input[type="file"]::file-selector-button {
   background: #b91c1c;
   border-color: #fecaca;
   color: #fff;
+}
+
+.auth-notice-lines { white-space: pre-line; }
+
+.stakeholder-directory-toolbar label { width: min(100%, 22rem); }
+
+.stakeholder-directory-row,
+.stakeholder-assignment-row {
+  display: grid;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+.stakeholder-directory-panel.team-panel { max-width: 76rem; }
+
+.stakeholder-directory-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 2fr) 10rem 8rem;
+  border-top: 1px solid var(--navigation);
+}
+
+.stakeholder-assignment-list {
+  max-width: 64rem;
+  margin-block: 1rem;
+}
+
+.stakeholder-assignment-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 10rem 12rem;
+  column-gap: 1.25rem;
+}
+
+.stakeholder-assignment-status { font-weight: 600; }
+.stakeholder-assignment-status[data-tone="success"] { color: var(--status-success); }
+.stakeholder-assignment-status[data-tone="danger"] { color: var(--status-danger); }
+
+@media (width <= 64rem) {
+  .stakeholder-directory-row,
+  .stakeholder-assignment-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (width <= 48rem) {
+  .stakeholder-directory-row,
+  .stakeholder-assignment-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
 }

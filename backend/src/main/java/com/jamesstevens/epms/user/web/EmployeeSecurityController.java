@@ -69,6 +69,28 @@ public class EmployeeSecurityController {
         return protectedRead(security.audit(authentication, limit, offset));
     }
 
+    @GetMapping("/security-audit/filtered")
+    public ResponseEntity<String> filteredAudit(Authentication authentication,
+            @RequestParam(defaultValue = "20") int limit, @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(defaultValue = "") String operation, @RequestParam(defaultValue = "") String outcome,
+            @RequestParam(required = false) java.time.Instant from,
+            @RequestParam(required = false) java.time.Instant until,
+            @RequestParam(defaultValue = "NEWEST") String sort) {
+        ResponseEntity<String> result;
+        if (from != null && until != null && !from.isBefore(until)) {
+            result = ResponseEntity.badRequest().cacheControl(CacheControl.noStore()).build();
+        } else {
+            result = protectedRead(security.filteredAudit(authentication, limit, offset, operation, outcome,
+                    from == null ? null : from.toString(), until == null ? null : until.toString(), sort));
+        }
+        return result;
+    }
+
+    @GetMapping("/cybersecurity-dashboard")
+    public ResponseEntity<String> dashboard(Authentication authentication) {
+        return protectedRead(security.dashboard(authentication));
+    }
+
     private static ResponseEntity<String> protectedRead(String result) {
         return result == null
                 ? ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore()).build()

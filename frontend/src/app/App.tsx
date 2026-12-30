@@ -1,3 +1,4 @@
+import { StakeholderDashboard, StakeholderAdministration } from "../pages/Stakeholders";
 import { IdleSettings } from "../components/SessionClock";
 import { Routes, Route, Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AppearanceProvider, AppearanceSettings } from '../appearance/Appearance';
@@ -8,6 +9,7 @@ import { ProjectReports } from '../pages/ProjectReporting';
 import { ProjectInbox } from '../pages/ProjectInbox';
 import { Home } from '../pages/Home';
 import { Organization } from '../pages/Organization';
+import { EmploymentRequestsPage } from '../pages/EmploymentRequestQueue';
 import { Employees } from '../pages/Employees';
 import { SecurityRestrictions, SecurityAudit, CybersecurityWorkspace } from '../pages/SecurityRestrictions';
 import { MyProfile } from '../pages/MyProfile';
@@ -26,20 +28,33 @@ function Protected() {
   if (session.kind === 'anonymous') return <Navigate replace to="/login" />;
   if (session.kind !== 'authenticated') return <SessionCheck />;
   if (session.user.mustChangePassword) return <Navigate replace to="/change-password" />;
+  if (session.user.externalStakeholder && !['/', '/settings', '/about', '/access-denied'].includes(location.pathname)) return <Navigate replace to="/access-denied" />;
   if (session.user.initialAccessRestricted && !['/', '/settings', '/about', '/access-denied', '/notifications', '/profile'].includes(location.pathname)) return <Navigate replace to="/access-denied" />;
   return <Outlet />;
 }
 function SettingsWorkspace() {
   const { session } = useSession();
+  const external = session.kind === 'authenticated' && session.user.externalStakeholder;
   const restricted = session.kind === 'authenticated' && session.user.initialAccessRestricted;
   return <><AppearanceSettings /><IdleSettings /><section className="panel"><h2>Account Security</h2>
     <Link className="team-navigation-button" to="/change-password">Change Password</Link>
     {restricted && <OwnWorkEmailVerification owner={session.user.userId} />}</section>
-    {!restricted && <RecoveryAdministration />}</>;
+    {!restricted && !external && <RecoveryAdministration />}</>;
+}
+function SecurityAuditWorkspace() {
+  const location = useLocation();
+  return <SecurityAudit key={location.search} initialOperation={new URLSearchParams(location.search).get('operation')??''}/>;
 }
 function EmployeeWorkspace() {
   const { session } = useSession();
-  return session.kind === 'authenticated' ? <Employees viewerId={session.user.userId} /> : null;
+  const location = useLocation();
+  const query = new URLSearchParams(location.search);
+  if(query.get('employmentRequests')==='1') return <Navigate replace to="/employment-requests"/>;
+  return session.kind === 'authenticated' ? <Employees key={session.user.userId+location.search} viewerId={session.user.userId} initialAccount={query.get('account')??'ALL'} initialPool={query.get('group')??''} openEmployment={query.get('employmentRequests')==='1'} /> : null;
+}
+function Landing() {
+  const {session}=useSession();
+  return session.kind==='authenticated'&&session.user.externalStakeholder?<StakeholderDashboard/>:<Home/>;
 }
 function About() {
   return <><PageHeading>About EPMS</PageHeading>
@@ -73,15 +88,17 @@ export function App() {
     <Route path="change-password" element={<ChangePassword />} />
     <Route element={<Protected />}>
       <Route path="about" element={<About />} />
-      <Route index element={<Home />} />
+      <Route index element={<Landing />} />
+      <Route path="stakeholders" element={<StakeholderAdministration/>} />
       <Route path="profile" element={<MyProfile />} />
       <Route path="notifications" element={<EmployeeNotifications />} />
       <Route path="settings" element={<SettingsWorkspace />} />
       <Route path="organization" element={<Organization />} />
+      <Route path="employment-requests" element={<EmploymentRequestsPage />} />
       <Route path="employees" element={<EmployeeWorkspace />} />
       <Route path="cybersecurity" element={<CybersecurityWorkspace />} />
       <Route path="security-restrictions" element={<SecurityRestrictions />} />
-      <Route path="security-audit" element={<SecurityAudit />} />
+      <Route path="security-audit" element={<SecurityAuditWorkspace />} />
       <Route path="projects" element={<Projects />} />
       <Route path="projects/assigned" element={<AssignedProjectsPage />} />
       <Route path="projects/reports" element={<ProjectReports />} />

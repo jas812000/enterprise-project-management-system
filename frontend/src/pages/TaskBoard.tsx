@@ -55,7 +55,7 @@ export function TaskBoard({ eligible = [], cards, actor, status, busy, grouped, 
         <span>{label(card.priority_code)} Priority</span>
         {card.lifecycle_status_code === 'CANCELLED' ? <strong style={{backgroundColor:'#b91c1c',color:'#fff',padding:'0.3rem 0.55rem',justifySelf:'start',borderRadius:'0.25rem'}}>Cancelled</strong>
           : <span>{taskStatus(card)}</span>}
-        {card.recovery_required && !['COMPLETED','CANCELLED'].includes(card.lifecycle_status_code) && <strong style={{backgroundColor:"#92400e",color:"#fff",padding:"0.3rem",borderRadius:"0.25rem"}}>Assignment recovery required</strong>}
+        {card.recovery_required && !['COMPLETED','CANCELLED'].includes(card.lifecycle_status_code) && <strong style={{backgroundColor:"#92400e",color:"#fff",padding:"0.3rem 0.55rem",justifySelf:"start",borderRadius:"0.25rem"}}>Assignment recovery required</strong>}
         {card.blocked && !['COMPLETED','CANCELLED'].includes(card.lifecycle_status_code) && <strong>Blocked by prerequisites</strong>}
         {card.lifecycle_status_code === 'COMPLETED' ? <span><strong>Completed By</strong><br/>{card.completed_by || 'Unavailable'}</span>
           : card.lifecycle_status_code !== 'CANCELLED' && card.assignee_id && <span>{card.assignee_id === actor ? 'Assigned to Me' : 'Assigned to a team member'}</span>}
@@ -64,7 +64,7 @@ export function TaskBoard({ eligible = [], cards, actor, status, busy, grouped, 
         {card.overdue && <strong>Overdue</strong>}
         {card.labels.map(tag => <span key={tag.label_id}>{tag.name}</span>)}
       </Button>
-      {action && <Button style={{backgroundColor:action.operation === 'SELECT' ? '#0f766e' : '#2563eb',color:'#fff'}} disabled={busy} aria-label={action.title + ' · ' + card.title}
+      {action && <Button style={{backgroundColor:action.operation === 'SELECT' ? '#0f766e' : '#2563eb',color:'#fff'}} disabled={busy} aria-label={action.title + ', ' + card.title}
         onClick={() => move(card, action.operation)}>{action.title}</Button>}
     </article>;
   }

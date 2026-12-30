@@ -158,12 +158,20 @@ export function EditEmployee({ employee, cancel, saved, canAppoint, systemAdmin,
       </fieldset></form>}
   </section>;
 }
+const workforceGroups: Record<string,string> = {
+  'without-department':'Employees without a Department',
+  'awaiting-job':'Awaiting Job Assignment',
+  'active-employees':'Active Employees',
+  'suspended-employees':'Suspended Employees',
+};
 async function poolDirectory(search: string, offset: number, pool: string, signal: AbortSignal): Promise<EmployeeDirectory> {
   const employees: Employee[] = [];
   const seen = new Set<string>();
   let total = 0;
   do {
-    const page = await employeeApi.directory(search, employees.length, signal, 100);
+    const page = Object.hasOwn(workforceGroups,pool)
+      ? await request<EmployeeDirectory>('/api/employees/filtered?'+new URLSearchParams({search,offset:String(employees.length),limit:'100',account:'ALL'}),{signal})
+      : await employeeApi.directory(search, employees.length, signal, 100);
     if (employees.length === 0) total = page.matchingTotal;
     if (total !== page.matchingTotal || (!page.employees.length && employees.length < total)) throw new Error('Directory changed during loading');
     for (const employee of page.employees) {
@@ -172,11 +180,17 @@ async function poolDirectory(search: string, offset: number, pool: string, signa
     }
     if (employees.length > total) throw new Error('Directory changed during loading');
   } while (employees.length < total);
-  const matching = employees.filter(employee => !employee.archived && employee.employmentStatus !== 'SEPARATED' && !currentJob(employee) &&
-    (pool === 'general' ? !employee.departmentId : employee.departmentId === pool));
+  const matching = employees.filter(employee => {
+    if (employee.archived || employee.employmentStatus === 'SEPARATED') return false;
+    if (pool === 'without-department') return !employee.departmentId;
+    if (pool === 'awaiting-job') return !!employee.departmentId && !employee.jobCode;
+    if (pool === 'active-employees') return employee.employmentStatus === 'ACTIVE';
+    if (pool === 'suspended-employees') return employee.employmentStatus === 'SUSPENDED';
+    return !currentJob(employee) && (pool === 'general' ? !employee.departmentId : employee.departmentId === pool);
+  });
   return { matchingTotal: matching.length, employees: matching.slice(offset, offset + EMPLOYEE_PAGE_SIZE) };
 }
-function Directory({ viewerId, search, offset, changeOffset, created, onNotice, archive, pool, changePool }: { viewerId?: string; archive: boolean; pool: string; changePool: (pool: string) => void; search: string; offset: number; changeOffset: (offset: number) => void; created: () => void; onNotice: (message: string) => void }) {
+function Directory({ viewerId, search, offset, changeOffset, created, onNotice, archive, pool, changePool, departmentFilter, accountFilter, changeDepartmentFilter, changeAccountFilter, openEmployment }: { openEmployment?: boolean; viewerId?: string; archive: boolean; departmentFilter: string; accountFilter: string; changeDepartmentFilter: (value: string) => void; changeAccountFilter: (value: string) => void; pool: string; changePool: (pool: string) => void; search: string; offset: number; changeOffset: (offset: number) => void; created: () => void; onNotice: (message: string) => void }) {
   const [data, setData] = useState<EmployeeDirectory | null>(null);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [error, setError] = useState('');
@@ -214,23 +228,27 @@ function Directory({ viewerId, search, offset, changeOffset, created, onNotice, 
     if (!archive) void employeeApi.officialOptions(controller.signal).then(result => {
       if (!controller.signal.aborted && Array.isArray(result?.departments)) setDepartments(result.departments);
     }).catch(() => { if (!controller.signal.aborted) setDepartments([]); });
-    void (archive ? employeeApi.archive(search, offset, controller.signal) : pool ? poolDirectory(search, offset, pool, controller.signal) : employeeApi.directory(search, offset, controller.signal)).then(result => {
+    void (archive ? employeeApi.archive(search, offset, controller.signal) : pool ? poolDirectory(search, offset, pool, controller.signal) : departmentFilter || accountFilter !== 'ALL' ? request<EmployeeDirectory>('/api/employees/filtered?' + new URLSearchParams({search, offset: String(offset), limit: String(EMPLOYEE_PAGE_SIZE), account: accountFilter, ...(departmentFilter ? {department: departmentFilter} : {})}), {signal: controller.signal}) : employeeApi.directory(search, offset, controller.signal)).then(result => {
       if (!controller.signal.aborted) setData(result);
     }).catch(cause => { if (!controller.signal.aborted) setError(failure(cause)); });
     return () => controller.abort();
-  }, [search, offset, revision, archive, pool]);
+  }, [search, offset, revision, archive, pool, departmentFilter, accountFilter]);
   function reload() { setData(null); setError(''); setExpanded(null); setEditing(null); setRevision(v => v + 1); }
   function reloadEmployment() { setData(null); setError(''); setEditing(null); setRevision(v => v + 1); }
   if (error) return <section className="panel"><Status error>{error}</Status><Button intent="secondary" onClick={reload}>Reload Employees</Button></section>;
   if (!data) return <Status>Loading Employees…</Status>;
   return <>{!archive && <div className="field employee-group-filter"><label htmlFor="employee-pool">Employee Group</label><select id="employee-pool" value={pool} onChange={event => changePool(event.target.value)}>
     <option value="">All Current Employees</option><option value="general">Unassigned Employees</option>
-    {pool && pool !== 'general' && !departments.some(item => item.id === pool) && <option value={pool}>Selected Department</option>}
+    {Object.entries(workforceGroups).map(([code,name])=><option key={code} value={code}>{name}</option>)}
+    {pool && pool !== 'general' && !Object.hasOwn(workforceGroups,pool) && !departments.some(item => item.id === pool) && <option value={pool}>Selected Department</option>}
     {departments.map(item => <option key={item.id} value={item.id}>{item.name} — Awaiting Job Assignment</option>)}
-  </select></div>}<div className="team-toolbar"><Button intent="secondary" onClick={reload}>Reload Employees</Button>{!archive && inRouter && <Link className="team-navigation-button" to="/notifications">Pending Correction Requests</Link>}{!archive && onboarding && !adding && <Button intent="primary" onClick={() => setAdding(true)}>Add Employee</Button>}</div>
+  </select></div>}{!archive && !pool && <div className="team-toolbar">
+    <div className="field"><label htmlFor="directory-department">Department</label><select id="directory-department" value={departmentFilter} onChange={event => changeDepartmentFilter(event.target.value)}><option value="">All Departments</option>{departmentFilter && !departments.some(item => item.id === departmentFilter) && <option value={departmentFilter}>Selected Department</option>}{departments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+    <div className="field"><label htmlFor="directory-account">Account Status</label><select id="directory-account" value={accountFilter} onChange={event => changeAccountFilter(event.target.value)}><option value="ALL">All Accounts</option><option value="ACTIVE">Active Accounts</option><option value="INACTIVE">Inactive Accounts</option></select></div>
+    </div>}<div className="team-toolbar"><Button intent="secondary" onClick={reload}>Reload Employees</Button>{!archive && inRouter && <Link className="team-navigation-button" to="/notifications">Pending Correction Requests</Link>}{!archive && onboarding && !adding && <Button intent="primary" onClick={() => setAdding(true)}>Add Employee</Button>}</div>
     {!archive && onboarding && adding && <AddEmployee options={onboarding} cancel={() => setAdding(false)} saved={() => { setAdding(false); reload(); created(); }} />}
-    {!archive && (canRequestEmployment || canReviewEmployment) && <EmploymentRequestQueue key={revision} saved={message => { reloadEmployment(); onNotice(message); }} />}
-    <section className="panel team-panel"><h2>{archive ? 'Employee Archive' : pool === 'general' ? 'Unassigned Employees' : pool ? `${departments.find(item => item.id === pool)?.name ?? 'Department'} — Awaiting Job Assignment` : 'Employee Directory'}</h2><p>{data.matchingTotal} matching employees · Last Name, First Name</p>
+    {!archive && (canRequestEmployment || canReviewEmployment) && (inRouter ? <Link className="team-navigation-button" to="/employment-requests">View Employment Requests</Link> : <EmploymentRequestQueue key={revision} initialOpen={openEmployment} saved={message => { reloadEmployment(); onNotice(message); }} />)}
+    <section className="panel team-panel"><h2>{archive ? 'Employee Archive' : pool === 'general' ? 'Unassigned Employees' : Object.hasOwn(workforceGroups,pool) ? workforceGroups[pool] : pool ? `${departments.find(item => item.id === pool)?.name ?? 'Department'} — Awaiting Job Assignment` : 'Employee Directory'}</h2><p>{data.matchingTotal} matching employees · Last Name, First Name</p>
       {data.employees.length === 0 ? <Status>No matching employees.</Status> : <ul className="team-directory">{data.employees.map(employee => {
         const open = expanded === employee.userId;
         const name = `${employee.firstName} ${employee.lastName}`;
@@ -247,17 +265,19 @@ function Directory({ viewerId, search, offset, changeOffset, created, onNotice, 
       <div className="team-pagination" role="group" aria-label="Pagination"><Button intent="secondary" disabled={offset === 0} onClick={() => changeOffset(Math.max(0, offset - EMPLOYEE_PAGE_SIZE))}>Previous</Button><span>{data.employees.length ? `${offset + 1}–${offset + data.employees.length} of ${data.matchingTotal}` : '0 records'}</span><Button intent="secondary" disabled={offset + EMPLOYEE_PAGE_SIZE >= data.matchingTotal} onClick={() => changeOffset(offset + EMPLOYEE_PAGE_SIZE)}>Next</Button></div>
     </section></>;
 }
-export function Employees({ viewerId }: { viewerId?: string } = {}) {
+export function Employees({ viewerId, initialAccount='ALL', initialPool='', openEmployment=false }: { viewerId?: string; initialAccount?: string; initialPool?: string; openEmployment?: boolean } = {}) {
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
   const [notice, setNotice] = useState('');
   const [archive, setArchive] = useState(false);
-  const [pool, setPool] = useState('');
+  const [pool, setPool] = useState(Object.hasOwn(workforceGroups,initialPool)?initialPool:'');
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [accountFilter, setAccountFilter] = useState(['ACTIVE','INACTIVE'].includes(initialAccount)?initialAccount:'ALL');
   function filter(event: FormEvent) { event.preventDefault(); setSearch(input.trim()); setOffset(0); }
   return <><PageHeading>Employees</PageHeading>{notice && <Status success>{notice}</Status>}
     <div className="team-toolbar" role="group" aria-label="Employee records"><Button intent={archive ? "secondary" : "primary"} aria-pressed={!archive} onClick={() => { setArchive(false); setPool(''); setOffset(0); }}>Current Employees</Button><Button intent={archive ? "primary" : "secondary"} aria-pressed={archive} onClick={() => { setArchive(true); setOffset(0); }}>Employee Archive</Button></div>
-    <form className="team-toolbar" onSubmit={filter}><Field id="employee-search" label="Search Employees" value={input} maxLength={200} onChange={event => setInput(event.target.value)} /><Button intent="primary" type="submit">Search</Button><Button intent="secondary" onClick={() => { setInput(''); setSearch(''); setOffset(0); }}>Clear Search</Button></form>
-    <Directory viewerId={viewerId} key={JSON.stringify([search, offset, archive, pool])} pool={pool} changePool={value => { setPool(value); setOffset(0); }} archive={archive} search={search} offset={offset} changeOffset={setOffset} onNotice={setNotice} created={() => { setNotice('Employee account created. The employee appears under Unassigned Employees.'); setPool('general'); setInput(''); setSearch(''); setOffset(0); }} />
+    <form className="team-toolbar" onSubmit={filter}><Field id="employee-search" label="Search Employees" value={input} maxLength={200} onChange={event => setInput(event.target.value)} /><Button intent="primary" type="submit">Search</Button><Button intent="secondary" onClick={() => { setInput(''); setSearch(''); setDepartmentFilter(''); setAccountFilter('ALL'); setOffset(0); }}>Clear Search</Button></form>
+    <Directory openEmployment={openEmployment} viewerId={viewerId} key={JSON.stringify([search, offset, archive, pool, departmentFilter, accountFilter])} pool={pool} departmentFilter={departmentFilter} accountFilter={accountFilter} changeDepartmentFilter={value => {setDepartmentFilter(value);setOffset(0);}} changeAccountFilter={value => {setAccountFilter(value);setOffset(0);}} changePool={value => { setPool(value); setDepartmentFilter(''); setAccountFilter('ALL'); setOffset(0); }} archive={archive} search={search} offset={offset} changeOffset={setOffset} onNotice={setNotice} created={() => { setNotice('Employee account created. The employee appears under Unassigned Employees.'); setPool('general'); setInput(''); setSearch(''); setOffset(0); }} />
   </>;
 }

@@ -35,3 +35,8 @@ export function AllocatedTeams({teams,detail}:{teams:{id:string;name:string;func
     {groups.map(kind=><div className="project-team-group" key={kind}><h5>{projectStatusLabel(kind)} Team(s)</h5><ul className={teams.filter(team=>team.function===kind).length===1?'project-single-team':undefined}>{teams.filter(team=>team.function===kind).map(team=><li key={team.id}><span>{team.name}</span>{detail&&detail(team)}</li>)}</ul></div>)}
   </section>;
 }
+
+export function AggregateProgress({name,value,assistant=false}:{name:string;value?:number|null;assistant?:boolean}) {
+  if (value==null || !Number.isFinite(value) || value<0 || value>100) return assistant ? <span className="dash-progress"><span className="dash-pending-track" aria-hidden="true"/><strong>Task Completion: Pending</strong></span> : <span>Task completion: Not yet measurable</span>;
+  return <span className="dash-progress"><progress aria-label={name+' task completion'} value={value} max={100}/><strong>{value}% task completion</strong></span>;
+}

@@ -30,6 +30,10 @@ import java.util.Objects;
 public class AuthenticatedSessionValidationFilter
         extends OncePerRequestFilter {
 
+    private static final String HTTP_GET = "GET";
+    private static final String HTTP_POST = "POST";
+    private static final String APPEARANCE_PATH = "/api/settings/appearance";
+
     private final AuthenticatedSessionValidationService validationService;
     private final UserRepository userRepository;
     private final UserCredentialRepository credentialRepository;
@@ -129,16 +133,20 @@ public class AuthenticatedSessionValidationFilter
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             } else if (credential.get().isMustChangePassword()) {
                 String path = request.getServletPath();
-                boolean allowed = ("/api/auth/me".equals(path) && "GET".equals(request.getMethod()))
-                        || ("/api/auth/csrf".equals(path) && "GET".equals(request.getMethod()))
-                        || ("/api/auth/change-password".equals(path) && "POST".equals(request.getMethod()))
-                        || ("/api/auth/logout".equals(path) && "POST".equals(request.getMethod()));
+                boolean allowed = ("/api/auth/me".equals(path) && HTTP_GET.equals(request.getMethod()))
+                        || ("/api/auth/csrf".equals(path) && HTTP_GET.equals(request.getMethod()))
+                        || ("/api/auth/change-password".equals(path) && HTTP_POST.equals(request.getMethod()))
+                        || ("/api/auth/logout".equals(path) && HTTP_POST.equals(request.getMethod()));
                 if (allowed) {
                     SessionDeadlineEnforcement.recordActivity(session, java.time.Instant.now());
                     continueChain = true;
                 } else {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 }
+            } else if (user.orElseThrow().isExternalStakeholder()
+                    && !stakeholderAccessAllowed(request.getRequestURI().substring(request.getContextPath().length()),
+                            request.getMethod())) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
             } else if (userRepository.initialAccessRestricted(user.orElseThrow().getUserId())
                     && !initialAccessAllowed(request.getRequestURI().substring(request.getContextPath().length()),
                             request.getMethod(), user.orElseThrow().getUserId())) {
@@ -153,14 +161,30 @@ public class AuthenticatedSessionValidationFilter
         return continueChain;
     }
 
+    /* default */ static boolean stakeholderAccessAllowed(String path, String method) {
+        return switch (method) {
+            case HTTP_GET -> switch (path) {
+                case "/api/auth/me", "/api/auth/csrf", "/api/auth/recovery/status",
+                        "/api/settings/session", APPEARANCE_PATH, "/api/stakeholders/projects",
+                        "/", "/index.html", "/settings", "/about", "/access-denied", "/change-password",
+                        "/favicon.ico" -> true;
+                default -> path.startsWith("/assets/");
+            };
+            case HTTP_POST -> "/api/auth/logout".equals(path) || "/api/auth/change-password".equals(path)
+                    || "/api/settings/session/activity".equals(path);
+            case "PUT" -> APPEARANCE_PATH.equals(path);
+            case null, default -> false;
+        };
+    }
+
     // Home, Settings, About, own profile and essential self-service only. No business API prefix grants.
     /* default */ static boolean initialAccessAllowed(String path, String method, UUID owner) {
         String ownProfile = "/api/employees/" + owner;
         return switch (method) {
-            case "GET" -> switch (path) {
+            case HTTP_GET -> switch (path) {
                 case "/api/auth/me", "/api/auth/csrf", "/api/auth/recovery/status",
                         "/api/auth/recovery/assisted/capability",
-                        "/api/settings/session", "/api/settings/appearance", "/api/employees/me/work-email",
+                        "/api/settings/session", APPEARANCE_PATH, "/api/employees/me/work-email",
                         "/api/employees/action-inbox", "/api/employees/me", "/profile",
                         "/api/projects/assistant-projects" -> true;
                 default -> "/".equals(path) || "/index.html".equals(path) || "/settings".equals(path)
@@ -172,7 +196,7 @@ public class AuthenticatedSessionValidationFilter
                         || path.startsWith("/assets/") || "/favicon.ico".equals(path)
                         || path.matches("/api/projects/[0-9a-fA-F-]{36}/assistant-project");
             };
-            case "POST" -> "/api/settings/session/activity".equals(path)
+            case HTTP_POST -> "/api/settings/session/activity".equals(path)
                     || "/api/auth/logout".equals(path) || "/api/auth/change-password".equals(path)
                     || "/api/employees/me/work-email/confirm".equals(path)
                     || (ownProfile + "/personal").equals(path) || (ownProfile + "/photo").equals(path)
@@ -180,7 +204,7 @@ public class AuthenticatedSessionValidationFilter
                     || path.matches("/api/employees/correction-inbox/[0-9a-fA-F-]{36}/acknowledge")
                     || path.matches("/api/employees/action-inbox/[0-9a-fA-F-]{36}/acknowledge")
                     || path.matches("/api/projects/[0-9a-fA-F-]{36}/assistant-proposals");
-            case "PUT" -> "/api/settings/appearance".equals(path);
+            case "PUT" -> APPEARANCE_PATH.equals(path);
             default -> false;
         };
     }

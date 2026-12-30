@@ -64,11 +64,17 @@ function DirectoryContent({ filters, changeOffset }: { filters: Filters; changeO
 }
 
 export function Teams() {
+  const location = useLocation();
+  const requested = new URLSearchParams(location.search).get('status');
+  const initialStatus = statuses.find(item => item.value === requested)?.value ?? '';
+  return <TeamDirectoryPage key={location.search} initialStatus={initialStatus}/>;
+}
+function TeamDirectoryPage({initialStatus}:{initialStatus:TeamStatus | ''}) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<TeamStatus | ''>('');
+  const [status, setStatus] = useState<TeamStatus | ''>(initialStatus);
   const [group, setGroup] = useState<TeamGroup>('');
-  const [filters, setFilters] = useState<Filters>({ search: '', status: '', group: '', offset: 0 });
+  const [filters, setFilters] = useState<Filters>({ search: '', status: initialStatus, group: '', offset: 0 });
   function filter(event: FormEvent) { event.preventDefault(); setFilters({ search: search.trim(), status, group, offset: 0 }); }
   return <><PageHeading>Teams</PageHeading>
     <Button intent="secondary" aria-expanded={showNotifications} aria-controls="team-notifications" onClick={() => setShowNotifications(value => !value)}>{showNotifications ? 'Hide Team Notifications' : 'Team Notifications'}</Button>

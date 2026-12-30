@@ -47,6 +47,18 @@ public class EmployeeSecurityService {
                 actor(authentication), limit, offset);
     }
 
+    public String filteredAudit(Authentication authentication, int limit, int offset, String operation,
+            String outcome, String from, String until, String sort) {
+        return jdbc.queryForObject("SELECT public.epms_employee_security_audit_filtered(?,?,?,?,?,"
+                + "?::timestamptz,?::timestamptz,?)", String.class,
+                actor(authentication), limit, offset, operation, outcome, from, until, sort);
+    }
+
+    public String dashboard(Authentication authentication) {
+        return jdbc.queryForObject("SELECT public.epms_employee_cybersecurity_dashboard(?)",
+                String.class, actor(authentication));
+    }
+
     private static UUID actor(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()
                 || !(authentication.getPrincipal() instanceof EpmsAuthenticatedPrincipal principal)) {

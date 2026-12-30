@@ -24,7 +24,7 @@ function HistoryView({ history, title }: { history: History | null | undefined; 
     {events.length ? <ol className="team-directory">{events.map((event,index)=><li key={event.event_id ?? index}>
       <div><strong>{projectStatusLabel(event.operation_code ?? event.operation ?? 'Event')}</strong>
         {event.state_code && <p>{projectStatusLabel(event.state_code)}</p>}
-        {event.category && <p>{projectStatusLabel(event.category)} · {projectStatusLabel(event.severity ?? '')}</p>}
+        {event.category && <p>{projectStatusLabel(event.category)}, {projectStatusLabel(event.severity ?? '')}</p>}
         {(event.reason || event.comment) && <p>{event.reason ?? event.comment}</p>}
         {event.findings && <p>Findings: {event.findings}</p>}
         {event.recommendations && <p>Recommendations: {event.recommendations}</p>}
@@ -39,7 +39,7 @@ function HistoryView({ history, title }: { history: History | null | undefined; 
 function EventTime({event}: {event: Event}) {
   const timestamp=event.occurred_at ?? event.occurredAt;
   const date=timestamp ? new Date(timestamp) : null;
-  return <small>Project revision {eventVersion(event)}{date && !Number.isNaN(date.valueOf()) ? ' · '+date.toLocaleString() : ''}</small>;
+  return <small>Project revision {eventVersion(event)}{date && !Number.isNaN(date.valueOf()) ? ', '+date.toLocaleString() : ''}</small>;
 }
 function Histories({data,group}: {data: Workspace;group:Group}) {
   switch(group) {
@@ -51,7 +51,7 @@ function Histories({data,group}: {data: Workspace;group:Group}) {
     case 'Final Reviews': return <>{data.finalReviews.map((r,index)=><HistoryView key={r.id} title={'Final review '+(index+1)} history={r.history}/>)}</>;
     case 'Returned Corrections': return <>{data.returned.map((r,index)=><HistoryView key={r.id} title={'Returned assessment '+(index+1)} history={r.history}/>)}</>;
     case 'Delivery and Closeout': return data.delivery && <><HistoryView title="Delivery and closeout history" history={data.delivery}/>
-      <h3>Acceptance Criteria</h3><ul>{data.delivery.criteria.items.map(c=><li key={c.criterionId}>{c.title} · {projectStatusLabel(c.agreementStatus)}</li>)}</ul></>;
+      <h3>Acceptance Criteria</h3><ul>{data.delivery.criteria.items.map(c=><li key={c.criterionId}>{c.title}, {projectStatusLabel(c.agreementStatus)}</li>)}</ul></>;
     case 'Blockers': return data.blockers && <HistoryView title="Blocker history" history={data.blockers}/>;
   }
 }

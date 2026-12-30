@@ -437,3 +437,14 @@ it('finds matching PAD Teams beyond the first authorized directory page', async 
   expect(result.total).toBe(11);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it.each(['ACTIVE','INACTIVE'] as const)('opens the dashboard team filter %s directly',async status=>{
+  show('/teams?status='+status);
+  const matching=teams.filter(team=>team.lifecycleStatus===status);
+  await screen.findByRole('link',{name:matching[0].name});
+  expect(screen.getByLabelText('Lifecycle Status')).toHaveValue(status);
+  for (const team of teams) {
+    if (team.lifecycleStatus===status) expect(screen.getByRole('link',{name:team.name})).toBeVisible();
+    else expect(screen.queryByRole('link',{name:team.name})).toBeNull();
+  }
+});

@@ -107,6 +107,22 @@ public class ProjectCollaborationService {
         return ProjectServiceSupport.execute(() -> repository.download(actor, attachment));
     }
 
+    public String viewerCandidates(UUID project, String query, int limit, int offset) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.viewerCandidates(actor, project, query, limit, offset));
+    }
+
+    public String viewerAssignment(UUID project, UUID target, boolean enabled, String reason) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(
+                () -> repository.viewerAssignment(actor, project, target, enabled, reason));
+    }
+
+    public String dashboard(int limit, int offset) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.dashboard(actor, limit, offset));
+    }
+
     public String portfolio(String mode, ProjectPortfolioQuery query) {
         UUID actor = actor();
         return ProjectServiceSupport.execute(() -> repository.portfolio(actor, mode, query));

@@ -36,6 +36,16 @@ public class EmployeeDirectoryController {
         return response(service.directory(authentication, search, limit, offset));
     }
 
+    @GetMapping("/filtered")
+    public ResponseEntity<String> filtered(Authentication authentication,
+            @RequestParam(defaultValue = "") String search,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(required = false) UUID department,
+            @RequestParam(defaultValue = "ALL") String account) {
+        return response(service.filtered(authentication, search, limit, offset, department, account));
+    }
+
     @GetMapping("/archive")
     public ResponseEntity<String> archive(Authentication authentication,
             @RequestParam(defaultValue = "") String search,

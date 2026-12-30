@@ -2872,6 +2872,11 @@ class ProjectCommandIntegrationTest {
             execute(c, "SET LOCAL ROLE epms_rbac_runtime");
             assertNotNull(scalar(c, "SELECT public.epms_team_command_join_member(?,?,?,?)",
                     securityAdmin, team, member, "Task lifecycle fixture"));
+            assertTrue(flag(c, """
+                    SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(
+                      public.epms_task_report(?,?,'METRICS',1,0)::jsonb->'teams') x
+                      WHERE x->>'team_id'=?::text)
+                    """, manager, project, team));
             UUID first = createAssignmentTask(c, project, manager, participation, "Lifecycle prerequisite");
             UUID second = createAssignmentTask(c, project, manager, participation, "Lifecycle dependent");
             verifyTaskLifecycleCommands(c, new TaskLifecycleActors(project, manager, securityAdmin, lead, member),
@@ -2918,11 +2923,15 @@ class ProjectCommandIntegrationTest {
         assertNotNull(scalar(c, assignment, a.manager(), "ASSIGN", a.project(), task, 0L, a.member(), null));
         assertNotNull(scalar(c, TASK_TRANSITION, a.member(), a.project(), task, "START", 1L, null, null));
         assertNotNull(scalar(c, TASK_TRANSITION, a.member(), a.project(), task, "SUBMIT", 2L, null, null));
+        assertTrue(dashboardReview(c, reviewer, task));
+        assertTrue(dashboardReview(c, a.lead(), task));
+        assertFalse(dashboardReview(c, a.member(), task));
         assertNotNull(scalar(c, TASK_TRANSITION, reviewer, a.project(), task, "RETURN", 3L, null, "Correct"));
         assertNotNull(scalar(c, delegation, a.lead(), a.project(), participation, "REVOKE", reviewer, "End review"));
         verifyReviewerAccessHistory(c, a, participation, reviewer);
         assertNotNull(scalar(c, TASK_TRANSITION, a.member(), a.project(), task, "RESTART", 4L, null, null));
         assertNotNull(scalar(c, TASK_TRANSITION, a.member(), a.project(), task, "SUBMIT", 5L, null, null));
+        assertFalse(dashboardReview(c, reviewer, task));
         assertNull(scalar(c, TASK_TRANSITION, reviewer, a.project(), task, "APPROVE", 6L, null, null));
         verifyTaskAssignmentLoss(c, a, team, reviewer, task);
     }
@@ -3051,11 +3060,61 @@ class ProjectCommandIntegrationTest {
                 a.manager(), a.project(), second, "HOLD", 4L, "OTHER", "Terminal");
     }
 
+    private static boolean dashboardReview(Connection c, UUID actor, UUID task) throws SQLException {
+        return flag(c, """
+                SELECT (d->>'myReviews')::int > 0 AND EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(d->'reviewTasks') x WHERE x->>'taskId'=?::text)
+                FROM (SELECT public.epms_project_dashboard(?,1,0)::jsonb AS d) s
+                """, task, actor);
+    }
+
+    private static void verifyDashboard(Connection c, TaskLifecycleActors a, UUID task) throws SQLException {
+        assertTrue(flag(c, """
+                SELECT (public.epms_project_workspace_overview(?,?)::jsonb->>'canReadTasks')::boolean
+                """, a.manager(), a.project()));
+        assertTrue(flag(c, """
+                WITH pages AS MATERIALIZED (
+                  SELECT public.epms_project_dashboard(?,1,0)::jsonb AS first_page,
+                         public.epms_project_dashboard(?,1,2147483647)::jsonb AS last_page)
+                SELECT (first_page-'projects')=(last_page-'projects')
+                  AND jsonb_array_length(first_page->'projects')=1
+                  AND jsonb_array_length(last_page->'projects')=0
+                  AND (first_page->>'myOpen')::int=2 AND (first_page->>'blocked')::int>=1
+                  AND (first_page->>'unread')::int>=0 AND jsonb_typeof(first_page->'calendar')='array'
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements(first_page->'myTasks') x
+                              WHERE x->>'taskId'=?::text)
+                  AND (first_page->>'totalProjects')::int=(SELECT sum(value::int)
+                       FROM jsonb_each_text(first_page->'projectStatusCounts'))
+                  AND (first_page->>'total')::int=(SELECT sum(value::int)
+                       FROM jsonb_each_text(first_page->'statusCounts'))
+                FROM pages
+                """, a.member(), a.member(), task));
+        assertTrue(flag(c, """
+                SELECT (public.epms_project_dashboard(?,10,0)::jsonb->>'taskProjects')::int=0
+                """, a.securityAdmin()));
+        assertTrue(flag(c, """
+                SELECT NOT has_function_privilege('epms_app',
+                    'public.epms_project_dashboard(uuid,integer,integer)','EXECUTE')
+                """));
+    }
+
     private static void verifyTaskReportsAndNotifications(Connection c, TaskLifecycleActors a, UUID task)
             throws SQLException {
+        verifyDashboard(c, a, task);
         String report = "SELECT public.epms_task_report(?,?,?,?,?)";
         String metrics = String.valueOf(scalar(c, report, a.manager(), a.project(), "METRICS", 1, 0));
         assertTrue(metrics.contains("\"visibleWorkMinutes\": 90"));
+        assertTrue(metrics.contains("\"dashboard\":"));
+        assertEquals(metrics, scalar(c, report, a.manager(), a.project(), "METRICS", 1, 1));
+        assertTrue(flag(c, """
+                SELECT (public.epms_task_report(?,?,'METRICS',1,0)::jsonb
+                    ->'dashboard'->>'myOpen')::int >= 2
+                """, a.member(), a.project()));
+        assertTrue(flag(c, """
+                SELECT (public.epms_task_report(?,?,'METRICS',1,0)::jsonb
+                    ->'dashboard'->>'blocked')::int >= 1
+                """, a.manager(), a.project()));
+
         assertNull(scalar(c, report, a.securityAdmin(), a.project(), "METRICS", 1, 0));
         assertTrue(String.valueOf(scalar(c, report, a.manager(), a.project(), "CSV", 100, 0))
                 .contains(task.toString()));
@@ -3169,6 +3228,7 @@ class ProjectCommandIntegrationTest {
         assertNotNull(scalar(c, assign, a.lead(), "SELECT", a.project(), task, 0L, null, null));
         assertNotNull(scalar(c, TASK_TRANSITION, a.lead(), a.project(), task, "START", 1L, null, null));
         assertNotNull(scalar(c, TASK_TRANSITION, a.lead(), a.project(), task, "SUBMIT", 2L, null, null));
+        assertFalse(dashboardReview(c, a.lead(), task));
         assertNull(scalar(c, TASK_TRANSITION, a.lead(), a.project(), task, "APPROVE", 3L, null, null));
         assertNotNull(scalar(c, TASK_TRANSITION, a.manager(), a.project(), task, "HOLD", 3L, "OTHER", "Pause"));
         expectCollaborationState(c, "23514", assign,
@@ -4059,6 +4119,9 @@ class ProjectCommandIntegrationTest {
                 AND (r->'deliveryHistory'->>'externalAcceptanceApprovals')::integer=1
                 FROM (SELECT ?::jsonb AS r) v
                 """, report));
+        verifyDashboardPortfolioScope(c, a, outsider);
+        verifyViewerAssignmentScope(c, a, outsider);
+        verifyStakeholderAssignmentScope(c, a, outsider);
         verifyPortfolioFilters(c, a, outsider);
         verifyPortfolioPageBounds(c, a);
         expectCollaborationState(c, "42501", ASSURANCE_REPORT, outsider, a.project());
@@ -4076,6 +4139,115 @@ class ProjectCommandIntegrationTest {
                 + "WHERE actor_user_id=? AND row_count>=1",
                 a.manager()));
         execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+    }
+
+    private static void verifyViewerAssignmentScope(Connection c, DeliveryActors a, UUID outsider)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        String assign = "SELECT public.epms_project_viewer_assign(?,?,?,?,?)";
+        String overview = "SELECT public.epms_project_workspace_overview(?,?)";
+        String dashboard = "SELECT public.epms_project_dashboard(?,50,0)";
+        try {
+            execute(c, "RESET ROLE");
+            UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", a.project());
+            UUID viewer = user(c, org, "scopeViewer");
+            EmployeeJobFixture.seed(c, viewer, "VIEWER");
+            execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
+                    + "SELECT ?,role_id FROM public.security_roles WHERE code='VIEWER'", viewer);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            assertTrue(flag(c, "SELECT NOT has_table_privilege(current_user,"
+                    + "'public.project_viewer_scope_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"));
+            assertTrue(flag(c, "SELECT NOT has_function_privilege(current_user,"
+                    + "'public.epms_project_viewer_scope(uuid,uuid)','EXECUTE')"));
+            assertFalse(((String) scalar(c, dashboard, viewer)).contains(a.project().toString()));
+            expectCollaborationState(c, "42501", overview, viewer, a.project());
+            expectCollaborationState(c, "42501", assign, outsider, a.project(), viewer, true, "Denied");
+            String candidates = "SELECT public.epms_project_viewer_candidates(?,?,?,?,?)";
+            assertFalse(((String) scalar(c, candidates,
+                    a.manager(), a.project(), "", 20, 0)).contains(viewer.toString()));
+            assertTrue(((String) scalar(c, candidates,
+                    a.manager(), a.project(), "scopeViewer", 20, 0)).contains(viewer.toString()));
+            assertNotNull(scalar(c, assign, a.manager(), a.project(), viewer, true, "Progress access"));
+            assertTrue(((String) scalar(c, candidates,
+                    a.manager(), a.project(), "", 20, 0)).contains(viewer.toString()));
+            assertTrue(flag(c, """
+                    SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(d->'projects') p
+                      WHERE p->>'projectId'=?::text AND p->'metrics'='null'::jsonb)
+                      AND d->'myTasks'='[]'::jsonb AND d->'reviewTasks'='[]'::jsonb
+                    FROM (SELECT public.epms_project_dashboard(?,50,0)::jsonb d) s
+                    """, a.project(), viewer));
+            assertTrue(flag(c, "SELECT (?::jsonb->>'viewerRead')::boolean",
+                    scalar(c, overview, viewer, a.project())));
+            expectCollaborationState(c, "42501", ASSURANCE_REPORT, viewer, a.project());
+            assertFalse(((String) scalar(c, PORTFOLIO, viewer, "SEARCH", null, null,
+                    null, null, null, "NAME", 100, 0)).contains(a.project().toString()));
+            expectCollaborationState(c, "42501", assign, viewer, a.project(), viewer, false, "Denied");
+            assertNotNull(scalar(c, assign, a.manager(), a.project(), viewer, false, "Withdraw access"));
+            assertFalse(((String) scalar(c, candidates,
+                    a.manager(), a.project(), "", 20, 0)).contains(viewer.toString()));
+            assertTrue(((String) scalar(c, candidates,
+                    a.manager(), a.project(), "scopeViewer", 20, 0)).contains(viewer.toString()));
+            expectCollaborationState(c, "42501", overview, viewer, a.project());
+            assertFalse(((String) scalar(c, dashboard, viewer)).contains(a.project().toString()));
+            execute(c, "RESET ROLE");
+            assertTrue(flag(c, "SELECT count(*)=2 FROM public.project_viewer_scope_events WHERE viewer_id=?", viewer));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static void verifyStakeholderAssignmentScope(Connection c, DeliveryActors a, UUID outsider)
+            throws SQLException {
+        java.sql.Savepoint checkpoint = c.setSavepoint();
+        String assign = "SELECT public.epms_project_stakeholder_assign(?,?,?,?,?)";
+        String progress = "SELECT public.epms_stakeholder_projects(?,20,0)";
+        try {
+            execute(c, "RESET ROLE");
+            UUID org = id(c, "SELECT organization_id FROM public.projects WHERE project_id=?", a.project());
+            UUID admin = user(c, org, "externalAdmin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
+            execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
+                    + "SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'", admin);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+            UUID external = id(c, "SELECT public.epms_stakeholder_enroll(?,?,?,?,?,?,?)",
+                    admin, "Agency", "Representative", UUID.randomUUID() + "@agency.example.invalid",
+                    "Receiving Agency", "Test authorization",
+                    "$argon2id$v=19$m=65536,t=3,p=1$abcdefghijklmnopqrstuv$abcdefghijklmnopqrstuvwxyz");
+            assertFalse(((String) scalar(c, progress, external)).contains(a.project().toString()));
+            expectCollaborationState(c, "42501", assign, outsider, a.project(), external, true, "Denied");
+            assertNotNull(scalar(c, assign, a.manager(), a.project(), external, true, "Authorized"));
+            assertTrue(((String) scalar(c, progress, external)).contains(a.project().toString()));
+            expectCollaborationState(c, "42501", ASSURANCE_REPORT, external, a.project());
+            assertNotNull(scalar(c, assign, a.manager(), a.project(), external, false, "Withdrawal"));
+            assertFalse(((String) scalar(c, progress, external)).contains(a.project().toString()));
+        } finally {
+            c.rollback(checkpoint);
+            c.releaseSavepoint(checkpoint);
+            execute(c, "SET LOCAL ROLE epms_rbac_runtime");
+        }
+    }
+
+    private static void verifyDashboardPortfolioScope(Connection c, DeliveryActors a, UUID outsider)
+            throws SQLException {
+        assertFalse(flag(c, """
+                SELECT has_function_privilege(current_user,
+                    'public.epms_dashboard_task_completion(uuid)','EXECUTE')
+                """));
+        assertTrue(((String) scalar(c, PORTFOLIO, a.recipient(), "SEARCH", null, "DELIVERED",
+                null, null, null, "NAME", 50, 0)).contains(a.project().toString()));
+        for (UUID actor : List.of(a.lead(), a.verifier(), a.recipient(), outsider)) {
+            String portfolio = (String) scalar(c, PORTFOLIO, actor, "SEARCH", null, "DELIVERED",
+                    null, null, null, "NAME", 50, 0);
+            assertTrue(flag(c, """
+                    SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(d->'projects') p
+                                  WHERE p->>'projectId'=?::text)=?
+                       AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d->'projects') p
+                                  WHERE p->>'projectId'=?::text AND p->'metrics'<>'null'::jsonb)
+                    FROM (SELECT public.epms_project_dashboard(?,50,0)::jsonb AS d) s
+                    """, a.project(), portfolio.contains(a.project().toString()), a.project(), actor));
+        }
     }
 
     private static void verifyNativeExportScope(Connection c, DeliveryActors a, UUID outsider) throws SQLException {

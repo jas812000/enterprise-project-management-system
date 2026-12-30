@@ -57,6 +57,7 @@ class SecretScannerSecurityTests(unittest.TestCase):
                      "InitialAdminBootstrapCli.java")
         prefix = JDBC_PREFIX[:-2]
         with tempfile.TemporaryDirectory() as folder:
+            folder = str(Path(folder).resolve())
             os.environ["GITHUB_WORKSPACE"] = folder
             for name, raw, source in (
                 (bootstrap, prefix, 'if (url == null || !url.startsWith("' + prefix + '")'),

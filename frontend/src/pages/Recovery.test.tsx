@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -187,4 +187,29 @@ it('submits an assisted request without exposing account eligibility', async () 
   expect(await screen.findByText(/If an eligible account exists/)).toBeVisible();
   const call = calls.mock.calls.find(([url]) => url === '/api/auth/recovery/request');
   expect(JSON.parse(String(call?.[1]?.body))).toEqual({ email: 'fixture@example.invalid', assisted: true });
+});
+
+it('shows a two-line success message for five seconds before replacing the reset page with sign-in', async () => {
+  window.history.replaceState(null, '', `/reset-password#token=${fixtureToken}`);
+  show('/reset-password');
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText('New password', { exact: true }), 'fixture long password');
+  await user.type(screen.getByLabelText('Confirm new password'), 'fixture long password');
+  vi.useFakeTimers();
+  try {
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reset Password' })); });
+    const message = screen.getByText(/Password successfully reset/);
+    expect(message).toHaveClass('auth-notice-lines');
+    expect(message.textContent).toBe('Password successfully reset.\nSign in using your new password.');
+    expect(message.closest('[role="status"]')).toHaveAttribute('data-tone', 'success');
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999); });
+    expect(screen.getByRole('heading', { name: 'Reset Password' })).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    expect(screen.queryByText(/Password successfully reset/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+  } finally {
+    vi.useRealTimers();
+  }
 });

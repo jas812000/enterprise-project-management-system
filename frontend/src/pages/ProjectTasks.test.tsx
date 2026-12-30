@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { ProjectTasks } from './ProjectTasks';
@@ -106,3 +106,34 @@ it.each(['CANCELLED','ALL','ON_HOLD','RETURNED'])('requests the scoped %s filter
   expect(params.get('column')).toBe(status==='ALL'?null:status);
   expect(params.has('includeCancelled')).toBe(['ALL','CANCELLED'].includes(status));
 });
+
+it('retains a denied board result after transient feedback would expire',async()=>{
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+  try {
+    vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:403})));
+    await act(async()=>{render(<ProjectTasks project={project} initialView={new URLSearchParams('view=board')}/>);});
+    expect(screen.getByRole('alert')).toHaveTextContent('unavailable');
+    await act(async()=>{await vi.advanceTimersByTimeAsync(6000);});
+    expect(screen.getByRole('alert')).toHaveTextContent('unavailable');
+    expect(screen.queryByText('Loading tasks…')).toBeNull();
+  } finally {vi.useRealTimers();}
+});
+
+it.each([['TO_DO','Start Task','START'],['RETURNED','Restart Task','RESTART'],['IN_PROGRESS','Submit for Review','SUBMIT']])(
+  'uses the current assignment and version for detail action %s',async (status,title,operation)=>{
+    const item={...card,lifecycle_status_code:status,assignee_id:'me',participation_id:'part'};
+    const writes:unknown[]=[];
+    vi.stubGlobal('fetch',vi.fn(async(url:string,init:RequestInit)=>{
+      if(url.endsWith('/csrf')) return Response.json({headerName:'X-CSRF',token:'test'});
+      if(init.method==='POST'){writes.push([url,JSON.parse(String(init.body))]);return Response.json({});}
+      if(url.includes('/board?')) return Response.json({total:1,cards:[item]});
+      if(url.endsWith('/support')) return Response.json({actorId:'me',teams:[]});
+      if(url.includes('/workspace?')) return Response.json({canViewRoster:false});
+      return Response.json(item);
+    }));
+    render(<ProjectTasks project={{...project,status:'IN_PROGRESS'}} initialView={new URLSearchParams('view=list')}/>);
+    await userEvent.click(await screen.findByText('Prepare release'));
+    await userEvent.click(await screen.findByRole('button',{name:title}));
+    await screen.findByText('Task saved.');
+    expect(writes).toEqual([['/api/projects/alpha/tasks/task/lifecycle',{operation,version:3}]]);
+  });
