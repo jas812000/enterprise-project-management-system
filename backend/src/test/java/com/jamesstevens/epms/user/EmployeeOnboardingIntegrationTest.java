@@ -643,8 +643,12 @@ class EmployeeOnboardingIntegrationTest {
             assertNull(jdbc.queryForObject("SELECT public.epms_employee_security_restriction_directory(?,'',20,0)",
                     String.class, analyst));
             assertNull(jdbc.queryForObject("SELECT public.epms_employee_security_audit(?,20,0)", String.class, admin));
-            assertNotNull(jdbc.queryForObject("SELECT public.epms_employee_security_audit(?,20,0)",
-                    String.class, auditor));
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(
+                      public.epms_employee_security_audit(?,20,0)::jsonb->'events') e
+                      WHERE e->>'actorUserId'=?::text AND e->>'targetUserId'=?::text
+                      AND e->>'actorName' IS NOT NULL AND e->>'targetName' IS NOT NULL)
+                    """, Boolean.class, auditor, admin, auditor));
             assertEquals("DENIED", securityRestriction(connection, jdbc, auditor, analyst, "IMPOSE"));
             prepareDepartment(connection, jdbc, admin, auditor, "AUDITING");
             assertEquals("GRANTED", securityAppointment(connection, jdbc, admin, auditor, "AUDITING_MANAGER"));
@@ -716,6 +720,129 @@ class EmployeeOnboardingIntegrationTest {
                     "UPDATE public.users SET security_restricted=true WHERE user_id=?", target));
             assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                     "DELETE FROM public.employee_security_restriction_history WHERE target_user_id=?", target));
+        }
+    }
+
+    @Test
+    void filteredSecurityWorkspacePreservesAuthorization() throws SQLException {
+        try (Connection connection = connect()) {
+            UUID admin = administrator(connection, "R5FilterAdmin");
+            UUID manager = user(connection, organizationId, "R5FilterManager");
+            UUID analyst = user(connection, organizationId, "R5FilterAnalyst");
+            UUID auditor = user(connection, organizationId, "R5FilterAuditor");
+            JdbcTemplate jdbc = runtimeJdbc();
+            prepareDepartment(connection, jdbc, admin, manager, "CYBERSECURITY");
+            prepareDepartment(connection, jdbc, admin, analyst, "CYBERSECURITY");
+            prepareDepartment(connection, jdbc, admin, auditor, "AUDITING");
+            assertEquals("GRANTED", securityAppointment(connection, jdbc, admin, manager, "CYBERSECURITY_MANAGER"));
+            assertEquals("GRANTED", securityAppointment(connection, jdbc, admin, analyst, "CYBERSECURITY_ANALYST"));
+            assertEquals("GRANTED", securityAppointment(connection, jdbc, admin, auditor, "AUDITOR"));
+            assertEquals(0, jdbc.queryForObject("SELECT (public.epms_employee_security_restriction_directory(?,'',20,0)::jsonb->>'matchingTotal')::int", Integer.class, manager));
+            assertFalse(flag(connection, """
+                    SELECT EXISTS (SELECT 1 FROM public.employee_security_restriction_history
+                      WHERE actor_user_id=? AND operation='DIRECTORY')
+                    """, manager));
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT (public.epms_employee_security_restriction_directory(?,'R5FilterAnalyst',20,0)
+                     ::jsonb->>'matchingTotal')::int
+                    """, Integer.class, manager));
+            assertTrue(flag(connection, """
+                    SELECT EXISTS (SELECT 1 FROM public.employee_security_restriction_history
+                      WHERE actor_user_id=? AND operation='DIRECTORY' AND outcome='APPLIED'
+                      AND reason LIKE 'Searched for: R5FilterAnalyst%')
+                    """, manager));
+            assertNull(jdbc.queryForObject("SELECT public.epms_employee_security_restriction_directory(?,'R5FilterManager',20,0)", String.class, analyst));
+            assertTrue(flag(connection, """
+                    SELECT EXISTS (SELECT 1 FROM public.employee_security_restriction_history
+                      WHERE actor_user_id=? AND operation='DIRECTORY' AND outcome='DENIED')
+                    """, analyst));
+            assertNull(jdbc.queryForObject("SELECT public.epms_employee_cybersecurity_dashboard(?)", String.class, admin));
+            assertTrue(jdbc.queryForObject("SELECT public.epms_employee_cybersecurity_dashboard(?)::jsonb->>'restrictedAccounts' IS NULL", Boolean.class, analyst));
+            assertTrue(jdbc.queryForObject("""
+                    SELECT public.epms_employee_cybersecurity_dashboard(?)::jsonb->'people'
+                        ->'cyberSpecialists' @> '["R5FilterAnalyst Test"]'::jsonb
+                    """, Boolean.class, manager));
+            assertTrue(jdbc.queryForObject("""
+                    SELECT public.epms_employee_cybersecurity_dashboard(?)::jsonb->'people'
+                        ->'unclearedSpecialists' @> '["R5FilterAnalyst Test"]'::jsonb
+                    """, Boolean.class, manager));
+            assertTrue(jdbc.queryForObject("""
+                    SELECT public.epms_employee_cybersecurity_dashboard(?)::jsonb->'people'
+                        ->>'restrictedAccounts' IS NULL
+                    """, Boolean.class, analyst));
+            assertNull(jdbc.queryForObject("SELECT public.epms_employee_security_audit_filtered(?,20,0,'','',NULL,NULL,'NEWEST')", String.class, manager));
+            assertTrue(flag(connection, """
+                    SELECT (SELECT proowner FROM pg_proc WHERE oid=to_regprocedure(
+                      'public.epms_employee_security_audit(uuid,integer,integer)')) =
+                      (SELECT proowner FROM pg_proc WHERE oid=to_regprocedure(
+                      'public.epms_employee_security_audit_filtered(uuid,integer,integer,text,text,timestamptz,timestamptz,text)'))
+                    """));
+            assertFalse(jdbc.queryForObject("""
+                    SELECT has_table_privilege(current_user,
+                      'public.employee_security_restriction_history','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+                    """, Boolean.class));
+            assertTrue(flag(connection, """
+                    SELECT EXISTS (SELECT 1 FROM public.employee_security_restriction_history
+                      WHERE actor_user_id=? AND operation='AUDIT_READ' AND outcome='DENIED')
+                    """, manager));
+            assertTrue(jdbc.queryForObject("""
+                    SELECT (d->'overview'->>'total')::int=(d->>'matchingTotal')::int
+                      AND (d->'overview'->>'activeAccounts')::int+
+                          (d->'overview'->>'inactiveAccounts')::int=(d->>'matchingTotal')::int
+                    FROM (SELECT public.epms_employee_directory_filtered(?,'',1,0,false,NULL,'ALL')::jsonb d) q
+                    """, Boolean.class, admin));
+            assertNull(jdbc.queryForObject(
+                    "SELECT public.epms_employee_directory_filtered(?,'',1,0,false,NULL,'ALL')",
+                    String.class, analyst));
+            UUID department = id(connection, "SELECT department_id FROM public.users WHERE user_id=?", manager);
+            assertEquals(2, jdbc.queryForObject("SELECT (public.epms_employee_directory_filtered(?,'R5Filter',20,0,false,?,'ACTIVE')::jsonb->>'matchingTotal')::int", Integer.class, admin, department));
+            assertEquals(0, jdbc.queryForObject("SELECT (public.epms_employee_directory_filtered(?,'R5Filter',20,0,false,?,'INACTIVE')::jsonb->>'matchingTotal')::int", Integer.class, admin, department));
+            assertNull(jdbc.queryForObject("SELECT public.epms_employee_directory_filtered(?,'',20,0,false,?,'ALL')", String.class, analyst, department));
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM jsonb_array_elements(
+                      public.epms_employee_security_audit_filtered(?,100,0,'APPOINT','GRANTED',
+                        now()-interval '1 hour',now()+interval '1 hour','OLDEST')::jsonb->'events') e
+                      WHERE e->>'targetUserId'=?::text)
+                    """, Boolean.class, auditor, analyst));
+            assertEquals("APPLIED", securityRestriction(connection, jdbc, manager, analyst, "IMPOSE"));
+            assertEquals(1, jdbc.queryForObject("SELECT (public.epms_employee_directory_filtered(?,'R5Filter',20,0,false,?,'INACTIVE')::jsonb->>'matchingTotal')::int", Integer.class, admin, department));
+            assertTrue(jdbc.queryForObject("""
+                    SELECT public.epms_employee_cybersecurity_dashboard(?)::jsonb->'people'->'inactiveCyberAccounts'
+                        @> '["R5FilterAnalyst Test"]'::jsonb
+                    """, Boolean.class, manager));
+            assertTrue(jdbc.queryForObject("""
+                    SELECT public.epms_employee_cybersecurity_dashboard(?)::jsonb->'people'->'restrictedCyberAccounts'
+                        @> '["R5FilterAnalyst Test"]'::jsonb
+                    """, Boolean.class, manager));
+
+        }
+    }
+
+    @Test
+    void historicalSecurityAuditDateRanges() throws SQLException {
+        try (Connection connection = connect()) {
+            UUID admin = administrator(connection, "HistoricalAuditAdmin");
+            UUID auditor = user(connection, organizationId, "HistoricalAuditAuditor");
+            JdbcTemplate jdbc = runtimeJdbc();
+            prepareDepartment(connection, jdbc, admin, auditor, "AUDITING");
+            assertEquals("GRANTED", securityAppointment(connection, jdbc, admin, auditor, "AUDITOR"));
+            execute(connection, """
+                    INSERT INTO public.employee_security_restriction_history
+                        (actor_user_id,operation,outcome,reason,occurred_at) VALUES
+                        (?, 'DIRECTORY','GRANTED','Synthetic date fixture', TIMESTAMPTZ '2026-12-10 12:00:00+00'),
+                        (?, 'DIRECTORY','DENIED','Synthetic date fixture', TIMESTAMPTZ '2026-12-12 12:00:00+00'),
+                        (?, 'DIRECTORY','GRANTED','Synthetic date fixture', TIMESTAMPTZ '2026-12-15 12:00:00+00')
+                    """, admin, admin, admin);
+            String query = """
+                    SELECT (public.epms_employee_security_audit_filtered(?,20,0,'DIRECTORY','',
+                        ?::timestamptz,?::timestamptz,'OLDEST')::jsonb->>'matchingTotal')::int
+                    """;
+            assertEquals(1, jdbc.queryForObject(query, Integer.class, auditor,
+                    "2026-12-10T00:00:00Z", "2026-12-11T00:00:00Z"));
+            assertEquals(0, jdbc.queryForObject(query, Integer.class, auditor,
+                    "2026-12-11T00:00:00Z", "2026-12-12T00:00:00Z"));
+            assertEquals(2, jdbc.queryForObject(query, Integer.class, auditor,
+                    "2026-12-12T00:00:00Z", "2026-12-16T00:00:00Z"));
         }
     }
 

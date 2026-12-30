@@ -39,7 +39,7 @@ export function ProjectGovernance({id,context,reload}:{id:string;context:Support
   const decisions=governanceDecisions(context);
   const decision=decisions[Number(selection)];
   return <section className="team-panel"><h3>Management and Team Governance</h3>
-    {context.management.map(m=><div key={m.scope}><h4>{m.scope==='PM'?'Project Manager':'PAD Manager'}</h4><p>{m.incumbentName??'No current appointment'} {m.assignmentType&&' · '+projectStatusLabel(m.assignmentType)}</p>
+    {context.management.map(m=><div key={m.scope}><h4>{m.scope==='PM'?'Project Manager':'PAD Manager'}</h4><p>{m.incumbentName??'No current appointment'} {m.assignmentType&&', '+projectStatusLabel(m.assignmentType)}</p>
       <ul>{m.alternates.map(a=><li key={a.assignmentId}>Alternate {a.priority}: {a.name} — {a.eligible?'Eligible':'Ineligible'} (dormant)</li>)}</ul>
     </div>)}
     {context.teams.length>0&&<ul>{context.teams.map(t=><li key={t.participationId}>{t.name} — {projectStatusLabel(t.kind)}</li>)}</ul>}

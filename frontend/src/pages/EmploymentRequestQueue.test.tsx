@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { EmploymentRequestQueue } from './EmploymentRequestQueue';
+import { MemoryRouter } from 'react-router';
+import { EmploymentRequestsPage, EmploymentRequestQueue } from './EmploymentRequestQueue';
 import { EmploymentAdministration } from './EmployeeAdministration';
 import type { Employee } from '../api/employees';
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
@@ -28,4 +29,34 @@ it('shows a pending request without review controls for a generalist', async () 
   await userEvent.click(screen.getByRole('button', { name: 'View Employment Requests' }));
   expect(await screen.findByText('Employee Example: Suspend Employment')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Submit Decision' })).not.toBeInTheDocument();
+});
+
+it('opens the dedicated requests queue without loading the employee directory', async () => {
+  const fetcher=vi.fn(async()=>json([
+    {requestId:'r',targetName:'Employee Example',requesterName:'HR Example',operation:'SUSPEND',reason:'Fixture',requestedAt:'2026-12-28T10:00:00Z',canReview:true},
+    {requestId:'s',targetName:'Other Employee',requesterName:'HR Example',operation:'ACTIVATE',reason:'Fixture',requestedAt:'2026-12-27T10:00:00Z',canReview:false},
+  ]));
+  vi.stubGlobal('fetch',fetcher);
+  render(<MemoryRouter initialEntries={['/employment-requests?scope=review']}><EmploymentRequestsPage/></MemoryRouter>);
+  expect(await screen.findByText('Employee Example: Suspend Employment')).toBeVisible();
+  expect(screen.queryByText('Other Employee: Reactivate Employment')).toBeNull();
+  expect(screen.getByRole('button',{name:'Submit Decision'})).toBeVisible();
+  expect(fetcher.mock.calls).toHaveLength(1);
+});
+
+it.each(['other','mine'])('opens the exact non-review request scope %s',async scope=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>json([
+    {requestId:'r',targetName:'Review Target',requesterName:'HR Example',operation:'SUSPEND',reason:'Fixture',canReview:true},
+    {requestId:'s',targetName:'Own Target',requesterName:'HR Example',operation:'ACTIVATE',reason:'Fixture',canReview:false},
+  ])));
+  render(<MemoryRouter initialEntries={['/employment-requests?scope='+scope]}><EmploymentRequestsPage/></MemoryRouter>);
+  expect(await screen.findByText('Own Target: Reactivate Employment')).toBeVisible();
+  expect(screen.getByRole('heading',{name:scope==='mine'?'My Pending Requests':'Other Visible Requests'})).toBeVisible();
+  expect(screen.queryByText('Review Target: Suspend Employment')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Submit Decision'})).toBeNull();
+});
+it.each([['review','No employment requests awaiting your decision.'],['other','No other visible pending employment requests.'],['mine','No pending requests submitted by you.']])('shows the exact empty scope %s',async(scope,message)=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>json([])));
+  render(<MemoryRouter initialEntries={['/employment-requests?scope='+scope]}><EmploymentRequestsPage/></MemoryRouter>);
+  expect(await screen.findByText(message)).toBeVisible();
 });

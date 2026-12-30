@@ -32,6 +32,16 @@ public class EmployeeDirectoryService {
         return requireResult(repository.directory(actor, search, limit, offset));
     }
 
+    public String filtered(Authentication authentication, String search, int limit, int offset,
+            UUID department, String account) {
+        UUID actor = actorId(authentication);
+        if (search == null || search.length() > MAX_SEARCH || limit < 1 || limit > MAX_PAGE || offset < 0
+                || !java.util.Set.of("ALL", "ACTIVE", "INACTIVE").contains(account)) {
+            throw new IllegalArgumentException("Invalid employee directory query");
+        }
+        return requireResult(repository.filtered(actor, search, limit, offset, department, account));
+    }
+
     public String archive(Authentication authentication, String search, int limit, int offset) {
         UUID actor = actorId(authentication);
         if (search == null || search.length() > MAX_SEARCH || limit < 1 || limit > MAX_PAGE || offset < 0) {

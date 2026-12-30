@@ -17,8 +17,8 @@ export function ProjectCalendar({id,context,reload}:{id:string;context:Support;r
     <Result state={zone}>{data=><p>Organizational time zone: {data.timezone??'Not configured'}</p>}</Result>
     <Result state={state}>{calendar=>{
       const latest=[...new Map(calendar.history.map(h=>[h.item_id,h])).values()].filter(h=>h.operation_code!=='CANCEL');
-      return <><ul className="team-directory">{calendar.milestones.map(m=><li key={m.item_id}><div><strong>{m.title}</strong><p>Milestone · {m.due_date}</p></div></li>)}
-      {latest.map(item=><li key={item.item_id}><div><strong>{item.title}</strong><p>{projectStatusLabel(item.kind)} · {item.scheduled_on}{item.scheduled_at&&' · '+new Date(item.scheduled_at).toLocaleString()}</p>
+      return <><ul className="team-directory">{calendar.milestones.map(m=><li key={m.item_id}><div><strong>{m.title}</strong><p>Milestone, {m.due_date}</p></div></li>)}
+      {latest.map(item=><li key={item.item_id}><div><strong>{item.title}</strong><p>{projectStatusLabel(item.kind)}, {item.scheduled_on}{item.scheduled_at&&', '+new Date(item.scheduled_at).toLocaleString()}</p>
       {context.calendarKinds.includes(item.kind)&&<><Button intent="secondary" disabled={command.disabled} onClick={()=>{setEditing(item);setOpen(true);setCancel(null);}}>Reschedule</Button><Button intent="secondary" disabled={command.disabled} onClick={()=>{setCancel(item);setOpen(false);}}>Cancel Event</Button></>}
       <Button intent="secondary" onClick={()=>setAttachments(item.item_id)}>Event Attachments</Button>
       {attachments===item.item_id&&<ProjectAttachments path={projectAttachmentPath(id)+'/calendar/'+encodeURIComponent(item.item_id)} canUpload={context.canUpload} canRetain={context.canAdministerRetention}/>}</div></li>)}</ul>

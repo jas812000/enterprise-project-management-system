@@ -400,12 +400,12 @@ The following capabilities are not required for the initial EPMS implementation 
 
 The initial architecture should avoid unnecessary design decisions that would prevent these capabilities from being added in the future.
 
-### Out of Scope
+### Project visibility — implemented in Phase 24
 
-External or client user accounts are outside the scope of the initial EPMS application.
+Internal Viewers are employee accounts with the Viewer job and role. A currently authorized Project Manager may explicitly grant or revoke read-only access to a finalized project. Viewers receive only the assigned project name, status, dates and aggregate task completion; no task records, internal reports, files, or project mutation authority are conferred.
 
-The initial EPMS application is intended for users who belong to the organization represented by the EPMS instance. External stakeholders or clients will not receive direct EPMS accounts as part of the initial implementation.
+External Stakeholders represent the outside agency receiving the project, not internal employees or Viewers. Approved for Phase 24 F2.2B–C: separate agency identity and project-specific authorization, with the same authentication, password policy, lockout, recovery, session, restriction, revocation, auditing and verification standards as internal accounts. No employee directory or internal project permissions are implied. F2.2A implements internal Viewer assignments (V186). F2.2B establishes protected dormant external enrollment (V187); the intermediate foundation does not enable sign-in or project visibility. F2.2C (V188) enables external access with scoped security and recovery controls. Enrollment records preserve the agency name and authorization evidence. F2.2C enables separately registered external representatives with a screened temporary password and mandatory password change. The Organization Administrator manages external registration and deactivation; an authorized Project Manager grants or revokes finalized-project access. Only aggregate progress is disclosed. Existing internal employee and Viewer workflows remain distinct.
 
 ### Account recovery and cybersecurity
 
-EPMS provides secure five-minute single-use email recovery links, a rolling 15-minute three-email limit, priority alerts beginning with the fourth request, and mandatory immutable security audit and notifications. Privileged accounts require two independently authorized participants and external identity verification. Cybersecurity has explicit security audit and recovery authority, not implicit business permissions. Emergency recovery retains dual control. Full Cybersecurity workspace and broader incident response remain deferred to the security-hardening phase.
+EPMS provides secure five-minute single-use email recovery links, a rolling 15-minute three-email limit, priority alerts beginning with the fourth request, and mandatory immutable security audit and notifications. Privileged accounts require two independently authorized participants and external identity verification. Cybersecurity has explicit security audit and recovery authority, not implicit business permissions. Emergency recovery retains dual control. Phase 24 implements a scoped Cybersecurity dashboard and security workspace filters. Broader incident response and production security hardening remain deferred.

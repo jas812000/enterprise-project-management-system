@@ -1454,6 +1454,15 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(resource).session(admin)).andExpect(status().isForbidden());
         mvc.perform(get(resource + "/setup-options").param("kind", "PM").param("query", "Project")
                 .session(admin)).andExpect(status().isOk()).andExpect(jsonPath("$.items").isArray());
+        String dashboard = "/api/project-portfolio/dashboard";
+        mvc.perform(get(dashboard)).andExpect(status().isUnauthorized());
+        mvc.perform(get(dashboard).session(manager).param("limit", "51")).andExpect(status().isBadRequest());
+        mvc.perform(get(dashboard).session(manager).param("offset", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(get(dashboard).session(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.projects").isArray()).andExpect(jsonPath("$.calendar").isArray())
+                .andExpect(jsonPath("$.myReviews").isNumber()).andExpect(jsonPath("$.unread").isNumber())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"));
         mvc.perform(get("/api/project-portfolio").param("query", "HTTP draft example").session(admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("HTTP draft example"));
     }

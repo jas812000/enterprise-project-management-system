@@ -230,7 +230,11 @@ export function TaskWorkflow(props:Props) {
   }
   return <section>
     {highlight && <div className="task-callout" style={{borderInlineStartColor:highlight.color}}>{entry(highlight)}</div>}
-    {card.blocked && !['CANCELLED','COMPLETED'].includes(current) && <Status warning>Blocked by unfinished prerequisites.</Status>}
+    {card.blocked && !['CANCELLED','COMPLETED'].includes(current) && (
+      <div className="task-prerequisite-warning">
+        <Status warning>Blocked by unfinished prerequisites.</Status>
+      </div>
+    )}
     {history && <dl className="project-dates task-facts">
       <dt>Active Reviewers</dt><dd>{names(history.reviewers ?? [])}</dd>
       <dt>Prerequisites</dt><dd className="task-links">

@@ -1,5 +1,5 @@
 import { CorrectionField, TaskWorkflow, ReviewerManagement } from './TaskWorkflow';
-import { TaskBoard, taskDate, taskStatus } from './TaskBoard';
+import { TaskBoard, moveFor, taskDate, taskStatus } from './TaskBoard';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../api/client';
 import { projectStatusLabel as label, type ProjectOverview } from '../api/projects';
@@ -24,11 +24,29 @@ function message(error: unknown) {
   return 'The request failed. Check the task status, dates and permissions, then reload tasks.';
 }
 
-export function ProjectTasks({ project, initialTask }: { project: ProjectOverview; initialTask?:string }) {
-  const [grouped, group] = useState(false);
-  const [list, showList] = useState(false);
-  const [query, filter] = useState('');
-  const [open, setOpen] = useState(Boolean(initialTask));
+function initialFilters(params?: URLSearchParams) {
+  const team=params?.get('team') ?? '';
+  const column=params?.get('column') ?? '';
+  const filters=new URLSearchParams();
+  if (/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(team)) filters.set('team',team);
+  if (['ACTIVE_REVIEW','ON_HOLD','RETURNED','CANCELLED','RECOVERY'].includes(column)) filters.set('column',column);
+  if (column==='CANCELLED') filters.set('includeCancelled','true');
+  return filters.toString() ? '&'+filters.toString() : '';
+}
+
+export function ProjectTasks({ project, initialTask, initialView }: {
+  project: ProjectOverview; initialTask?:string; initialView?:URLSearchParams
+}) {
+  const view=initialView?.get('view') ?? '';
+  useEffect(()=>{
+    if (initialTask || ['teams','board','list'].includes(view)) {
+      document.getElementById('project-task-entry')?.focus();
+    }
+  },[initialTask,view]);
+  const [grouped, group] = useState(view==='teams');
+  const [list, showList] = useState(view==='list');
+  const [query, filter] = useState(()=>initialFilters(initialView));
+  const [open, setOpen] = useState(Boolean(initialTask) || ['teams','board','list'].includes(view));
   const [revision, refresh] = useState(0);
   const [offset, move] = useState(0);
   const [saved, confirm] = useState(false);
@@ -44,7 +62,7 @@ export function ProjectTasks({ project, initialTask }: { project: ProjectOvervie
   }
   return <section className="panel team-panel" aria-label="Project tasks">
     <div className="team-section-nav">
-      <Button aria-expanded={open} onClick={() => { setOpen(!open); confirm(false); }}>{open ? 'Close Tasks' : 'Open Tasks'}</Button>
+      <Button id="project-task-entry" aria-expanded={open} onClick={() => { setOpen(!open); confirm(false); }}>{open ? 'Close Tasks' : 'Open Tasks'}</Button>
     </div>
     {open && <><h2>Tasks</h2>{saved && <Status success>Task saved.</Status>}
       <TaskList {...{ grouped, group, list, showList, query, filter }} key={revision} project={project} initialTask={revision===0 ? initialTask : undefined} offset={offset} reload={reload} /></>}
@@ -72,6 +90,7 @@ function TaskList({ project, offset, reload, grouped, group, list, showList, que
   const [page, setPage] = useState<{ cards: Card[]; total: number; reviewTeams?:ReviewTeam[]; openDeficiencies?:Deficiency[] }>();
   const [teams, setTeams] = useState<Team[]>([]);
   const [choice, choose] = useState<Card | 'new'>();
+  const [loadError, setLoadError] = useState('');
   const [error, fail] = useFeedback();
   const [busy, pending] = useState(false);
   const writable = ['PLANNED', 'IN_PROGRESS', 'RETURNED'].includes(project.status);
@@ -107,7 +126,7 @@ function TaskList({ project, offset, reload, grouped, group, list, showList, que
           setTeams(context.teams.filter(t => t.kind === 'DEVELOPMENT'));
         }).catch(() => { if (!signal.aborted) fail('Team options are unavailable. Reload tasks to retry.'); });
       }
-    }).catch(e => { if (!signal.aborted) fail(message(e)); });
+    }).catch(e => { if (!signal.aborted) setLoadError(message(e)); });
     return () => controller.abort();
   }, [id, offset, writable, project.status, query, initialTask, fail]);
   const save: Save = action => {
@@ -119,8 +138,8 @@ function TaskList({ project, offset, reload, grouped, group, list, showList, que
   };
   return <>
     {!choice && page?.reviewTeams?.length ?
-      <section className="panel team-panel" aria-label="Reviewer Management"><h3>Reviewer Management</h3>
-        {page.reviewTeams.map(c => <ReviewerManagement key={c.team_id} card={c} {...{id,actor,save,busy}}/>)}</section> : null}
+      <details className="panel team-panel"><summary><strong>Reviewer Management</strong></summary>
+        {page.reviewTeams.map(c => <ReviewerManagement key={c.team_id} card={c} {...{id,actor,save,busy}}/>)}</details> : null}
     <div className="team-section-nav">
       <Button style={control('#17365d')} disabled={busy} intent="secondary" onClick={() => reload()}>Reload Tasks</Button>
       {choice && <Button style={control('#17365d')} disabled={busy} intent="secondary" onClick={() => { choose(undefined); fail(''); }}>Back to Task List</Button>}
@@ -128,13 +147,16 @@ function TaskList({ project, offset, reload, grouped, group, list, showList, que
     </div>
     {error && <Status error>{error}</Status>}
     {project.status === "ON_HOLD" && <Status warning>New tasks cannot be created while the project is on hold.</Status>}
-    {!page && !error && <Status>Loading tasks…</Status>}
+    {!page && (loadError ? <Status error>{loadError}</Status> : <Status>Loading tasks…</Status>)}
     {page && !choice && <>
+      {params.has('team') && <p>Team filter active for {page.cards[0]?.team_name ?? 'Selected team'}. Clear Filters to see all teams.</p>}
       <p>{page.total ? (offset + 1) + '–' + (offset + page.cards.length) + ' of ' + page.total + ' tasks' : query ? 'No tasks match these filters.' : 'No active tasks found.'}</p>
       <form className="team-section-nav" onSubmit={e => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         const next = new URLSearchParams();
+        const team=params.get('team');
+        if (team) next.set('team',team);
         for (const name of ['search','sort','column']) {
           const value = String(data.get(name) ?? '').trim();
           if (value) next.set(name,value);
@@ -273,6 +295,7 @@ function TaskDetail(props: Props & { card: Card; writable: boolean; choose:(c:Ca
   const writable = props.writable && (project.status !== 'RETURNED' || Boolean(detail.deficiency_event_id));
   const manage = lead || teams.some(t => t.participationId === detail.participation_id);
   const available = writable && !card.recovery_required && !card.assignee_id && card.lifecycle_status_code === 'TO_DO';
+  const transition = writable && !card.blocked ? moveFor(card,actor,project.status) : undefined;
   const canEdit = writable && manage && ['TO_DO','IN_PROGRESS','RETURNED'].includes(card.lifecycle_status_code);
   const canAssign = manage && (available || (card.assignee_id && (writable || project.status === 'ON_HOLD')
     && !['COMPLETED','CANCELLED','IN_REVIEW'].includes(card.lifecycle_status_code)));
@@ -294,6 +317,8 @@ function TaskDetail(props: Props & { card: Card; writable: boolean; choose:(c:Ca
     {error && <Status warning>Team information is unavailable.</Status>}
     {!assigning && <TaskWorkflow id={project.projectId} status={project.status} navigate={props.choose}
       {...{card,detail,actor,members,lead,manage,busy,save}}>
+      {transition && <Button style={control('#2563eb')} disabled={busy}
+        onClick={()=>save(()=>taskApi.transition(project.projectId,card,transition.operation))}>{transition.title}</Button>}
       {canAssign && members.length > 0 && !assigning && <Button style={control('#0f766e')} intent="secondary" disabled={busy}
         onClick={() => toggle(true)}>{card.assignee_id ? 'Reassign Task' : 'Assign Task'}</Button>}
       {canEdit && !assigning && <Button style={control('#2563eb')} disabled={busy} onClick={() => edit(true)}>Edit Task</Button>}

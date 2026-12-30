@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useNavigate } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { App } from './App';
 import { request } from '../api/client';
@@ -13,7 +13,7 @@ const denied = () => new Response(null, { status: 401 });
 function show(path = '/', ...responses: Response[]) {
   return showWithDirectory(false, path, ...responses);
 }
-type SecurityProfile = { activeSecurityPosition: SecurityPosition | null; restrictionClearance: boolean };
+type SecurityProfile = { activeSecurityPosition: SecurityPosition | null; restrictionClearance: boolean; jobCode?: string; assistantProject?: boolean };
 function showWithDirectory(allowed: boolean, path: string, ...responses: Response[]) {
   return showWithWorkspace(allowed, null, path, ...responses);
 }
@@ -21,7 +21,24 @@ function showWithWorkspace(allowed: boolean, security: SecurityProfile | null, p
   const fetcher = vi.fn(); responses.forEach(response => fetcher.mockResolvedValueOnce(response));
   // Background workspace reads must not consume authentication or business API responses.
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
-    if (url.startsWith('/api/projects/assistant-projects?')) return Promise.resolve(json({ total: 0, projects: [] }));
+    if (url.startsWith('/api/project-portfolio/dashboard?')) return Promise.resolve(json({
+      asOf:'2027-01-01',projects:[],totalProjects:0,taskProjects:0,myTasks:[],reviewTasks:[],calendar:[],unread:0
+    }));
+    if (url.startsWith('/api/teams/directory?')) return Promise.resolve(json({total:1,active:1,inactive:0,matchingTotal:1,teams:[{teamId:'delivery',name:'PAD Delivery',lifecycleStatus:'ACTIVE',memberCount:2}]}));
+    if (url.startsWith('/api/projects/assistant-projects?')) return Promise.resolve(json(security?.assistantProject?{total:1,projects:[{projectId:'11111111-1111-1111-1111-111111111111',name:'Assigned Alpha',status:'IN_PROGRESS',startDate:null,endDate:null}],statusCounts:{IN_PROGRESS:1}}:{ total: 0, projects: [] }));
+    if (security?.assistantProject && url.endsWith('/assistant-project')) return Promise.resolve(json({projectId:'11111111-1111-1111-1111-111111111111',name:'Assigned Alpha',setupStatus:'FINALIZED',lifecycleStatus:'IN_PROGRESS',description:'Assigned scope only',startDate:null,endDate:null,taskCompletion:20}));
+    if (url === '/api/employees/cybersecurity-dashboard') {
+      const manager = security?.activeSecurityPosition === 'CYBERSECURITY_MANAGER';
+      const canRestrict = manager || security?.restrictionClearance;
+      return Promise.resolve(json({cyberEmployees:2, activeCyberAccounts:2, inactiveCyberAccounts:0,
+        cyberManagers:1, cyberSpecialists:1, awaitingAppointment:0, restrictedAccounts:canRestrict?0:null, restrictedCyberAccounts:canRestrict?0:null,
+        clearedSpecialists:manager?0:null, unclearedSpecialists:manager?1:null,
+        people:{cyberEmployees:['Blair Securitymanager','Sage Securityspecialist'],
+          activeCyberAccounts:['Blair Securitymanager','Sage Securityspecialist'], inactiveCyberAccounts:[],
+          cyberManagers:['Blair Securitymanager'], cyberSpecialists:['Sage Securityspecialist'], awaitingAppointment:[],
+          restrictedAccounts:canRestrict?[]:null, restrictedCyberAccounts:canRestrict?[]:null, clearedSpecialists:manager?[]:null,
+          unclearedSpecialists:manager?['Sage Securityspecialist']:null}}));
+    }
     if (url === '/api/employees/me') {
       return Promise.resolve(security === null ? json({}, 403) : json({
         ...identity, employeeNumber: null, departmentId: null, departmentName: null,
@@ -44,7 +61,7 @@ function showWithWorkspace(allowed: boolean, security: SecurityProfile | null, p
     if (url === '/api/organization/branding') return Promise.resolve(json({ hasLogo: false, logoId: null, canManageLogo: false, status: 'NONE' }));
     return fetcher(url, init);
   }));
-  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[path]}>{security?.assistantProject && <AssistantHistoryControls/>}<App /></MemoryRouter>);
   return fetcher;
 }
 async function signIn(password = 'example password') {
@@ -54,14 +71,14 @@ async function signIn(password = 'example password') {
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 it('restores identity and navigates', async () => {
-  show('/', json(identity)); expect(await screen.findByRole('heading', { name: 'Welcome to EPMS' })).toBeVisible();
+  show('/', json(identity)); expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeVisible();
   expect(await screen.findByRole('heading', { name: 'Acme Enterprises' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Collapse Sidebar' })).toHaveAttribute('aria-expanded', 'true');
   await userEvent.click(screen.getByRole('link', { name: 'About' })); expect(screen.getByRole('heading', { name: 'About EPMS' })).toBeVisible();
 });
 it('protects anonymous workspace and logs in with fresh CSRF', async () => {
   const f = show('/', denied(), csrf(), json({ authenticated: true }), json(identity));
-  await signIn(); expect(await screen.findByRole('heading', { name: 'Welcome to EPMS' })).toBeVisible();
+  await signIn(); expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeVisible();
   expect(f.mock.calls.map(call => call[0])).toEqual(['/api/auth/me', '/api/auth/csrf', '/api/auth/login', '/api/auth/me']);
 });
 it('clears and hides a rejected sign-in password while preserving the email', async () => {
@@ -83,16 +100,16 @@ it('handles rate limiting', async () => { show('/', denied(), csrf(), json({}, 4
 it('requires password change and reauthentication', async () => {
   const f = show('/', json({ ...identity, mustChangePassword: true }), csrf(), new Response(null, { status: 204 }), csrf(), json({ authenticated: true }), json(identity));
   const user = userEvent.setup(); await user.type(await screen.findByLabelText('Current password'), 'previous password');
-  expect(screen.queryByRole('link', { name: 'Home' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
   await user.type(screen.getByLabelText('New password', { exact: true }), 'new longer password');
   await user.type(screen.getByLabelText('Confirm new password'), 'new longer password');
   await user.click(screen.getByRole('button', { name: 'Change password' }));
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible();
   expect(screen.getByText('Password changed. Sign in with your new password.')).toBeVisible();
   expect(f.mock.calls[2][0]).toBe('/api/auth/change-password');
-  expect(screen.queryByRole('link', { name: 'Home' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
   await signIn('new longer password');
-  expect(await screen.findByRole('heading', { name: 'Welcome to EPMS' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeVisible();
   expect(screen.queryByText('Password changed. Sign in with your new password.')).not.toBeInTheDocument();
   expect(f.mock.calls.map(call => call[0])).toEqual(['/api/auth/me', '/api/auth/csrf', '/api/auth/change-password', '/api/auth/csrf', '/api/auth/login', '/api/auth/me']);
 });
@@ -117,7 +134,7 @@ it('signs out and removes protected content', async () => {
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 it('handles expired session signal', async () => {
-  show('/', json(identity)); await screen.findByRole('heading', { name: 'Welcome to EPMS' });
+  show('/', json(identity)); await screen.findByRole('heading', { name: 'Dashboard' });
   window.dispatchEvent(new Event('epms:session-expired'));
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
@@ -131,16 +148,16 @@ it('provides an accessible field label', () => { render(<Field id="example" labe
 
 it('clears protected content on an actual business API 401', async () => {
   show('/', json(identity), denied());
-  await screen.findByRole('heading', { name: 'Welcome to EPMS' });
+  await screen.findByRole('heading', { name: 'Dashboard' });
   await act(async () => { await expect(request('/api/projects')).rejects.toMatchObject({ status: 401 }); });
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible();
-  expect(screen.queryByRole('heading', { name: 'Welcome to EPMS' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
 });
 it('preserves the authenticated workspace on an actual business API 403', async () => {
   show('/', json(identity), json({}, 403));
-  await screen.findByRole('heading', { name: 'Welcome to EPMS' });
+  await screen.findByRole('heading', { name: 'Dashboard' });
   await act(async () => { await expect(request('/api/projects')).rejects.toMatchObject({ status: 403 }); });
-  expect(screen.getByRole('heading', { name: 'Welcome to EPMS' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Account menu' })).toBeVisible();
 });
 
@@ -210,7 +227,7 @@ it('makes About EPMS available after authentication', async () => {
 
 it('shows the permanent workspace without development diagnostics', async () => {
   const fetcher = show('/', json(identity));
-  expect(await screen.findByRole('heading', { name: 'Your Workspace' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Check connection' })).not.toBeInTheDocument();
   expect(screen.queryByText('Business modules are not yet available in this interface.')).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(1);
@@ -289,7 +306,7 @@ it('shows Employees navigation when the protected directory authorizes access', 
 });
 it('keeps Employees navigation hidden when the protected directory denies access', async () => {
   show('/', json(identity));
-  expect(await screen.findByRole('heading', { name: 'Welcome to EPMS' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await waitFor(() => expect(screen.queryByRole('link', { name: 'Employees' })).not.toBeInTheDocument());
 });
 
@@ -316,8 +333,33 @@ it.each(securityNavigationCases)('enforces security navigation for $label', asyn
   expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/employees/me', expect.objectContaining({ method: 'GET' }));
   const cyber = profile?.activeSecurityPosition === 'CYBERSECURITY_MANAGER' || profile?.activeSecurityPosition === 'CYBERSECURITY_ANALYST';
   if (cyber) {
+    expect(await screen.findByRole('heading', {name:'Cybersecurity Dashboard'})).toBeVisible();
+    expect(await screen.findByText('Active Cybersecurity Accounts')).toBeVisible();
+    const overview = screen.getByRole('heading', {name:'Overview'});
+    const workspace = screen.getByRole('heading', {name:'Security Workspace'});
+    expect(overview.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(overview.closest('section')).toHaveClass('security-overview');
+    expect(workspace.closest('section')).toHaveClass('security-dashboard-workspace');
+    expect(overview.parentElement).toHaveClass('dashboard-section-actions');
+    const managerTile = screen.getByRole('button',{name:/Cybersecurity Managers/});
+    expect(screen.queryByText('Blair Securitymanager')).not.toBeInTheDocument();
+    await userEvent.click(managerTile);
+    expect(within(screen.getByRole('region',{name:'Cybersecurity Managers — Employees'})).getByText('Blair Securitymanager')).toBeVisible();
+    const detail = screen.getByRole('region',{name:'Cybersecurity Managers — Employees'});
+    expect(within(detail).getByRole('heading').parentElement).toHaveClass('dashboard-section-actions');
+    await userEvent.click(within(detail).getByRole('button',{name:'Close'}));
+    expect(screen.queryByRole('region',{name:'Cybersecurity Managers — Employees'})).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Cybersecurity Account Status')).toBeVisible();
+    if (profile?.activeSecurityPosition === 'CYBERSECURITY_MANAGER') {
+      expect(screen.getByLabelText('Active Specialist Clearance')).toBeVisible();
+      expect(screen.getByRole('button',{name:/Restricted Cybersecurity Accounts/})).toBeVisible();
+    } else expect(screen.queryByLabelText('Active Specialist Clearance')).not.toBeInTheDocument();
+    if (!restrictions) expect(screen.queryByText('Restricted Accounts')).not.toBeInTheDocument();
+    if (profile?.activeSecurityPosition !== 'CYBERSECURITY_MANAGER') {
+      expect(screen.queryByText('Active Specialists Without Clearance')).not.toBeInTheDocument();
+    }
     await userEvent.setup().click(await nav.findByRole('link', { name: 'Cybersecurity' }));
-    expect(await screen.findByRole('heading', { name: 'Cybersecurity' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Cybersecurity Dashboard' })).toBeVisible();
     if (restrictions) expect(await screen.findByRole('link', { name: 'Security Restrictions' })).toHaveAttribute('href', '/security-restrictions');
     else {
       expect(await screen.findByText(/Restriction authority has not been granted/)).toBeVisible();
@@ -346,11 +388,11 @@ it('restricts a newly provisioned employee to personal account access', async ()
   expect(await screen.findByRole('heading', { name: 'Assigned Projects' })).toBeVisible();
   expect(await screen.findByText('No authorized projects on this page.')).toBeVisible();
   expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(expect.stringContaining('/api/project-portfolio'), expect.anything());
-  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/employees/me', expect.anything());
+  expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/employees/me', expect.anything());
   await userEvent.setup().click(screen.getByRole('button', { name: 'Account menu' }));
   expect(screen.getByRole('link', { name: 'My Profile' })).toHaveAttribute('href', '/profile');
 });
-it.each(['/organization', '/employees', '/teams', '/teams/fixture', '/projects', '/projects/assigned', '/projects/11111111-1111-1111-1111-111111111111', '/cybersecurity', '/security-audit', '/security-restrictions', '/account-recovery'])('blocks restricted direct route %s', async path => {
+it.each(['/organization', '/employees', '/employment-requests', '/teams', '/teams/fixture', '/projects', '/projects/assigned', '/projects/11111111-1111-1111-1111-111111111111', '/cybersecurity', '/security-audit', '/security-restrictions', '/account-recovery'])('blocks restricted direct route %s', async path => {
   show(path, json({ ...identity, initialAccessRestricted: true }));
   expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeVisible();
 });
@@ -374,10 +416,38 @@ it('allows restricted employees to open only their own profile without directory
 it('exposes Projects navigation and protects the project workspace during initial access', async () => {
   show('/', json(identity));
   expect(await screen.findByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/projects');
-  const home = screen.getByRole('link', { name: 'Home' });
+  const home = screen.getByRole('link', { name: 'Dashboard' });
   home.focus();
   await userEvent.tab();
   expect(screen.getByRole('link', { name: 'Organization' })).toHaveFocus();
   await userEvent.tab({ shift: true });
   expect(home).toHaveFocus();
+});
+
+it('selects a PAD team workspace from the protected self profile',async()=>{
+  showWithWorkspace(false,{activeSecurityPosition:null,restrictionClearance:false,jobCode:'PAD_TEAM_LEAD'},'/',json(identity));
+  expect(await screen.findByRole('heading',{name:'Project Assurance & Delivery — Teams'})).toBeVisible();
+  expect(await screen.findByText('PAD Delivery')).toHaveAttribute('href','/teams/delivery');
+});
+
+function AssistantHistoryControls() {
+  const navigate=useNavigate();
+  return <><button onClick={()=>void navigate(-1)}>Browser Back</button><button onClick={()=>void navigate(1)}>Browser Forward</button></>;
+}
+it('keeps restricted assistant history on the authorized home route',async()=>{
+  showWithWorkspace(false,{activeSecurityPosition:null,restrictionClearance:false,jobCode:'PROJECT_MANAGEMENT_ASSISTANT',assistantProject:true},'/',json({...identity,initialAccessRestricted:true}));
+  const user=userEvent.setup();
+  await user.click(await screen.findByRole('link',{name:'In Progress 1'}));
+  await user.click(await screen.findByRole('button',{name:'Assigned Alpha'}));
+  expect(await screen.findByText('Assigned scope only')).toBeVisible();
+  await user.click(screen.getByRole('button',{name:'Browser Back'}));
+  expect(await screen.findByRole('button',{name:'Assigned Alpha'})).toBeVisible();
+  expect(screen.queryByRole('heading',{name:'Access denied'})).toBeNull();
+  await user.click(screen.getByRole('button',{name:'Browser Forward'}));
+  expect(await screen.findByText('Assigned scope only')).toBeVisible();
+});
+it('restores a restricted assistant detail from its authorized deep link',async()=>{
+  showWithWorkspace(false,{activeSecurityPosition:null,restrictionClearance:false,jobCode:'PROJECT_MANAGEMENT_ASSISTANT',assistantProject:true},'/?assignedProject=11111111-1111-1111-1111-111111111111',json({...identity,initialAccessRestricted:true}));
+  expect(await screen.findByText('Assigned scope only')).toBeVisible();
+  expect(screen.queryByRole('heading',{name:'Access denied'})).toBeNull();
 });

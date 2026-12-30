@@ -103,6 +103,21 @@ public class ProjectCollaborationRepository {
                 byte[].class, actor, attachment);
     }
 
+    public String viewerCandidates(UUID actor, UUID project, String query, int limit, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_project_viewer_candidates(?,?,?,?,?)",
+                String.class, actor, project, query, limit, offset);
+    }
+
+    public String viewerAssignment(UUID actor, UUID project, UUID target, boolean enabled, String reason) {
+        return jdbc.queryForObject("SELECT public.epms_project_viewer_assign(?,?,?,?,?)",
+                String.class, actor, project, target, enabled, reason);
+    }
+
+    public String dashboard(UUID actor, int limit, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_project_dashboard(?,?,?)",
+                String.class, actor, limit, offset);
+    }
+
     public String portfolio(UUID actor, String mode, ProjectPortfolioQuery query) {
         return jdbc.queryForObject("SELECT public.epms_project_portfolio(?,?,?,?,?,?,?,?,?,?)",
                 String.class, actor, mode, query.query(), query.status(), query.from(), query.endDate(),

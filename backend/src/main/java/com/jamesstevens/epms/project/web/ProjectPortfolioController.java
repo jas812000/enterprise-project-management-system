@@ -4,6 +4,10 @@ import com.jamesstevens.epms.project.dto.ProjectPortfolioQuery;
 import com.jamesstevens.epms.project.service.ProjectCollaborationService;
 import com.jamesstevens.epms.project.service.ProjectNativeExports;
 import java.io.IOException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,12 +19,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping(value = "/api/project-portfolio", produces = MediaType.APPLICATION_JSON_VALUE)
 @ConditionalOnProperty(name = "epms.rbac.enabled", havingValue = "true")
 public class ProjectPortfolioController {
+    private static final String PROJECT_ID = "projectId";
     private static final String EXCEL_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final ProjectCollaborationService service;
 
@@ -41,8 +49,25 @@ public class ProjectPortfolioController {
     }
 
     @GetMapping("/{projectId}/overview")
-    public ResponseEntity<String> workspaceOverview(@PathVariable("projectId") UUID project) {
+    public ResponseEntity<String> workspaceOverview(@PathVariable(PROJECT_ID) UUID project) {
         return json(service.workspaceOverview(project));
+    }
+
+    @GetMapping("/{projectId}/viewers")
+    public ResponseEntity<String> viewerCandidates(@PathVariable(PROJECT_ID) UUID project,
+            @RequestParam(name = "query", defaultValue = "") String query,
+            @RequestParam(name = "limit", defaultValue = "20") int limit,
+            @RequestParam(name = "offset", defaultValue = "0") int offset) {
+        return json(service.viewerCandidates(project, query, limit, offset));
+    }
+
+    public record ViewerAssignmentRequest(@NotNull Boolean enabled,
+            @NotBlank @Size(max = 500) String reason) implements ProjectStrictRequest { }
+
+    @PutMapping("/{projectId}/viewers/{viewerId}")
+    public ResponseEntity<String> viewerAssignment(@PathVariable(PROJECT_ID) UUID project,
+            @PathVariable("viewerId") UUID target, @Valid @RequestBody ViewerAssignmentRequest request) {
+        return json(service.viewerAssignment(project, target, request.enabled(), request.reason()));
     }
 
     @GetMapping("/count")
@@ -53,6 +78,13 @@ public class ProjectPortfolioController {
     @GetMapping("/autocomplete")
     public ResponseEntity<String> autocomplete(@ModelAttribute ProjectPortfolioQuery query) {
         return json(service.portfolio("AUTOCOMPLETE", query));
+    }
+
+    @GetMapping("/dashboard")
+    public ResponseEntity<String> dashboard(
+            @org.springframework.web.bind.annotation.RequestParam(name = "limit", defaultValue = "10") int limit,
+            @org.springframework.web.bind.annotation.RequestParam(name = "offset", defaultValue = "0") int offset) {
+        return json(service.dashboard(limit, offset));
     }
 
     @GetMapping("/metrics")
@@ -93,12 +125,12 @@ public class ProjectPortfolioController {
     }
 
     @GetMapping("/{projectId}/support")
-    public ResponseEntity<String> supportWorkspace(@PathVariable("projectId") UUID project) {
+    public ResponseEntity<String> supportWorkspace(@PathVariable(PROJECT_ID) UUID project) {
         return json(service.supportWorkspace(project));
     }
 
     @GetMapping("/{projectId}/assurance")
-    public ResponseEntity<String> report(@PathVariable("projectId") UUID project) {
+    public ResponseEntity<String> report(@PathVariable(PROJECT_ID) UUID project) {
         return json(service.assuranceReport(project));
     }
 

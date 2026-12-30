@@ -73,9 +73,9 @@ function CalendarGrid({from,to,projects,events,day=false}:{from:Date;to:Date;pro
         {projects.filter(p=>p.startDate&&p.endDate&&p.startDate<=last&&p.endDate>=first).map(p=>{
           const start=cells.findIndex(d=>d>=first&&d>=p.startDate!);
           const end=cells.reduce((result,d,i)=>d<=last&&d<=p.endDate!?i:result,-1);
-          return <Link key={p.projectId} className="calendar-project-bar" to={'/projects/'+encodeURIComponent(p.projectId)} style={{gridColumn:(start+1)+' / '+(end+2)}} title={p.name+' · '+p.startDate+' – '+p.endDate}>{p.name}</Link>;
+          return <Link key={p.projectId} className="calendar-project-bar" to={'/projects/'+encodeURIComponent(p.projectId)} style={{gridColumn:(start+1)+' / '+(end+2)}} title={p.name+', '+p.startDate+' – '+p.endDate}>{p.name}</Link>;
         })}
-        {events.filter(e=>e.scheduledOn>=first&&e.scheduledOn<=last).map(e=><Link key={e.itemId} className="calendar-event" style={{gridColumn:cells.indexOf(e.scheduledOn)+1}} to={'/projects/'+encodeURIComponent(e.projectId)} title={e.title}>{e.title}{e.scheduledAt&&' · '+new Date(e.scheduledAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</Link>)}
+        {events.filter(e=>e.scheduledOn>=first&&e.scheduledOn<=last).map(e=><Link key={e.itemId} className="calendar-event" style={{gridColumn:cells.indexOf(e.scheduledOn)+1}} to={'/projects/'+encodeURIComponent(e.projectId)+(e.kind==='TASK_DEADLINE'?'?task='+encodeURIComponent(e.itemId):'')} title={e.title}>{e.title}{e.scheduledAt&&', '+new Date(e.scheduledAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</Link>)}
       </div>;
     })}
   </div></div>;
@@ -100,7 +100,7 @@ function DetailedCalendar({from,to,projects,events,day}:{from:Date;to:Date;proje
         const scheduled=events.filter(e=>e.scheduledOn===key(d)).sort((a,b)=>(a.scheduledAt??'').localeCompare(b.scheduledAt??''));
         return <section key={key(d)} className="calendar-agenda-cell"><h5>{d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}</h5>
           {!scheduled.length&&<p>No scheduled events.</p>}
-          {scheduled.map(e=><Link className="calendar-agenda-event" key={e.itemId} to={'/projects/'+encodeURIComponent(e.projectId)}>
+          {scheduled.map(e=><Link className="calendar-agenda-event" key={e.itemId} to={'/projects/'+encodeURIComponent(e.projectId)+(e.kind==='TASK_DEADLINE'?'?task='+encodeURIComponent(e.itemId):'')}>
             <strong>{eventTime(e)}</strong><span>{e.title}</span><span>{projectStatusLabel(e.kind)}</span><span>{projects.find(p=>p.projectId===e.projectId)?.name??'View Project'}</span>
           </Link>)}
         </section>;

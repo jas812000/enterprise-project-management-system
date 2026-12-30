@@ -86,7 +86,7 @@ export function Login() {
   if (session.kind === 'authenticated') return <Navigate replace to={session.user.mustChangePassword ? '/change-password' : '/'} />;
   if (session.kind !== 'anonymous') return <SessionCheck />;
   return <section className="panel auth-panel"><PageHeading>Sign in</PageHeading>
-    {session.notice && <Status success={session.notice.startsWith('Password changed')} error={!session.notice.startsWith('Password changed')}>{session.notice}</Status>}
+    {session.notice && <Status success={session.notice.startsWith('Password changed')} error={!session.notice.startsWith('Password changed')}><span className="auth-notice-lines">{session.notice.replace('Password changed. Sign in', 'Password changed.\nSign in')}</span></Status>}
     {error && <Status error>{error}</Status>}
     <form ref={loginForm} className="auth-form" onSubmit={event => void submit(event)}>
       <CredentialField id="email" name="email" label="Email address" type="email" autoComplete="username" disabled={busy} />

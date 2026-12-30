@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { recovery, useRecoveryAvailability, useRecoveryEnabled } from '../auth/recovery';
 import { useSession } from '../auth/session';
 import { Button, PageHeading, Status } from '../components/ui';
@@ -47,6 +47,7 @@ export function ForgotPassword() {
 }
 
 export function ResetPassword() {
+  const navigate = useNavigate();
   const enabled = useRecoveryEnabled();
   const { session, clear } = useSession();
   const [token, setToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '');
@@ -63,6 +64,11 @@ export function ResetPassword() {
   useEffect(() => {
     if (resetCount > 0 && !busy) formRef.current?.querySelector<HTMLInputElement>('#recovery-new')?.focus();
   }, [resetCount, busy]);
+  useEffect(() => {
+    if (!done) return;
+    const timeout = window.setTimeout(() => navigate('/login', { replace: true }), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [done, navigate]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked.current || !enabled) return;
@@ -81,7 +87,7 @@ export function ResetPassword() {
     locked.current = true; setBusy(true); setError('');
     try {
       await recovery.complete(token, next);
-      form.reset(); setToken(''); setDone(true); clear('Password reset. Sign in with your new password.');
+      form.reset(); setToken(''); setDone(true); clear();
     } catch {
       form.reset(); setResetCount(value => value + 1);
       setError('Password reset rejected. The link may be invalid or expired, or the password may not meet security requirements. Re-enter both password fields or request a new link if necessary.');
@@ -91,7 +97,7 @@ export function ResetPassword() {
     <p>Sign out and reopen your email reset link in a private browser window.</p><Link to="/">Return to Workspace</Link></section>;
   if (session.kind !== 'anonymous') return <SessionCheck />;
   return <section className="panel auth-panel"><PageHeading>Reset Password</PageHeading>
-    {done ? <Status success>Password successfully reset. Sign in using your new password.</Status> : !enabled || !/^[A-Za-z0-9_-]{43}$/.test(token) ?
+    {done ? <Status success><span className="auth-notice-lines">{'Password successfully reset.\nSign in using your new password.'}</span></Status> : !enabled || !/^[A-Za-z0-9_-]{43}$/.test(token) ?
       <p>Recovery is unavailable or the link is invalid. Request a new link or contact your security administrator.</p> :
       <><p id="recovery-policy">Use 15–128 characters and choose a different, uncompromised password.</p>
         {error && <Status error>{error}</Status>}

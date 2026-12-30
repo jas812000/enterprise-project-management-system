@@ -1,5 +1,5 @@
 export type CsrfToken = { headerName: string; parameterName: string; token: string };
-export type CurrentUser = { userId: string; email: string; firstName: string; lastName: string; mustChangePassword: boolean; initialAccessRestricted?: boolean };
+export type CurrentUser = { userId: string; email: string; firstName: string; lastName: string; mustChangePassword: boolean; initialAccessRestricted?: boolean; externalStakeholder?: boolean };
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
 type Options = { method?: Method; body?: unknown; response?: 'json' | 'blob' | 'text'; signal?: AbortSignal };
 export class ApiError extends Error {

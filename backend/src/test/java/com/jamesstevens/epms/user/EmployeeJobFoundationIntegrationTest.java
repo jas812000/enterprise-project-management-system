@@ -314,6 +314,10 @@ class EmployeeJobFoundationIntegrationTest {
                     assistant, project, assistant, true, "Self assignment"));
             assertNotNull(jdbc.queryForObject(assign, UUID.class, manager, project, assistant, true, "Explicit scope"));
             assertTrue(jdbc.queryForObject(read, String.class, assistant, project).contains("Assistant project"));
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                    SELECT d->'taskCompletion'='null'::jsonb AND d->'taskStatusCounts'='{}'::jsonb
+                      FROM (SELECT public.epms_project_assistant_read(?,?)::jsonb d) scoped
+                    """, Boolean.class, assistant, project));
             verifyAssistantDirectory(jdbc, assistant, project, true);
             assertThrows(DataAccessException.class, () -> jdbc.queryForObject(read, String.class, assistant, UUID.randomUUID()));
             UUID proposal = jdbc.queryForObject(propose, UUID.class, assistant, project, version,
@@ -601,6 +605,101 @@ class EmployeeJobFoundationIntegrationTest {
         assertEquals(1L, jdbc.queryForObject("SELECT public.epms_project_initial_relationship(?,?,?,?,?,?)",
                 Long.class, admin, "APPOINT_PM", project, 0L, manager, "Appoint manager"));
         return project;
+    }
+
+    @Test
+    void externalStakeholderEnrollmentAndRevocationRemainSeparate() throws SQLException {
+        try (Connection c = connect()) {
+            UUID admin = user(c, organizationId, "StakeholderAdmin");
+            UUID member = user(c, organizationId, "StakeholderDenied");
+            UUID management = id(c, "SELECT department_id FROM public.departments WHERE organization_id=? "
+                    + "AND department_code='MANAGEMENT'", organizationId);
+            execute(c, "UPDATE public.users SET department_id=? WHERE user_id=?", management, admin);
+            execute(c, "INSERT INTO public.employee_job_assignments(user_id,organization_id,department_id,job_code) "
+                    + "VALUES (?,?,?,'ORG_ADMIN')", admin, organizationId, management);
+            execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
+                    + "SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'", admin);
+            JdbcTemplate jdbc = runtimeJdbc();
+            String command = "SELECT public.epms_stakeholder_enroll(?,?,?,?,?,?,?)";
+            String email = UUID.randomUUID() + "@agency.example.invalid";
+            String hash = "$argon2id$v=19$m=65536,t=3,p=1$abcdefghijklmnopqrstuv$abcdefghijklmnopqrstuvwxyz";
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, UUID.class,
+                    member, "Agency", "Representative", email, "Receiving Agency", "Fixture", hash));
+            UUID external = jdbc.queryForObject(command, UUID.class,
+                    admin, "Agency", "Representative", email, "Receiving Agency", "Fixture", hash);
+            assertNotNull(external);
+            assertTrue(flag(c, "SELECT EXISTS(SELECT 1 FROM public.users u JOIN public.account_types a "
+                    + "USING(account_type_id) WHERE u.user_id=? AND a.code='EXTERNAL_STAKEHOLDER' "
+                    + "AND a.is_active AND u.is_active AND u.department_id IS NULL)", external));
+            assertTrue(flag(c, "SELECT must_change_password FROM public.user_credentials WHERE user_id=?", external));
+            assertTrue(flag(c, "SELECT NOT EXISTS(SELECT 1 FROM public.employee_job_assignments WHERE user_id=?)",
+                    external));
+            assertThrows(SQLException.class, () -> execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
+                    + "SELECT ?,role_id FROM public.security_roles WHERE code='VIEWER'", external));
+            String projectsQuery = "SELECT public.epms_stakeholder_projects(?,20,0)";
+            assertTrue(jdbc.queryForObject(projectsQuery, String.class, external).contains("\"total\": 0"));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(projectsQuery, String.class, member));
+            assertEquals("{\"deactivated\":true}", jdbc.queryForObject(
+                    "SELECT public.epms_stakeholder_deactivate(?,?,?,?)", String.class,
+                    admin, external, 0L, "End access"));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(projectsQuery, String.class, external));
+        }
+    }
+
+    @Test
+    void externalStakeholderDirectoryAndSecurityLiftRespectScope() throws SQLException {
+        try (Connection c = connect()) {
+            UUID admin = user(c, organizationId, "DirectoryAdmin");
+            UUID system = user(c, organizationId, "DirectorySystem");
+            UUID manager = user(c, organizationId, "DirectorySecurity");
+            UUID management = id(c, "SELECT department_id FROM public.departments WHERE organization_id=? "
+                    + "AND department_code='MANAGEMENT'", organizationId);
+            execute(c, "UPDATE public.users SET department_id=? WHERE user_id=?", management, admin);
+            execute(c, "INSERT INTO public.employee_job_assignments(user_id,organization_id,department_id,job_code) "
+                    + "VALUES (?,?,?,'ORG_ADMIN')", admin, organizationId, management);
+            execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
+                    + "SELECT ?,role_id FROM public.security_roles WHERE code='ORG_ADMIN'", admin);
+            execute(c, "INSERT INTO public.security_user_roles(user_id,role_id) "
+                    + "SELECT ?,role_id FROM public.security_roles WHERE code='SYSTEM_ADMIN'", system);
+            UUID cyber = id(c, "SELECT department_id FROM public.departments WHERE organization_id=? "
+                    + "AND department_code='CYBERSECURITY'", organizationId);
+            execute(c, "UPDATE public.users SET department_id=? WHERE user_id=?", cyber, manager);
+            JdbcTemplate jdbc = runtimeJdbc();
+            assertEquals("GRANTED", jdbc.queryForObject(
+                    "SELECT public.epms_employee_security_position_change(?,?,?,?,?)", String.class,
+                    system, manager, 0L, "CYBERSECURITY_MANAGER", "Fixture appointment"));
+            String enroll = "SELECT public.epms_stakeholder_enroll(?,?,?,?,?,?,?)";
+            String hash = "$argon2id$v=19$m=65536,t=3,p=1$abcdefghijklmnopqrstuv$abcdefghijklmnopqrstuvwxyz";
+            String agency = "Harbor R2 " + UUID.randomUUID();
+            UUID jordan = jdbc.queryForObject(enroll, UUID.class, admin, "Jordan", "Ellis",
+                    UUID.randomUUID() + "@example.invalid", agency, "Fixture", hash);
+            UUID casey = jdbc.queryForObject(enroll, UUID.class, admin, "Casey", "Bennett",
+                    UUID.randomUUID() + "@example.invalid", agency, "Fixture", hash);
+            String directory = "SELECT public.epms_stakeholder_directory(?,?,?,?,?)";
+            String page = jdbc.queryForObject(directory, String.class, admin, "", 1, 0, agency);
+            assertNotNull(page);
+            assertTrue(page.contains(casey.toString()) && !page.contains(jordan.toString()));
+            assertTrue(page.contains("\"total\": 2") && page.contains(agency));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(directory, String.class,
+                    jordan, "", 20, 0, agency));
+            String restriction = "SELECT public.epms_employee_security_restriction_change(?,?,?,?,?)";
+            assertEquals("APPLIED", jdbc.queryForObject(restriction, String.class,
+                    manager, jordan, 0L, "IMPOSE", "Fixture restriction"));
+            assertEquals("DENIED", jdbc.queryForObject(restriction, String.class,
+                    admin, jordan, 1L, "LIFT", "Unauthorized lift"));
+            assertEquals("APPLIED", jdbc.queryForObject(restriction, String.class,
+                    manager, jordan, 1L, "LIFT", "Fixture resolution"));
+            assertTrue(flag(c, "SELECT is_active AND NOT security_restricted FROM public.users WHERE user_id=?",
+                    jordan));
+            assertEquals("APPLIED", jdbc.queryForObject(restriction, String.class,
+                    manager, jordan, 2L, "IMPOSE", "Fixture restriction"));
+            jdbc.queryForObject("SELECT public.epms_stakeholder_deactivate(?,?,?,?)", String.class,
+                    admin, jordan, 3L, "Independent deactivation");
+            assertEquals("APPLIED", jdbc.queryForObject(restriction, String.class,
+                    manager, jordan, 4L, "LIFT", "Fixture resolution"));
+            assertTrue(flag(c, "SELECT NOT is_active AND NOT security_restricted FROM public.users WHERE user_id=?",
+                    jordan));
+        }
     }
 
     private static Connection connect() throws SQLException {

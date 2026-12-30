@@ -21,6 +21,11 @@ public class EmployeeDirectoryRepository {
                 String.class, actor, search, limit, offset);
     }
 
+    public String filtered(UUID actor, String search, int limit, int offset, UUID department, String account) {
+        return jdbc.queryForObject("SELECT public.epms_employee_directory_filtered(?,?,?,?,false,?,?)",
+                String.class, actor, search, limit, offset, department, account);
+    }
+
     public String archive(UUID actor, String search, int limit, int offset) {
         return jdbc.queryForObject("SELECT public.epms_employee_archive(?, ?, ?, ?)",
                 String.class, actor, search, limit, offset);

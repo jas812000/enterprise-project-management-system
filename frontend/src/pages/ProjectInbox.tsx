@@ -24,7 +24,7 @@ export function ProjectNotices() {
 }
 function Notices({offset,onPage,reload}:{offset:number;onPage:(n:number)=>void;reload:()=>void}) {
   const state=useResource(signal=>supportApi.notices(offset,signal));const command=useCommand(reload);
-  return <Result state={state}>{items=><><ul className="team-directory">{items.map(n=><li key={n.notificationId}><div><strong>{projectStatusLabel(n.eventCode)}</strong><p>{projectStatusLabel(n.severity)} · {new Date(n.deliveredAt).toLocaleString()}</p>
+  return <Result state={state}>{items=><><ul className="team-directory">{items.map(n=><li key={n.notificationId}><div><strong>{projectStatusLabel(n.eventCode)}</strong><p>{projectStatusLabel(n.severity)}, {new Date(n.deliveredAt).toLocaleString()}</p>
     {n.projectId&&<Link to={'/projects/'+encodeURIComponent(n.projectId)+(n.taskId?'?task='+encodeURIComponent(n.taskId):'')}>{n.taskId?'Open Task':'Open Project'}</Link>}
     <div className="team-section-nav">{!n.readAt&&<Button intent="secondary" disabled={command.disabled} onClick={()=>void command.run(()=>supportApi.receipt(n.notificationId,'read'))}>Mark Read</Button>}
     {!n.acknowledgedAt&&<Button disabled={command.disabled} onClick={()=>void command.run(()=>supportApi.receipt(n.notificationId,'acknowledge'))}>Acknowledge</Button>}
@@ -36,7 +36,7 @@ function Preferences({reload}:{reload:()=>void}) {
 }
 function Failures({offset,onPage,reload}:{offset:number;onPage:(n:number)=>void;reload:()=>void}) {
   const state=useResource(signal=>supportApi.failures(offset,signal));const command=useCommand(reload);
-  return <Result state={state}>{items=><><ul className="team-directory">{items.map(f=><li key={f.sourceKind+f.sourceId}><div><strong>{projectStatusLabel(f.eventCode)}</strong><p>{f.outcome} · {new Date(f.attemptedAt).toLocaleString()}</p><Button disabled={command.disabled} onClick={()=>void command.run(()=>supportApi.retry(f.sourceKind,f.sourceId))}>Retry Delivery</Button></div></li>)}</ul>{!items.length&&<Status>No dispatch failures.</Status>}<Pagination offset={offset} size={items.length} onPage={onPage}/>{command.error&&<Status error>{command.error}</Status>}</>}</Result>;
+  return <Result state={state}>{items=><><ul className="team-directory">{items.map(f=><li key={f.sourceKind+f.sourceId}><div><strong>{projectStatusLabel(f.eventCode)}</strong><p>{f.outcome}, {new Date(f.attemptedAt).toLocaleString()}</p><Button disabled={command.disabled} onClick={()=>void command.run(()=>supportApi.retry(f.sourceKind,f.sourceId))}>Retry Delivery</Button></div></li>)}</ul>{!items.length&&<Status>No dispatch failures.</Status>}<Pagination offset={offset} size={items.length} onPage={onPage}/>{command.error&&<Status error>{command.error}</Status>}</>}</Result>;
 }
 function Messages({archived,offset,onPage,reload}:{archived:boolean;offset:number;onPage:(n:number)=>void;reload:()=>void}) {
   const state=useResource(signal=>supportApi.messages(archived,offset,signal));const command=useCommand(reload);const [reply,setReply]=useState('');const [body,setBody]=useState('');
