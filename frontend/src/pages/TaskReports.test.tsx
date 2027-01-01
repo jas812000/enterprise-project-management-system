@@ -4,8 +4,8 @@ import { expect, it, vi } from 'vitest';
 import { TaskReports } from './TaskReports';
 import { downloadFile } from '../api/projectSupport';
 
-vi.mock('../api/projectSupport', async importOriginal => ({
-  ...await importOriginal<typeof import('../api/projectSupport')>(),
+vi.mock(import('../api/projectSupport'), async importOriginal => ({
+  ...await importOriginal(),
   downloadFile: vi.fn(),
 }));
 
