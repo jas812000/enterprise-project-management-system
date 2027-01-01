@@ -4,7 +4,6 @@ import { CybersecurityWorkspace } from './SecurityRestrictions';
 import { Dashboard } from './Dashboard';
 import { DepartmentDashboard, departmentRole } from './DepartmentDashboard';
 import type { DepartmentRole } from './DepartmentDashboard';
-import { OrganizationBranding } from '../appearance/Branding';
 import { PageHeading } from '../components/ui';
 import { AssignedProjects } from './Projects';
 import { useSession } from '../auth/session';
@@ -24,9 +23,9 @@ export function Home() {
   if (access?.owner !== owner) return <p>Loading Dashboard…</p>;
   if (session.user.initialAccessRestricted && access?.owner === owner && access?.job==='PROJECT_MANAGEMENT_ASSISTANT') return <><PageHeading>Project Management Assistant Dashboard</PageHeading><AssignedProjects showOverview key={owner}/></>;
   if (!session.user.initialAccessRestricted && access?.owner === owner && access?.cyber) return <CybersecurityWorkspace key={owner}/>;
-  if (!session.user.initialAccessRestricted && access?.owner === owner && access?.role) return <><OrganizationBranding /><DepartmentDashboard key={owner} role={access.role}/></>;
-  if (!session.user.initialAccessRestricted) return <><OrganizationBranding /><Dashboard key={session.user.userId} pad={access?.pad===true} padLead={access?.job==='PAD_TEAM_LEAD'} viewer={access?.job==='VIEWER'} /></>;
-  return <><PageHeading>Welcome to EPMS</PageHeading><p>Enterprise Project Management System</p>
+  if (!session.user.initialAccessRestricted && access?.owner === owner && access?.role) return <><DepartmentDashboard key={owner} role={access.role}/></>;
+  if (!session.user.initialAccessRestricted) return <><Dashboard key={session.user.userId} pad={access?.pad===true} padLead={access?.job==='PAD_TEAM_LEAD'} viewer={access?.job==='VIEWER'} /></>;
+  return <><PageHeading>Welcome to EPMS</PageHeading>
     <section className="panel"><h2>Your Workspace</h2><p>Your account is active. Operational access is available after an authorized assignment. You can use Home, My Profile, Settings, About and personal notifications. Reload after an administrator assigns access.</p></section>
     <AssignedProjects showOverview key={session.user.userId} /></>;
 }

@@ -1,6 +1,6 @@
 package com.jamesstevens.epms.task.web;
 
-import com.jamesstevens.epms.project.service.ProjectNativeExports;
+import com.jamesstevens.epms.project.service.ProjectReportPresentation;
 import com.jamesstevens.epms.task.service.TaskCommandService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
@@ -25,11 +25,13 @@ public class TaskReportController {
     private static final String PAGE_START = "0";
     private static final String EXCEL_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final TaskCommandService service;
+    private final ProjectReportPresentation presentation;
 
     @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
             justification = "Spring-managed service reference; copying it would break dependency injection.")
-    public TaskReportController(TaskCommandService service) {
+    public TaskReportController(TaskCommandService service, ProjectReportPresentation presentation) {
         this.service = service;
+        this.presentation = presentation;
     }
 
     @GetMapping("/metrics")
@@ -47,16 +49,16 @@ public class TaskReportController {
     public ResponseEntity<byte[]> excel(@PathVariable(PROJECT) UUID project,
             @RequestParam(defaultValue = PAGE_SIZE) int limit, @RequestParam(defaultValue = PAGE_START) int offset)
             throws IOException {
-        return attachment("xlsx", EXCEL_MEDIA).body(ProjectNativeExports.renderTasks(
-                service.report(project, "XLSX", limit, offset), "XLSX"));
+        return attachment("xlsx", EXCEL_MEDIA).body(presentation.tasks(
+                service.report(project, "XLSX", limit, offset), "XLSX", project, limit, offset));
     }
 
     @GetMapping(value = "/export/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> pdf(@PathVariable(PROJECT) UUID project,
             @RequestParam(defaultValue = PAGE_SIZE) int limit, @RequestParam(defaultValue = PAGE_START) int offset)
             throws IOException {
-        return attachment("pdf", MediaType.APPLICATION_PDF_VALUE).body(ProjectNativeExports.renderTasks(
-                service.report(project, "PDF", limit, offset), "PDF"));
+        return attachment("pdf", MediaType.APPLICATION_PDF_VALUE).body(presentation.tasks(
+                service.report(project, "PDF", limit, offset), "PDF", project, limit, offset));
     }
 
     private static ResponseEntity.BodyBuilder attachment(String extension, String media) {

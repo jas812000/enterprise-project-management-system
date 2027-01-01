@@ -38,9 +38,9 @@ The OrganizationProfileController reference folder contains GET and PUT requests
 
 ## Appearance and branding reference
 
-The AppearanceController reference folder includes six operations. Use the existing disposable-fixture and single-request opt-in guards. For preferences, retrieve the current version and supply a synthetic request body. For logo submission, select a synthetic PNG manually. The scanner must be configured before publication can be observed. Do not run these reference requests against the persistent development database.
+The AppearanceController reference folder includes nine operations. Use the existing disposable-fixture and single-request opt-in guards. For preferences, retrieve the current version and supply a synthetic request body. For logo submission, select a synthetic PNG manually. The scanner must be configured before publication can be observed. Do not run these reference requests against the persistent development database.
 
-Organization authorization: the System Administrator edits the organization name, the Organization Administrator edits the description, and either administrator may upload, replace or remove the organization logo. Other authenticated users retain read-only profile and published-logo access. See the organization profile and branding documentation for details.
+Organization profile editing follows the field-specific permissions documented in [profile](../docs/organization-profile.md). Branding administrators manage application name and logo; restricted accounts use the minimal display endpoints only.
 
 Recovery reference requests must use disposable accounts and explicit opt-in. The supported face-to-face workflow requires two independent eligible officers, each confirming their current password; the temporary password is conveyed in person, then used on the ordinary Sign In page. Ordinary email recovery uses a five-minute single-use link. Never persist reset tokens or temporary passwords in Postman. See [password recovery](../docs/security/password-recovery.md) for current behavior and configuration.
 
@@ -59,3 +59,22 @@ The additional seven individually guarded reference requests cover session polic
 ## Dashboard, Viewer and external Stakeholder references (V181–V188)
 
 Use a disposable isolated fixture only, with the collection's loopback guard and isolatedTestConfirmed=YES. The ProjectPortfolioController and External Stakeholders reference folders require allowReferenceRequests=I_HAVE_VERIFIED_ISOLATED_TEST_DATA and referenceRequestName matching the single request title. Set projectId, viewerId or stakeholderId to authorized fixture identifiers, and stakeholderTemporaryPassword only in a local/private variable; never export it. Use the Organization Administrator for external registration/directory/deactivation, the effective Project Manager for assignment changes, and the external account for its aggregate progress. Complete first-use password change and obtain fresh CSRF for writes. Deactivation requires the current version. Do not run the folders as a sequence. Reset opt-in variables and clear cookies on completion. Reference request presence is not a claim of independent Postman execution.
+
+## Personal messages, shared branding and native report references (V189–V192)
+
+The OrganizationMessageController reference folder now contains six operations.
+Use the exact request-name guard, verified isolated fixture and local variables.
+For send, supply OrganizationMessageController_send_body as JSON: body and an
+authorized recipient list, or replyToId with optional explicit recipients.
+For state, supply the visible event ID and action. For recipients, supply
+messageRecipientQuery and optionally append replyToId for an eligible visible
+reply. For branding PUT, use AppearanceController_saveApplicationName_body
+with applicationName and version from the management response. Display GETs
+must not disclose management details to initially restricted assistants or
+stakeholders. Logo POST remains multipart prepared PNG only.
+
+The existing task and portfolio export requests return data-only CSV, branded
+XLSX and PDF as documented in [browser verification and reporting](../docs/frontend/verification-messaging-and-reports.md).
+Use an isolated fixture; export GETs record history. The six added reference
+requests do not alter the existing automated smoke/business folders and have
+not been independently executed in Postman. Reset opt-ins and clear cookies.

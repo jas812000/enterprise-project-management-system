@@ -259,6 +259,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$.name").value("Platform"));
         verifyProtectedDraftHttp(system);
         verifyInitialAppointmentHttp(system, orgActor, systemActor);
+        verifyRestrictedAssistantMessaging();
     }
 
     private void verifyOrganizationProfile(MockHttpSession system, MockHttpSession admin, UUID actor,
@@ -370,10 +371,30 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         byte[] png = java.util.Base64.getDecoder().decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/branding/display")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/branding/display/logo")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/branding/display").session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationName").value("Enterprise Project Management System"))
+                .andExpect(jsonPath("$.canManageLogo").doesNotExist())
+                .andExpect(jsonPath("$.applicationNameVersion").doesNotExist());
         mvc.perform(get(path).session(system)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canManageLogo").value(true)).andExpect(jsonPath("$.hasLogo").value(false));
         mvc.perform(get(path).session(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canManageLogo").value(true));
+        mvc.perform(put(path).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"applicationName\":\"Acme Projects\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"applicationName\":\"Acme Projects\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationName").value("Acme Projects"))
+                .andExpect(jsonPath("$.applicationNameVersion").value(1));
+        mvc.perform(get(path).session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationName").value("Acme Projects"));
+        mvc.perform(get("/api/branding/display").session(system)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationName").value("Acme Projects"));
+        mvc.perform(get("/api/branding/display/logo").session(system)).andExpect(status().isNotFound());
+        mvc.perform(put(path).session(system).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":1,\"applicationName\":\"Enterprise Project Management System\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.applicationNameVersion").value(2));
         mvc.perform(get(logo).session(admin)).andExpect(status().isNotFound());
         var image = new org.springframework.mock.web.MockMultipartFile("file", "logo.png", "image/png", png);
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(logo)
@@ -2212,9 +2233,24 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(reports + "/metrics").session(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.outstanding").value(2));
         verifyTaskSortModes(manager, path);
-        mvc.perform(get(reports + "/export").session(manager)).andExpect(status().isOk());
-        mvc.perform(get(reports + "/export/xlsx").session(manager)).andExpect(status().isOk());
-        mvc.perform(get(reports + "/export/pdf").session(manager)).andExpect(status().isOk());
+        String csv = mvc.perform(get(reports + "/export").session(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(csv.startsWith("taskId,title,status,startDate,dueDate,team,visibleWorkMinutes"));
+        byte[] excel = mvc.perform(get(reports + "/export/xlsx").session(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(excel))) {
+            assertEquals("Report Information", book.getSheetName(0));
+            assertEquals("taskId", book.getSheet("Data").getRow(0).getCell(0).getStringCellValue());
+            assertEquals(2, book.getSheet("Data").getLastRowNum());
+        }
+        byte[] pdf = mvc.perform(get(reports + "/export/pdf").session(manager)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertTrue(new org.apache.pdfbox.text.PDFTextStripper().getText(document).contains("Task Report"));
+        }
+        for (String extension : List.of("", "/xlsx", "/pdf")) {
+            mvc.perform(get(reports + "/export" + extension).session(outsider)).andExpect(status().isForbidden());
+        }
     }
 
     private void verifyTaskSortModes(MockHttpSession manager, String path) throws Exception {
@@ -3205,6 +3241,14 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$[0].eventId").value(event.toString()));
         mvc.perform(get(path).session(outsider)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(path + "/page").param("box", "INBOX").session(recipient))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].eventId").value(event.toString()));
+        mvc.perform(get(path + "/page").param("box", "SENT").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].eventId").value(event.toString()));
+        mvc.perform(get(path + "/unread").session(recipient))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unreadCount").value(1));
+        mvc.perform(get(path + "/recipients").session(manager))
+                .andExpect(status().isOk());
         String state = path + "/" + event + "/state";
         mvc.perform(post(state).param("action", "READ").session(outsider).with(csrf()))
                 .andExpect(status().isForbidden());
@@ -3218,6 +3262,121 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(jsonPath("$[0].eventId").value(event.toString()));
         mvc.perform(post(state).param("action", "RESTORE").session(recipient).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(false));
+        UUID author = fixtures.queryForObject("SELECT author_user_id FROM public.project_communications "
+                + "WHERE event_id=?", UUID.class, event);
+        verifyEditableReplyHttp(path, event, author, manager, recipient, outsider);
+    }
+
+    private void verifyEditableReplyHttp(String path, UUID event, UUID author, MockHttpSession manager,
+            MockHttpSession recipient, MockHttpSession outsider) throws Exception {
+        mvc.perform(get(path + "/page").param("box", "INBOX").session(recipient))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].replyRecipients[0].id").value(author.toString()));
+        mvc.perform(get(path + "/recipients").param("replyToId", event.toString()).session(recipient))
+                .andExpect(status().isOk());
+        mvc.perform(get(path + "/recipients").param("replyToId", event.toString()).session(outsider))
+                .andExpect(status().isForbidden());
+        String reply = """
+                {"body":"Explicit HTTP reply","replyToId":"%s","recipients":["%s"]}
+                """.formatted(event, author);
+        postWorkflow(path, outsider, reply, 403);
+        postWorkflow(path, recipient, reply, 200);
+        mvc.perform(get(path + "/page").param("box", "INBOX").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].body").value("Explicit HTTP reply"))
+                .andExpect(jsonPath("$[0].replyToId").value(event.toString()));
+        String empty = """
+                {"body":"Empty HTTP reply","replyToId":"%s","recipients":[]}
+                """.formatted(event);
+        postWorkflow(path, recipient, empty, 400);
+        String legacyReply = """
+                {"body":"Legacy HTTP reply","replyToId":"%s"}
+                """.formatted(event);
+        postWorkflow(path, recipient, legacyReply, 200);
+        mvc.perform(get(path + "/page").param("box", "INBOX").session(manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].body").value("Legacy HTTP reply"))
+                .andExpect(jsonPath("$[0].replyToId").value(event.toString()));
+    }
+
+    private void verifyRestrictedAssistantMessaging() throws Exception {
+        String senderAddress = "d23r1-sender@example.invalid";
+        String replierAddress = "d23r1-replier@example.invalid";
+        String assistantAddress = "d23r1-assistant@example.invalid";
+        UUID senderId = createActor("MEMBER", senderAddress);
+        UUID replierId = createActor("MEMBER", replierAddress);
+        UUID assistantId = createActor("MEMBER", assistantAddress, "PROJECT_MANAGEMENT_ASSISTANT");
+        MockHttpSession sender = loginAddress(senderAddress);
+        MockHttpSession replier = loginAddress(replierAddress);
+        MockHttpSession assistant = loginAddress(assistantAddress);
+        mvc.perform(get("/api/auth/me").session(assistant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.initialAccessRestricted").value(true));
+        mvc.perform(get("/api/branding/display").session(assistant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationName").isString())
+                .andExpect(jsonPath("$.canManageLogo").doesNotExist());
+        mvc.perform(get("/api/organization/branding").session(assistant)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/branding/display").session(assistant).with(csrf())).andExpect(status().isForbidden());
+        String path = "/api/messages";
+        String page = path + "/page";
+        String original = """
+                {"body":"D23R1 private original","recipients":["%s"]}
+                """.formatted(replierId);
+        postWorkflow(path, sender, original, 200);
+        UUID event = fixtures.queryForObject("SELECT event_id FROM public.project_communications "
+                + "WHERE project_id IS NULL AND body='D23R1 private original'", UUID.class);
+        assertNotNull(event);
+        mvc.perform(get(path + "/recipients").param("replyToId", event.toString())
+                .session(replier)).andExpect(status().isOk());
+        String priorReply = """
+                {"body":"D23R1 earlier private reply","replyToId":"%s","recipients":["%s"]}
+                """.formatted(event, senderId);
+        postWorkflow(path, replier, priorReply, 200);
+        String editedReply = """
+                {"body":"D23R1 edited assistant reply","replyToId":"%s","recipients":["%s","%s"]}
+                """.formatted(event, senderId, assistantId);
+        postWorkflow(path, replier, editedReply, 200);
+        UUID edited = fixtures.queryForObject("SELECT event_id FROM public.project_communications "
+                + "WHERE project_id IS NULL AND body='D23R1 edited assistant reply'", UUID.class);
+        assertNotNull(edited);
+        mvc.perform(get(path + "/unread").session(assistant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(1));
+        mvc.perform(get(page).param("box", "INBOX").session(assistant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].eventId").value(edited.toString()))
+                .andExpect(jsonPath("$[0].body").value("D23R1 edited assistant reply"))
+                .andExpect(jsonPath("$[0].threadId").value(edited.toString()))
+                .andExpect(jsonPath("$[0].replyToId").doesNotExist());
+        verifyRestrictedAssistantBoundaries(path, page, event, edited, assistant);
+        String response = """
+                {"body":"D23R1 assistant response","replyToId":"%s","recipients":["%s"]}
+                """.formatted(edited, replierId);
+        postWorkflow(path, assistant, response, 200);
+        mvc.perform(get(page).param("box", "SENT").session(assistant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].body").value("D23R1 assistant response"));
+        mvc.perform(get(page).param("box", "INBOX").session(replier)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].body").value("D23R1 assistant response"));
+    }
+
+    private void verifyRestrictedAssistantBoundaries(String path, String page, UUID original, UUID edited,
+            MockHttpSession assistant) throws Exception {
+        mvc.perform(get(path + "/recipients").param("replyToId", original.toString()).session(assistant))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path + "/" + original + "/state").param("action", "READ")
+                .session(assistant).with(csrf())).andExpect(status().isForbidden());
+        String state = path + "/" + edited + "/state";
+        mvc.perform(post(state).param("action", "READ").session(assistant))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(state).param("action", "READ").session(assistant).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.read").value(true));
+        mvc.perform(get(path + "/unread").session(assistant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(0));
+        mvc.perform(get(page).param("box", "ARCHIVED").session(assistant)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(path + "/recipients").param("replyToId", edited.toString()).session(assistant))
+                .andExpect(status().isOk());
+        for (String deniedPath : List.of("/api/employees", "/api/project-portfolio/metrics",
+                "/api/project-portfolio/export", "/api/project-portfolio/export/xlsx",
+                "/api/project-portfolio/export/pdf", "/api/project-notifications", "/api/teams")) {
+            mvc.perform(get(deniedPath).session(assistant)).andExpect(status().isForbidden());
+        }
     }
 
     private void verifyPortfolioHttp(MockHttpSession manager, MockHttpSession outsider, UUID project) throws Exception {
@@ -3255,6 +3414,7 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         mvc.perform(get(path + "/team-workload").session(manager)).andExpect(status().isOk());
         String csv = mvc.perform(get(path + "/export").param("status", "DELIVERED").session(manager))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(csv.startsWith("projectId,name,status,startDate,endDate"));
         assertTrue(csv.contains(project.toString()));
         assertFalse(csv.contains("Corrected B9 message"));
         mvc.perform(get(path + "/count").session(outsider)).andExpect(status().isOk())
@@ -3279,7 +3439,13 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
             boolean found = false;
-            for (var row : book.getSheetAt(0)) {
+            assertEquals("Report Information", book.getSheetName(0));
+            assertEquals("Data", book.getSheetName(1));
+            assertEquals("projectId", book.getSheet("Data").getRow(0).getCell(0).getStringCellValue());
+            String organization = fixtures.queryForObject("SELECT name FROM public.organizations", String.class);
+            assertEquals(organization, book.getSheetAt(0).getRow(2).getCell(1).getStringCellValue());
+            assertTrue(book.getSheetAt(0).getRow(5).getCell(1).getStringCellValue().contains("Status: Delivered"));
+            for (var row : book.getSheet("Data")) {
                 found = found || project.toString().equals(row.getCell(0).getStringCellValue());
             }
             assertTrue(found);
@@ -3289,12 +3455,21 @@ class ProjectAuthenticatedHttpDatabaseIntegrationTest {
         try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
             String content = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
             assertTrue(content.contains(project.toString()));
+            assertTrue(content.contains("Project Portfolio Report"));
+            assertTrue(content.contains("Status: Delivered"));
             assertFalse(content.contains("Confidential B9 message"));
         }
         byte[] empty = mvc.perform(get(path + "/export/pdf").session(outsider))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         try (var document = org.apache.pdfbox.Loader.loadPDF(empty)) {
-            assertFalse(new org.apache.pdfbox.text.PDFTextStripper().getText(document).contains(project.toString()));
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            assertFalse(text.contains(project.toString()));
+            assertTrue(text.contains("No matching projects"));
+        }
+        byte[] emptyExcel = mvc.perform(get(path + "/export/xlsx").session(outsider))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(emptyExcel))) {
+            assertEquals(0, book.getSheet("Data").getLastRowNum());
         }
     }
 

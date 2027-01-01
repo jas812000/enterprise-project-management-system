@@ -19,6 +19,7 @@ async function open(status = 200, version = 3, assigned = false) {
       return json({}, status);
     }
     if (url.includes('/board?')) return json({ total: 1, cards: [{ ...card, assignee_id: assigned ? 'other' : null }] }, status === 403 ? 403 : 200);
+    if (url.endsWith('/reports/metrics')) return json({ total: 1 });
     if (url.endsWith('/support')) return json({ actorId: 'me', teams: [{ participationId: 'part', name: 'Dev', kind: 'DEVELOPMENT' }] });
     if (url.includes('/workspace?')) return json({ canViewRoster: true, members: [{ active: true, userId: 'me', displayName: 'Alex' }] });
     return json({ ...card, participation_id: 'part', version });
@@ -32,6 +33,7 @@ it('keeps controls hidden on a denied board', async () => {
   await open(403);
   expect(await screen.findByRole('alert')).toHaveTextContent('unavailable');
   expect(screen.queryByText('Create Task')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open Task Reports' })).toBeNull();
 });
 it('blocks editing when the list is stale', async () => {
   const { user } = await open(200, 4);
@@ -137,3 +139,15 @@ it.each([['TO_DO','Start Task','START'],['RETURNED','Restart Task','RESTART'],['
     await screen.findByText('Task saved.');
     expect(writes).toEqual([['/api/projects/alpha/tasks/task/lifecycle',{operation,version:3}]]);
   });
+
+
+it('opens the independent task report only from a readable task workspace', async () => {
+  const { user } = await open();
+  const button = await screen.findByRole('button', { name: 'Open Task Reports' });
+  expect(vi.mocked(fetch).mock.calls.map(c => String(c[0]))).not.toContain('/api/projects/alpha/tasks/reports/metrics');
+  await user.click(button);
+  expect(await screen.findByRole('button', { name: 'Export PDF' })).toBeEnabled();
+  expect(vi.mocked(fetch).mock.calls.map(c => String(c[0]))).toContain('/api/projects/alpha/tasks/reports/metrics');
+  await user.click(screen.getByRole('button', { name: 'Close Task Reports' }));
+  expect(screen.queryByRole('button', { name: 'Export PDF' })).toBeNull();
+});

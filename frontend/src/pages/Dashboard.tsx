@@ -152,7 +152,7 @@ function Content({data:d,offset,move,padTeams,padLead=false,viewer=false}:{data:
         </section>;
   return <>
     <div className="dash-line"><span>As of {taskDate(d.asOf)}</span>
-      <div className="dash-links"><Link to="/projects/inbox">Project Inbox ({d.unread} unread)</Link>
+      <div className="dash-links"><Link to="/projects/inbox">Project Notifications ({d.unread} unread)</Link>
         <Link to="/projects/reports?view=calendar">Open Calendar</Link>
         <Link to="/projects/reports">Reports &amp; Exports</Link></div></div>
     {pipeline}

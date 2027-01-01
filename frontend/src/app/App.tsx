@@ -1,12 +1,14 @@
 import { StakeholderDashboard, StakeholderAdministration } from "../pages/Stakeholders";
 import { IdleSettings } from "../components/SessionClock";
-import { Routes, Route, Link, Navigate, Outlet, useLocation } from 'react-router';
+import { Routes, Route, Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router';
 import { AppearanceProvider, AppearanceSettings } from '../appearance/Appearance';
-import { BrandLogo } from '../appearance/Branding';
+import { BrandLogo, OrganizationIdentity } from '../appearance/Branding';
 import { AppLayout } from '../layouts/AppLayout';
 import { Projects, ProjectDetails, AssignedProjectsPage } from '../pages/Projects';
 import { ProjectReports } from '../pages/ProjectReporting';
 import { ProjectInbox } from '../pages/ProjectInbox';
+import { Messages } from '../pages/Messages';
+import type { MessageAccess } from '../pages/Messages';
 import { Home } from '../pages/Home';
 import { Organization } from '../pages/Organization';
 import { EmploymentRequestsPage } from '../pages/EmploymentRequestQueue';
@@ -15,7 +17,7 @@ import { SecurityRestrictions, SecurityAudit, CybersecurityWorkspace } from '../
 import { MyProfile } from '../pages/MyProfile';
 import { EmployeeNotifications } from '../pages/EmployeeNotifications';
 import { Teams, TeamDetails } from '../pages/Teams';
-import { PageHeading } from '../components/ui';
+import { PageHeading, Status } from '../components/ui';
 import { SessionProvider, useSession } from '../auth/session';
 import { Login, ChangePassword, SessionCheck } from '../pages/Authentication';
 import { ForgotPassword, ResetPassword } from '../pages/Recovery';
@@ -25,11 +27,18 @@ import { AssistedRecoveryWorkspace, RestrictedPasswordChange } from '../pages/As
 function Protected() {
   const { session } = useSession();
   const location = useLocation();
+  const { messageAccess } = useOutletContext<{ messageAccess?: MessageAccess }>() ?? {};
   if (session.kind === 'anonymous') return <Navigate replace to="/login" />;
   if (session.kind !== 'authenticated') return <SessionCheck />;
   if (session.user.mustChangePassword) return <Navigate replace to="/change-password" />;
-  if (session.user.externalStakeholder && !['/', '/settings', '/about', '/access-denied'].includes(location.pathname)) return <Navigate replace to="/access-denied" />;
-  if (session.user.initialAccessRestricted && !['/', '/settings', '/about', '/access-denied', '/notifications', '/profile'].includes(location.pathname)) return <Navigate replace to="/access-denied" />;
+  if (session.user.externalStakeholder && !['/', '/messages', '/settings', '/about', '/access-denied'].includes(location.pathname)) return <Navigate replace to="/access-denied" />;
+  if (session.user.initialAccessRestricted && !['/', '/settings', '/about', '/access-denied', '/notifications', '/profile', '/messages'].includes(location.pathname)) return <Navigate replace to="/access-denied" />;
+  if (session.user.initialAccessRestricted && location.pathname === '/messages') {
+    if (!messageAccess || messageAccess.owner !== session.user.userId) return <Status>Checking message access…</Status>;
+    if (messageAccess.kind === 'denied') return <Navigate replace to="/access-denied" />;
+    if (messageAccess.kind !== 'allowed') return <><PageHeading>Messages</PageHeading>
+      <Status error>Unable to verify message access. Refresh to try again.</Status></>;
+  }
   return <Outlet />;
 }
 function SettingsWorkspace() {
@@ -54,7 +63,8 @@ function EmployeeWorkspace() {
 }
 function Landing() {
   const {session}=useSession();
-  return session.kind==='authenticated'&&session.user.externalStakeholder?<StakeholderDashboard/>:<Home/>;
+  if (session.kind !== 'authenticated') return null;
+  return <><OrganizationIdentity owner={session.user.userId}/>{session.user.externalStakeholder ? <StakeholderDashboard/> : <Home/>}</>;
 }
 function About() {
   return <><PageHeading>About EPMS</PageHeading>
@@ -92,6 +102,7 @@ export function App() {
       <Route path="stakeholders" element={<StakeholderAdministration/>} />
       <Route path="profile" element={<MyProfile />} />
       <Route path="notifications" element={<EmployeeNotifications />} />
+      <Route path="messages" element={<Messages />} />
       <Route path="settings" element={<SettingsWorkspace />} />
       <Route path="organization" element={<Organization />} />
       <Route path="employment-requests" element={<EmploymentRequestsPage />} />

@@ -29,7 +29,7 @@ it('loads the scoped portfolio, submits filters, pages and opens a limited overv
   await user.tab();
   expect(screen.getByRole('button', { name: 'Project Reports' })).toHaveFocus();
   await user.tab();
-  expect(screen.getByRole('button', { name: 'Project Inbox' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Project Notifications' })).toHaveFocus();
   await user.type(screen.getByLabelText('Project Name'), 'Alpha & Beta');
   await user.selectOptions(screen.getByLabelText('Status'), 'PENDING_SETUP');
   await user.selectOptions(screen.getByLabelText('Sort By'), 'UPDATED');

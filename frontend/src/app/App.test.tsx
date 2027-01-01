@@ -13,7 +13,7 @@ const denied = () => new Response(null, { status: 401 });
 function show(path = '/', ...responses: Response[]) {
   return showWithDirectory(false, path, ...responses);
 }
-type SecurityProfile = { activeSecurityPosition: SecurityPosition | null; restrictionClearance: boolean; jobCode?: string; assistantProject?: boolean };
+type SecurityProfile = { activeSecurityPosition: SecurityPosition | null; restrictionClearance: boolean; jobCode?: string; assistantProject?: boolean; messageStatus?: number; applicationName?: string };
 function showWithDirectory(allowed: boolean, path: string, ...responses: Response[]) {
   return showWithWorkspace(allowed, null, path, ...responses);
 }
@@ -56,9 +56,12 @@ function showWithWorkspace(allowed: boolean, security: SecurityProfile | null, p
     if (url === '/api/auth/recovery/status') return Promise.resolve(json({ enabled: false }));
     if (url === '/api/organization' && path !== '/organization') return Promise.resolve(json({ name: 'Acme Enterprises' }));
     if (url === '/api/settings/session') return Promise.resolve(json({ administrator:false,minutes:30,started:1,last:1,now:1 }));
+    if (url === '/api/messages/unread') return Promise.resolve(json({ unreadCount: 0 }, security?.messageStatus ?? 200));
+    if (url === '/api/messages/page?box=INBOX&limit=20&offset=0') return Promise.resolve(json([]));
     if (url === '/api/project-notifications/unread') return Promise.resolve(json({ unread: 0 }));
     if (url === '/api/settings/appearance') return Promise.resolve(json({ theme: 'SYSTEM', density: 'COMFORTABLE', sidebar: 'EXPANDED', version: 0 }));
-    if (url === '/api/organization/branding') return Promise.resolve(json({ hasLogo: false, logoId: null, canManageLogo: false, status: 'NONE' }));
+    if (url === '/api/branding/display') return Promise.resolve(json({ hasLogo: true, logoId: 'published', organizationName: 'Acme Enterprises', applicationName: security?.applicationName || 'Enterprise Project Management System' }));
+    if (url === '/api/organization/branding') return Promise.resolve(json({ hasLogo: false, logoId: null, canManageLogo: false, status: 'NONE', applicationName: security?.applicationName }));
     return fetcher(url, init);
   }));
   render(<MemoryRouter initialEntries={[path]}>{security?.assistantProject && <AssistantHistoryControls/>}<App /></MemoryRouter>);
@@ -381,7 +384,7 @@ it('does not load security navigation during mandatory password change', async (
 });
 
 it('restricts a newly provisioned employee to personal account access', async () => {
-  show('/', json({ ...identity, initialAccessRestricted: true }));
+  showWithWorkspace(false, { activeSecurityPosition: null, restrictionClearance: false, messageStatus: 403 }, '/', json({ ...identity, initialAccessRestricted: true }));
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/', '/notifications', '/settings', '/about']);
   expect(await screen.findByText(/Operational access is available after an authorized assignment/)).toBeVisible();
@@ -451,3 +454,104 @@ it('restores a restricted assistant detail from its authorized deep link',async(
   expect(await screen.findByText('Assigned scope only')).toBeVisible();
   expect(screen.queryByRole('heading',{name:'Access denied'})).toBeNull();
 });
+
+it.each([
+  '/organization', '/employees', '/employment-requests', '/teams', '/teams/fixture',
+  '/projects', '/projects/assigned', '/projects/reports', '/projects/inbox',
+  '/projects/11111111-1111-1111-1111-111111111111', '/cybersecurity', '/security-audit',
+  '/security-restrictions', '/account-recovery', '/profile', '/notifications', '/stakeholders',
+])('blocks an External Stakeholder direct route %s without requesting internal data', async path => {
+  show(path, json({ ...identity, externalStakeholder: true }));
+  expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeVisible();
+  const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(nav.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/', '/messages', '/settings', '/about']);
+  const paths = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  expect(paths.filter(url => /^\/api\/(employees|teams|projects|project-portfolio|project-notifications|organization\/critical-notifications|stakeholders)(?:[/?]|$)/.test(url))).toEqual([]);
+});
+
+it('allows an External Stakeholder to use Messages without accessing internal notifications', async () => {
+  show('/messages', json({ ...identity, externalStakeholder: true }));
+  expect(await screen.findByRole('heading', { name: 'Messages' })).toBeVisible();
+  expect(await screen.findByText('No messages.')).toBeVisible();
+  const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(navigation.getByRole('link', { name: 'Messages' })).toHaveAttribute('href', '/messages');
+  expect(navigation.queryByRole('link', { name: 'Notifications' })).not.toBeInTheDocument();
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/project-notifications/unread', expect.anything());
+});
+
+it('denies a restricted employee Messages when the protected capability denies access', async () => {
+  showWithWorkspace(false, { activeSecurityPosition: null, restrictionClearance: false, messageStatus: 403 }, '/messages', json({ ...identity, initialAccessRestricted: true }));
+  expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeVisible();
+  expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/messages/unread', expect.anything());
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(expect.stringContaining('/api/messages/page'), expect.anything());
+  expect(screen.queryByRole('link', { name: 'Messages' })).not.toBeInTheDocument();
+});
+
+it('allows an eligible restricted assistant to open Messages without opening internal workspaces', async () => {
+  showWithWorkspace(false, { activeSecurityPosition: null, restrictionClearance: false, jobCode: 'PROJECT_MANAGEMENT_ASSISTANT' }, '/messages', json({ ...identity, initialAccessRestricted: true }));
+  expect(await screen.findByRole('heading', { name: 'Messages' })).toBeVisible();
+  expect(await screen.findByText('No messages.')).toBeVisible();
+  const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(nav.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/', '/notifications', '/messages', '/settings', '/about']);
+  expect(screen.getByRole('link', { name: 'Messages, 0 unread messages' })).toHaveAttribute('href', '/messages');
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/project-notifications/unread', expect.anything());
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/employees?search=&offset=0&limit=1', expect.anything());
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(expect.stringContaining('/api/project-portfolio'), expect.anything());
+});
+
+it('fails closed when restricted message access cannot be verified', async () => {
+  const profile = { activeSecurityPosition: null, restrictionClearance: false, messageStatus: 503 };
+  showWithWorkspace(false, profile, '/messages', json({ ...identity, initialAccessRestricted: true }));
+  expect(await screen.findByText('Unable to verify message access. Refresh to try again.')).toBeVisible();
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(expect.stringContaining('/api/messages/page'), expect.anything());
+  expect(screen.queryByRole('link', { name: 'Messages' })).not.toBeInTheDocument();
+  profile.messageStatus = 200;
+  window.dispatchEvent(new Event('focus'));
+  expect(await screen.findByText('No messages.')).toBeVisible();
+  profile.messageStatus = 403;
+  window.dispatchEvent(new Event('focus'));
+  expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Messages' })).not.toBeInTheDocument();
+});
+
+it('keeps the External Stakeholder dashboard and personal account menu separate from internal workspaces', async () => {
+  show('/', json({ ...identity, externalStakeholder: true }), json({ total: 0, statusCounts: {}, projects: [] }));
+  expect(await screen.findByRole('heading', { name: 'Stakeholder Dashboard' })).toBeVisible();
+  expect(await screen.findByText('No projects assigned.')).toBeVisible();
+  expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/stakeholders/projects?limit=20&offset=0', expect.objectContaining({ method: 'GET' }));
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(expect.stringContaining('/api/project-portfolio'), expect.anything());
+  const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(navigation.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/', '/messages', '/settings', '/about']);
+  const account = screen.getByRole('button', { name: 'Account menu' });
+  const user = userEvent.setup();
+  await user.click(account);
+  expect(account).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.queryByRole('link', { name: 'My Profile' })).not.toBeInTheDocument();
+  const change = screen.getByRole('link', { name: 'Change Password' });
+  change.focus();
+  await user.keyboard('{Escape}');
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  expect(account).toHaveFocus();
+  expect(screen.queryByRole('link', { name: 'Change Password' })).not.toBeInTheDocument();
+});
+
+it('shows the configured application name in the authenticated header and footer', async () => {
+  showWithWorkspace(false, { activeSecurityPosition: null, restrictionClearance: false,
+    applicationName: 'Acme Projects' }, '/about', json(identity));
+  await waitFor(() => {
+    expect(document.querySelector('.header')).toHaveTextContent('Acme Projects');
+    expect(document.querySelector('footer')).toHaveTextContent('Acme Projects');
+  });
+});
+
+it.each([{ initialAccessRestricted: true }, { externalStakeholder: true }])(
+  'shows shared published branding to restricted accounts without loading management settings', async flags => {
+    showWithWorkspace(false, { activeSecurityPosition: null, restrictionClearance: false,
+      applicationName: 'Acme Projects' }, '/about', json({ ...identity, ...flags }));
+    await waitFor(() => {
+      expect(document.querySelector('.header')).toHaveTextContent('Acme Projects');
+      expect(document.querySelector('footer')).toHaveTextContent('Acme Projects');
+    });
+    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/organization/branding', expect.anything());
+    expect(screen.queryByRole('link', { name: 'Organization' })).not.toBeInTheDocument();
+  });

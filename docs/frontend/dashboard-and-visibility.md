@@ -40,3 +40,12 @@ See the [OpenAPI working specification](../openapi/epms.openapi.json) and [Postm
 ## Verification
 
 Automated backend and frontend verification, local quality gates, isolated browser acceptance, recovery point restoration, protected function ownership and privilege cleanup were accepted for the Phase 24 implementation. Final closeout reruns regression and quality checks against the unchanged application source and checks the live schema boundary separately. Keep the audit-case workflow as [a proposed extension](../audit-case-workflow-design.md), not as an implemented dashboard count. Hosted checks and production hardening remain separate.
+
+## Current messaging and display projection (V189–V192)
+
+External Stakeholders can exchange one-to-one messages with their current
+authorized effective project managers. Restricted assistants can access personal
+messages. Both account types use minimal shared published branding; neither
+change grants internal reports, employee directory or notification authority.
+See [Browser verification, messages and report exports](verification-messaging-and-reports.md)
+for current authorization boundaries.

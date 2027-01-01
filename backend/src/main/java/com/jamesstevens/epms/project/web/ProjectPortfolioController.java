@@ -2,7 +2,7 @@ package com.jamesstevens.epms.project.web;
 
 import com.jamesstevens.epms.project.dto.ProjectPortfolioQuery;
 import com.jamesstevens.epms.project.service.ProjectCollaborationService;
-import com.jamesstevens.epms.project.service.ProjectNativeExports;
+import com.jamesstevens.epms.project.service.ProjectReportPresentation;
 import java.io.IOException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -31,11 +31,13 @@ public class ProjectPortfolioController {
     private static final String PROJECT_ID = "projectId";
     private static final String EXCEL_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final ProjectCollaborationService service;
+    private final ProjectReportPresentation presentation;
 
     @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
             justification = "Spring-managed dependency injection; the collaborator is not owned mutable data.")
-    public ProjectPortfolioController(ProjectCollaborationService service) {
+    public ProjectPortfolioController(ProjectCollaborationService service, ProjectReportPresentation presentation) {
         this.service = service;
+        this.presentation = presentation;
     }
 
     @GetMapping
@@ -117,7 +119,7 @@ public class ProjectPortfolioController {
 
     private ResponseEntity<byte[]> nativeExport(ProjectPortfolioQuery query, String format, String media,
                                                   String extension) throws IOException {
-        byte[] bytes = ProjectNativeExports.render(service.portfolio(format, query), format);
+        byte[] bytes = presentation.portfolio(service.portfolio(format, query), format, query);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=project-portfolio." + extension)
                 .header("X-Content-Type-Options", "nosniff")

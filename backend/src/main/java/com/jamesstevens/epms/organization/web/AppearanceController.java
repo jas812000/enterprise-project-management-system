@@ -5,8 +5,10 @@ import com.jamesstevens.epms.organization.service.LogoPngValidator;
 import com.jamesstevens.epms.project.web.ProjectStrictRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.function.Function;
@@ -34,6 +36,9 @@ public final class AppearanceController {
     private final Supplier<String> readPreferences;
     private final Function<AppearanceRequest, String> updatePreferences;
     private final Supplier<String> readBranding;
+    private final Supplier<String> readDisplayBranding;
+    private final Supplier<byte[]> readDisplayLogo;
+    private final Function<ApplicationNameRequest, String> updateApplicationName;
     private final Supplier<byte[]> readLogo;
     private final Function<byte[], String> uploadLogo;
     private final Supplier<String> removeLogo;
@@ -43,6 +48,10 @@ public final class AppearanceController {
         this.updatePreferences = request -> service.updatePreferences(
                 request.version(), request.theme(), request.density(), request.sidebar());
         this.readBranding = service::readBranding;
+        this.readDisplayBranding = service::displayBranding;
+        this.readDisplayLogo = service::displayLogo;
+        this.updateApplicationName = request -> service.updateApplicationName(
+                request.version(), request.applicationName());
         this.readLogo = service::logo;
         this.uploadLogo = service::uploadLogo;
         this.removeLogo = service::removeLogo;
@@ -65,17 +74,41 @@ public final class AppearanceController {
         return json(updatePreferences.apply(request));
     }
 
+    public record ApplicationNameRequest(@NotNull @Min(0) Long version,
+                                         @NotBlank @Size(max = 100) String applicationName)
+            implements ProjectStrictRequest { }
+
+    @PutMapping(value = BRANDING_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> saveApplicationName(@Valid @RequestBody ApplicationNameRequest request) {
+        return json(updateApplicationName.apply(request));
+    }
+
     @GetMapping(value = BRANDING_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> branding() {
         return json(readBranding.get());
     }
 
+    @GetMapping(value = "/api/branding/display", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> displayBranding() {
+        return json(readDisplayBranding.get());
+    }
+
+    @GetMapping(value = "/api/branding/display/logo", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> displayLogo() {
+        return png(readDisplayLogo.get());
+    }
+
     @GetMapping(value = LOGO_PATH, produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> logo() {
+        return png(readLogo.get());
+    }
+
+    private static ResponseEntity<byte[]> png(byte[] content) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=organization-logo.png")
                 .header("X-Content-Type-Options", "nosniff")
-                .contentType(MediaType.IMAGE_PNG).body(readLogo.get());
+                .contentType(MediaType.IMAGE_PNG).body(content);
     }
 
     @PostMapping(value = LOGO_PATH, consumes = MediaType.MULTIPART_FORM_DATA_VALUE,

@@ -19,10 +19,10 @@ Open `http://127.0.0.1:5173`. Vite listens on loopback and forwards `/api` to `h
 - Sign In, session restoration, sign-out, required and voluntary password changes, accessible clear and password-visibility controls.
 - Forgot Password when enabled: ordinary email reset and two-person face-to-face assistance. Eligible officers use the Account Recovery queue; each review expands within its request card. Temporary credentials use the regular Sign In page and open only a restricted password-change session. See [password recovery](../docs/security/password-recovery.md).
 - Home, About EPMS, protected navigation and user-facing role names.
-- Organization profile, project terminology, manager titles and Calendar Settings with timezone identifiers and date-specific UTC offsets. Versioned profile and terminology writes require current versions; the calendar API does not use this version contract. Reload organization after conflicting or uncertain writes.
+- Read-only Organization profile with authorized Edit controls, project terminology, manager titles and Calendar Settings with timezone identifiers and date-specific UTC offsets. Versioned profile and terminology writes require current versions; the calendar API does not use this version contract. Reload organization after conflicting or uncertain writes.
 - Account appearance preferences: Light, Dark or System theme; Comfortable or Compact density; expanded or collapsed sidebar. Organization logo uploads are quarantined and require a clean scan before publication. See [branding and appearance](../docs/frontend/branding-and-appearance.md).
 
-The System Administrator edits the organization name; the Organization Administrator edits its description. Either may manage its logo. Other authenticated users can read the profile and published logo. The server rechecks permissions for every operation. Employee and Department administration and scoped Team workspaces are implemented. Scoped Project browser workflows are implemented. Scoped Task browser workflows are implemented; dedicated Label administration and specialized Task operations such as time entry and attachment management remain API-backed.
+Organization name and description editing follow the field-specific permissions in [Organization profile](../docs/organization-profile.md). Application name and logo management are restricted to authorized administrators. Eligible accounts see shared published branding, including restricted assistants and stakeholders. The server rechecks permissions for every operation. Employee and Department administration and scoped Team workspaces are implemented. Scoped Project browser workflows are implemented. Scoped Task browser workflows are implemented; dedicated Label administration and specialized Task operations such as time entry and attachment management remain API-backed.
 
 ## Security and integration
 
@@ -63,4 +63,13 @@ The organization inactivity limit defaults to 30 minutes and can be set to whole
 
 ## Role-specific dashboards
 
-Dashboard metrics and drilldowns use current authorized server responses. Account status, workforce counts, project/task status and delivery-stage summaries vary by role. Internal Viewers receive assigned-project aggregate progress. External Stakeholders sign in to their separate Dashboard with Settings and About; they cannot navigate to internal employee or task workspaces. Organization Administrators manage external registration and deactivation in External Stakeholders. Effective Project Managers manage Viewer and Stakeholder assignments separately on eligible projects. Initial password change, recovery and session security use the shared authentication interface. See [Dashboard and project visibility](../docs/frontend/dashboard-and-visibility.md).
+Dashboard metrics and drilldowns use current authorized server responses. Account status, workforce counts, project/task status and delivery-stage summaries vary by role. Internal Viewers receive assigned-project aggregate progress. External Stakeholders sign in to their separate Dashboard with Messages, Settings and About; they cannot navigate to internal employee or task workspaces. Organization Administrators manage external registration and deactivation in External Stakeholders. Effective Project Managers manage Viewer and Stakeholder assignments separately on eligible projects. Initial password change, recovery and session security use the shared authentication interface. See [Dashboard and project visibility](../docs/frontend/dashboard-and-visibility.md).
+
+## Browser verification, messages and exports
+
+Read [Browser verification, messages and report exports](../docs/frontend/verification-messaging-and-reports.md)
+for the V192 behavior and local test baseline. Messages and Notifications are
+separate workspaces. The task report workspace is inside the authorized task list,
+independent of task board filters. Reports use the approved shared organization
+branding and never grant additional resource scope. Browser image preparation
+accepts PNG, JPEG and WebP; only the prepared bounded PNG is sent for scanning.

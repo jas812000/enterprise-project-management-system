@@ -36,6 +36,27 @@ public class OrganizationMessageController {
         return response(service.messages(archived, limit, offset));
     }
 
+    @GetMapping("/page")
+    public ResponseEntity<String> page(@RequestParam(name = "box", defaultValue = "INBOX") String box,
+                                       @RequestParam(name = "limit", defaultValue = "50") int limit,
+                                       @RequestParam(name = "offset", defaultValue = "0") int offset) {
+        return response(service.messagePage(box, limit, offset));
+    }
+
+    @GetMapping("/recipients")
+    public ResponseEntity<String> recipients(@RequestParam(name = "query", defaultValue = "") String query,
+                                             @RequestParam(name = "limit", defaultValue = "50") int limit,
+                                             @RequestParam(name = "offset", defaultValue = "0") int offset,
+                                             @RequestParam(name = "replyToId", required = false) UUID reply) {
+        return response(reply == null ? service.messageRecipients(query, limit, offset)
+                : service.messageReplyRecipients(reply, query, limit, offset));
+    }
+
+    @GetMapping("/unread")
+    public ResponseEntity<String> unread() {
+        return response(service.messageUnread());
+    }
+
     @PostMapping
     public ResponseEntity<String> send(@Valid @RequestBody OrganizationMessageRequest request) {
         return response(service.sendMessage(request));

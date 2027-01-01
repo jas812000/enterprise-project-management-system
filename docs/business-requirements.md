@@ -409,3 +409,7 @@ External Stakeholders represent the outside agency receiving the project, not in
 ### Account recovery and cybersecurity
 
 EPMS provides secure five-minute single-use email recovery links, a rolling 15-minute three-email limit, priority alerts beginning with the fourth request, and mandatory immutable security audit and notifications. Privileged accounts require two independently authorized participants and external identity verification. Cybersecurity has explicit security audit and recovery authority, not implicit business permissions. Emergency recovery retains dual control. Phase 24 implements a scoped Cybersecurity dashboard and security workspace filters. Broader incident response and production security hardening remain deferred.
+
+## Frontend verification, messaging and branding requirements
+
+Personal organization messaging is separate from notifications. Eligible internal accounts may message authorized recipients; external stakeholders have only one-to-one authorized effective project manager contacts and no internal directory, reports or notifications. Reply audience changes do not expose prior history. Eligible accounts see shared published organization branding, with administrator-managed application name and clean logo. Portfolio and Task reports remain scoped to current authorization in CSV, Excel and PDF formats. See [current verification and reporting contracts](frontend/verification-messaging-and-reports.md).

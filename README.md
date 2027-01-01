@@ -41,7 +41,7 @@ completed functionality.
 
 | Technology | Purpose in EPMS |
 | --- | --- |
-| ClamAV | Open-source antivirus engine that scans uploaded Project, Task and calendar event attachments for malware. |
+| ClamAV | Open-source antivirus engine that scans uploaded Project, Task and calendar event attachments, and organization logos, for malware. |
 | Stunnel | Provides the authenticated TLS endpoint for encrypted attachment transfers between EPMS and the local ClamAV environment. |
 | Bouncy Castle | Cryptographic provider used by Spring Security's Argon2 password hashing implementation. |
 | Apache POI | Produces native Microsoft Excel (.xlsx) report exports. |
@@ -136,7 +136,7 @@ documentation rather than assuming that every scanner runs in both environments.
 
 | Technology | Purpose in EPMS |
 | --- | --- |
-| OpenAPI 3.1.1 | Static, machine-readable API description of 250 explicit operations. |
+| OpenAPI 3.1.1 | Static, machine-readable API description of 273 explicit operations. |
 | Postman Collection v2.1 | Saved reference requests and isolated authentication and business workflows. |
 | OpenAPI Spec Validator 0.9.0 | Development-only formal specification validation in an isolated Python environment. |
 | Postman CLI 1.97.3 | Development-only execution of actual HTTP requests and assertions. |
@@ -150,7 +150,7 @@ The automated workflows use a temporary Spring Boot HTTP server and disposable
 PostgreSQL test data, not the persistent development database. Never populate
 shared collection or environment files with real credentials. The API uses
 session authentication and CSRF protection, not JWT bearer authentication.
-The specification documents 250 operations, retaining prior source-specific review evidence and identifying additional Project workspace references. The specification
+The specification documents 273 operations, retaining prior source-specific review evidence and identifying additional Project workspace references. The specification
 retains operation-level `x-verification-pending` limitations and classifies
 them in `x-verification-scope`; these include additional source/branch detail
 that was not exhaustively reviewed and runtime variants not independently
@@ -469,7 +469,7 @@ The protected backend supports per-account appearance preferences and quarantine
 
 EPMS uses the approved A1 branding, shared appearance themes and account-level display preferences. See [Branding and Appearance](docs/frontend/branding-and-appearance.md). Organization logos are independently managed and scanned before publication.
 
-Organization authorization: the System Administrator edits the organization name, the Organization Administrator edits the description, and either administrator may upload, replace or remove the organization logo. Other authenticated users retain read-only profile and published-logo access. See the organization profile and branding documentation for details.
+Organization profile editing follows the field-specific permissions in [Organization profile](docs/organization-profile.md). Current System and Organization Administrators may manage application name and logo. Eligible accounts share the published branding; restricted assistants and stakeholders do not receive access to the management workspace.
 
 See [RBAC policy](docs/security/rbac-permission-matrix.md) for authorization, [password recovery](docs/security/password-recovery.md) for configuration and local mail testing, and [emergency recovery](docs/security/emergency-recovery.md) for production prerequisites.
 
@@ -482,3 +482,17 @@ EPMS provides employee directory and onboarding, department and job assignment, 
 Phase 24 introduces role-scoped dashboards with protected project, task, workforce and security aggregates, navigation to authorized detailed workspaces, and separate internal Viewer and external Stakeholder progress views. An external Stakeholder represents an organization receiving a project; the account is not an employee and has no internal task, personnel or project command authority. Authorized managers control project-specific visibility. Authentication and recovery safeguards remain applicable.
 
 The local Phase 24 migration sequence is V181–V188. Use the independent migration operator; do not migrate on application startup. See [Dashboard and project visibility](docs/frontend/dashboard-and-visibility.md) for scope, migration and verification details. Audit-case management, distinct from security event history, remains a proposed extension.
+
+## Browser verification, messaging and report presentation
+
+Separate Notifications and Messages workspaces retain independent unread counts.
+Organization messages support multiple eligible internal recipients, sender-only
+replies and scoped Reply All. External stakeholder contacts remain one-to-one
+with authorized effective project managers. Published organization and application
+names and clean logo are shared across eligible accounts, including restricted
+assistants and stakeholders. Portfolio and Task reports provide native CSV, Excel
+and PDF downloads within current authorization. The local protected schema is V192;
+V189–V192 established messaging and shared branding. See [Browser verification, messages and report exports](docs/frontend/verification-messaging-and-reports.md)
+for behavior, limitations and verification. The frontend regression suite contains
+504 passing tests at the accepted checkpoint. Existing hosted gates remain required;
+frontend CI/CD and production packaging are later milestones.

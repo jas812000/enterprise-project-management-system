@@ -66,3 +66,5 @@ security decisions, API contracts and reproducible procedures remain versioned.
 
 - [Dashboard and project visibility](frontend/dashboard-and-visibility.md) — Phase 24 dashboards, Viewer and external Stakeholder scope, V181–V188.
 - [Auditing work queue — proposed extension](audit-case-workflow-design.md) — future case workflow, separate from implemented security event history.
+
+- [Browser verification, messages and report exports](frontend/verification-messaging-and-reports.md) — current frontend regression, calendar, scoped messaging, report presentation and V189–V192.

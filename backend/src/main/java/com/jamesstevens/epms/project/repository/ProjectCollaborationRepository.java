@@ -53,6 +53,25 @@ public class ProjectCollaborationRepository {
                 String.class, actor, archived, limit, offset);
     }
 
+    public String messagePage(UUID actor, String box, int limit, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_organization_message_page(?,?,?,?)",
+                String.class, actor, box, limit, offset);
+    }
+
+    public String messageRecipients(UUID actor, String query, int limit, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_organization_message_recipients(?,?,?,?)",
+                String.class, actor, query, limit, offset);
+    }
+
+    public String messageReplyRecipients(UUID actor, UUID reply, String query, int limit, int offset) {
+        return jdbc.queryForObject("SELECT public.epms_organization_message_reply_recipients(?,?,?,?,?)",
+                String.class, actor, reply, query, limit, offset);
+    }
+
+    public String messageUnread(UUID actor) {
+        return jdbc.queryForObject("SELECT public.epms_organization_message_unread(?)", String.class, actor);
+    }
+
     public String messageState(UUID actor, UUID event, String action) {
         return jdbc.queryForObject("SELECT public.epms_message_personal_state(?,?,?)",
                 String.class, actor, event, action);

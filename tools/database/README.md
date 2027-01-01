@@ -142,3 +142,14 @@ Use the existing recovery, isolated restore/rehearsal, migration-owner elevation
 ### Dashboard and external project visibility (V181–V188)
 
 The sequence adds protected task/dashboard metrics (V181–V182), project overview and audit corrections (V183), security filters and Cybersecurity aggregates (V184), role-sensitive dashboard summaries (V185), internal Viewer assignment evidence (V186), dormant external identity foundation (V187) and secure external Stakeholder access (V188). V187 requires the RBAC function owner and V188 the auth and RBAC function owners. Apply in order using the reviewed prerequisite declarations. Rehearse V187–V188 together against a restored V186 recovery point before applying; do not expose an intermediate V187 deployment. Keep the recovery point, verify temporary grants are removed and require dry-run, validate and audit success before normal startup.
+
+### Organization messaging and branding (V189–V192)
+
+V189 protects the personal messaging workspace and eligible contact pairs.
+V190 protects reply audiences and history isolation. V191 stores versioned
+application-name branding, and V192 projects published branding for eligible
+accounts. Each migration declares the temporary RBAC function owner in the
+checksum-bound manifest. Use the existing preflight, verified recovery point,
+isolated rehearsal, explicit owner elevation, cleanup and audit workflow; do not
+edit applied migrations. The accepted persistent schema is V192 with no pending
+versions. Native report presentation and frontend tests introduce no new migration.

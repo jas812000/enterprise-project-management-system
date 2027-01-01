@@ -161,10 +161,26 @@ public class AuthenticatedSessionValidationFilter
         return continueChain;
     }
 
-    /* default */ static boolean stakeholderAccessAllowed(String path, String method) {
+    // Only the protected personal messaging workspace, not project collaboration or directory APIs.
+    private static boolean organizationMessageAccessAllowed(String path, String method) {
         return switch (method) {
             case HTTP_GET -> switch (path) {
+                case "/messages", "/api/messages", "/api/messages/page", "/api/messages/recipients",
+                        "/api/messages/unread" -> true;
+                default -> false;
+            };
+            case HTTP_POST -> "/api/messages".equals(path)
+                    || path.matches("/api/messages/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+                            + "[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/state");
+            case null, default -> false;
+        };
+    }
+
+    /* default */ static boolean stakeholderAccessAllowed(String path, String method) {
+        return organizationMessageAccessAllowed(path, method) || switch (method) {
+            case HTTP_GET -> switch (path) {
                 case "/api/auth/me", "/api/auth/csrf", "/api/auth/recovery/status",
+                        "/api/branding/display", "/api/branding/display/logo",
                         "/api/settings/session", APPEARANCE_PATH, "/api/stakeholders/projects",
                         "/", "/index.html", "/settings", "/about", "/access-denied", "/change-password",
                         "/favicon.ico" -> true;
@@ -177,12 +193,13 @@ public class AuthenticatedSessionValidationFilter
         };
     }
 
-    // Home, Settings, About, own profile and essential self-service only. No business API prefix grants.
+    // Essential self-service and protected personal messaging only. No business API prefix grants.
     /* default */ static boolean initialAccessAllowed(String path, String method, UUID owner) {
         String ownProfile = "/api/employees/" + owner;
-        return switch (method) {
+        return organizationMessageAccessAllowed(path, method) || switch (method) {
             case HTTP_GET -> switch (path) {
                 case "/api/auth/me", "/api/auth/csrf", "/api/auth/recovery/status",
+                        "/api/branding/display", "/api/branding/display/logo",
                         "/api/auth/recovery/assisted/capability",
                         "/api/settings/session", APPEARANCE_PATH, "/api/employees/me/work-email",
                         "/api/employees/action-inbox", "/api/employees/me", "/profile",
