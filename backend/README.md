@@ -69,3 +69,15 @@ The database remains the authority for current eligibility, task lifecycle, depe
 ## Dashboard and project visibility (V181–V188)
 
 Protected functions provide role-specific task, project, personnel and security summaries and current authorization checks. Internal Viewer access is explicitly assigned to finalized projects; external Stakeholders use a separate account type, role, directory and protected assignment workflow. V187 establishes dormant external enrollment and V188 enables scoped access, recovery and security restriction parity. Do not grant application roles direct access to assignment or evidence tables. See [Dashboard and project visibility](../docs/frontend/dashboard-and-visibility.md) and [OpenAPI](../docs/openapi/epms.openapi.json).
+
+## Messaging, shared branding and native reports (V189–V192)
+
+V189 adds protected organization inbox/Sent/Archived projections, recipient search
+and unread count, including scoped external contacts. V190 protects explicit reply
+audiences and prevents disclosure of invisible message history. V191 adds versioned
+application-name management; V192 adds minimal published branding for eligible
+accounts without granting management access. Report PDF/XLSX uses the current
+approved logo and names after protected report authorization. See
+[Browser verification, messages and report exports](../docs/frontend/verification-messaging-and-reports.md)
+and [branding contracts](../docs/appearance-and-branding.md). The accepted
+local schema is V192; the migration operator remains separate from startup.

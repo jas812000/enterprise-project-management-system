@@ -88,3 +88,11 @@ not email confirmation: the employee must complete the protected verification.
 Account activation and independent security restrictions are separate concerns.
 
 Organization branding and the account-specific appearance contract are described in [appearance and branding](appearance-and-branding.md). The System Administrator and Organization Administrator manage organization logos; other users see only the clean published image.
+
+## Browser editing and display branding
+
+Organization name, description, terminology, time zone, application name and logo
+are presented as saved read-only values with authorized Edit controls. Cancel
+does not save. Empty or whitespace-only required names disable Save; existing
+reason, confirmation, version and permission rules remain. Application identity
+and the current published logo are described in [branding](appearance-and-branding.md).

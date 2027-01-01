@@ -272,6 +272,58 @@ class ProjectCommandIntegrationTest {
         }
     }
 
+    @Test
+    void applicationBrandingUsesCurrentAuthorityAndRetainsLogo() throws SQLException {
+        try (Connection c = connect()) {
+            UUID org = id(c, "INSERT INTO public.organizations(name) VALUES ('Application branding fixture') RETURNING organization_id");
+            UUID admin = user(c, org, "applicationBrandingAdmin");
+            EmployeeJobFixture.seed(c, admin, "ORG_ADMIN");
+            grantNotificationTestRole(c, admin, "ORG_ADMIN");
+            UUID member = user(c, org, "applicationBrandingMember");
+            JdbcTemplate jdbc = runtimeJdbc();
+            String command = "SELECT public.epms_organization_application_name(?,?,?)";
+            assertTrue(branding(jdbc, member, "READ", null).contains("Enterprise Project Management System"));
+            assertNull(jdbc.queryForObject(command, String.class, member, 0L, "Denied name"));
+            assertNull(jdbc.queryForObject(command, String.class, UUID.randomUUID(), 0L, "Denied name"));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, String.class, admin, 0L, " "));
+            byte[] logo = brandingPng(false);
+            branding(jdbc, admin, "UPLOAD", logo);
+            try (Connection scanner = DriverManager.getConnection(testJdbcUrl, "epms_attachment_scanner",
+                    "scanner-test-only-local-container-password")) {
+                finishBranding(scanner, "CLEAN");
+            }
+            assertTrue(jdbc.queryForObject(command, String.class, admin, 0L, "Acme Projects").contains("Acme Projects"));
+            assertTrue(branding(jdbc, member, "READ", null).contains("Acme Projects"));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(command, String.class, admin, 0L, "Stale name"));
+            assertTrue(java.util.Arrays.equals(logo, publishedLogo(jdbc, member)));
+            assertTrue(java.util.Arrays.equals(logo, jdbc.queryForObject(
+                    "SELECT public.epms_display_branding_logo(?)", byte[].class, member)));
+            String display = jdbc.queryForObject("SELECT public.epms_display_branding(?)", String.class, member);
+            assertTrue(display.contains("Acme Projects"));
+            assertTrue(display.contains("Application branding fixture"));
+            assertFalse(display.contains("canManageLogo"));
+            assertFalse(display.contains("applicationNameVersion"));
+            UUID external = jdbc.queryForObject("SELECT public.epms_stakeholder_enroll(?,?,?,?,?,?,?)",
+                    UUID.class, admin, "Agency", "Representative", UUID.randomUUID() + "@agency.example.invalid",
+                    "Receiving Agency", "Branding fixture",
+                    "$argon2id$v=19$m=65536,t=3,p=1$abcdefghijklmnopqrstuv$abcdefghijklmnopqrstuvwxyz");
+            assertEquals(display, jdbc.queryForObject("SELECT public.epms_display_branding(?)",
+                    String.class, external));
+            assertTrue(java.util.Arrays.equals(logo, jdbc.queryForObject(
+                    "SELECT public.epms_display_branding_logo(?)", byte[].class, external)));
+            assertNull(branding(jdbc, external, "READ", null));
+            assertNull(jdbc.queryForObject("SELECT public.epms_display_branding(?)", String.class,
+                    UUID.randomUUID()));
+            assertNull(jdbc.queryForObject("SELECT public.epms_display_branding_logo(?)", byte[].class,
+                    UUID.randomUUID()));
+            assertTrue(jdbc.queryForObject(command, String.class, admin, 1L,
+                    "Enterprise Project Management System").contains("Enterprise Project Management System"));
+            assertTrue(java.util.Arrays.equals(logo, publishedLogo(jdbc, member)));
+            assertTrue(flag(c, "SELECT count(*)=2 FROM public.organization_branding_history WHERE operation='APPLICATION_NAME'"));
+            assertThrows(DataAccessException.class, () -> jdbc.update("UPDATE public.organization_branding SET application_name='Bypass'"));
+        }
+    }
+
     private static void verifyBrandingReplacement(Connection c, Connection scanner, JdbcTemplate jdbc,
             UUID org, UUID admin, UUID member, byte[] first, byte[] second) throws SQLException {
         branding(jdbc, admin, "UPLOAD", second);
@@ -3900,6 +3952,16 @@ class ProjectCommandIntegrationTest {
     private static final String PARTICIPATION_TEAM = "SELECT team_id FROM public.project_team_participations WHERE participation_id=?";
     private static final String DISABLE_ACCOUNT = "SELECT public.epms_team_command_disable_account(?,?,?,?)";
     private static final String TEAM_TRANSITION = "SELECT public.epms_team_command_transition(?,?,?,?)";
+    private static final String ORG_MESSAGE_SEND =
+            "SELECT public.epms_organization_message_send(?,?,?,?,?,?)";
+    private static final String ORG_MESSAGE_PAGE_ALL =
+            "SELECT public.epms_organization_message_page(?,?,100,0)";
+    private static final String ORG_MESSAGE_PAGE =
+            "SELECT public.epms_organization_message_page(?,?,20,0)";
+    private static final String ORG_REPLY_RECIPIENTS =
+            "SELECT public.epms_organization_message_reply_recipients(?,?,'',100,0)";
+    private static final String ORG_MESSAGE_STATE =
+            "SELECT public.epms_message_personal_state(?,?,?)";
     private static final String COMM_AUDIENCE_COUNT = "SELECT count(*)=2 FROM public.project_communication_audience WHERE event_id=?";
     private static final String FILE_ACCESS_COUNT = "SELECT count(*)=1 FROM public.project_attachment_access_history WHERE attachment_id=?";
     private static final String NOTICE_ATTEMPT_COUNT = "SELECT count(*)=1 FROM public.project_notification_attempts WHERE source_id=?";
@@ -3999,9 +4061,9 @@ class ProjectCommandIntegrationTest {
     }
 
     private static void verifyOrganizationMessages(Connection c, DeliveryActors a, UUID outsider) throws SQLException {
-        String send = "SELECT public.epms_organization_message_send(?,?,?,?,?,?)";
+        String send = ORG_MESSAGE_SEND;
         String read = "SELECT public.epms_organization_message_read(?,?,?,?)";
-        String state = "SELECT public.epms_message_personal_state(?,?,?)";
+        String state = ORG_MESSAGE_STATE;
         UUID event = workflowId(c, (String) scalar(c, send, a.manager(), a.recipient().toString(), null,
                 false, null, "Independent message"), "eventId");
         assertTrue(((String) scalar(c, read, a.recipient(), false, 100, 0)).contains(event.toString()));
@@ -4028,13 +4090,75 @@ class ProjectCommandIntegrationTest {
                 AND ur.revoked_at IS NULL ORDER BY ur.user_id LIMIT 1
                 """);
         execute(c, "SET LOCAL ROLE epms_rbac_runtime");
-        assertNotNull(scalar(c, send, a.lead(), "", team, false, null, "Team fixture"));
+        UUID teamEvent = workflowId(c, (String) scalar(c, send, a.lead(), "", team, false, null,
+                "Team fixture"), "eventId");
+        verifyTeamReplyAudience(c, a, outsider, teamEvent);
         assertTrue(((String) scalar(c, read, a.verifier(), false, 100, 0)).contains("Team fixture"));
         assertFalse(((String) scalar(c, read, outsider, false, 100, 0)).contains("Team fixture"));
         UUID broadcast = workflowId(c, (String) scalar(c, send, admin, "", null, true, null,
                 "Organization announcement"), "eventId");
         assertTrue(((String) scalar(c, read, a.recipient(), false, 100, 0)).contains(broadcast.toString()));
         expectCollaborationState(c, "42501", send, a.recipient(), "", null, false, broadcast, "Broadcast reply");
+        verifyEditedReplyAudiences(c, a, outsider);
+    }
+
+    private static void verifyEditedReplyAudiences(Connection c, DeliveryActors a, UUID outsider)
+            throws SQLException {
+        String send = ORG_MESSAGE_SEND;
+        String page = ORG_MESSAGE_PAGE_ALL;
+        String candidates = ORG_REPLY_RECIPIENTS;
+        String state = ORG_MESSAGE_STATE;
+        UUID original = workflowId(c, (String) scalar(c, send, a.manager(), a.recipient() + "," + a.pad(),
+                null, false, null, "Private group original"), "eventId");
+        String inbox = (String) scalar(c, page, a.recipient(), "INBOX");
+        assertTrue(flag(c, """
+                SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(?::jsonb) m
+                  WHERE m->>'eventId'=? AND jsonb_array_length(m->'replyRecipients')=2)
+                """, inbox, original.toString()));
+        expectCollaborationState(c, "42501", candidates, outsider, original);
+        expectCollaborationState(c, "42501", send, outsider, a.manager().toString(), null, false, original, "Denied");
+        String allowed = (String) scalar(c, candidates, a.recipient(), original);
+        assertTrue(allowed.contains(a.verifier().toString()));
+        assertFalse(allowed.contains(a.recipient().toString()));
+        UUID direct = workflowId(c, (String) scalar(c, send, a.recipient(), a.manager().toString(),
+                null, false, original, "Sender only reply"), "eventId");
+        assertTrue(((String) scalar(c, page, a.manager(), "INBOX")).contains(direct.toString()));
+        assertFalse(((String) scalar(c, page, a.pad(), "INBOX")).contains(direct.toString()));
+        UUID all = workflowId(c, (String) scalar(c, send, a.recipient(), a.manager() + "," + a.pad(),
+                null, false, original, "All participants reply"), "eventId");
+        assertTrue(((String) scalar(c, page, a.pad(), "INBOX")).contains(all.toString()));
+        UUID edited = workflowId(c, (String) scalar(c, send, a.recipient(), a.manager() + "," + a.verifier(),
+                null, false, original, "Edited reply only"), "eventId");
+        String addedInbox = (String) scalar(c, page, a.verifier(), "INBOX");
+        assertTrue(addedInbox.contains(edited.toString()));
+        assertFalse(addedInbox.contains(original.toString()));
+        assertFalse(addedInbox.contains("Private group original"));
+        assertFalse(((String) scalar(c, page, a.pad(), "INBOX")).contains(edited.toString()));
+        assertTrue(((String) scalar(c, page, a.pad(), "INBOX")).contains(original.toString()));
+        expectCollaborationState(c, "42501", state, a.verifier(), original, "READ");
+        expectCollaborationState(c, "42501", send, a.verifier(), a.manager().toString(),
+                null, false, original, "Inaccessible parent");
+        expectCollaborationState(c, "22023", send, a.recipient(), a.manager() + "," + a.manager(),
+                null, false, original, "Duplicate");
+        expectCollaborationState(c, "22023", send, a.recipient(), a.recipient().toString(),
+                null, false, original, "Self");
+        assertFalse(flag(c, "SELECT has_function_privilege(current_user,"
+                + "'public.epms_organization_message_reply_allowed(uuid,uuid,uuid)','EXECUTE')"));
+    }
+
+    private static void verifyTeamReplyAudience(Connection c, DeliveryActors a, UUID outsider, UUID event)
+            throws SQLException {
+        String send = ORG_MESSAGE_SEND;
+        String candidates = ORG_REPLY_RECIPIENTS;
+        String allowed = (String) scalar(c, candidates, a.verifier(), event);
+        assertTrue(allowed.contains(a.lead().toString()));
+        assertFalse(allowed.contains(outsider.toString()));
+        expectCollaborationState(c, "42501", send, a.verifier(), outsider.toString(), null, false, event,
+                "Outside team");
+        UUID response = workflowId(c, (String) scalar(c, send, a.verifier(), a.lead().toString(),
+                null, false, event, "Team sender reply"), "eventId");
+        assertTrue(((String) scalar(c, ORG_MESSAGE_PAGE_ALL,
+                a.lead(), "INBOX")).contains(response.toString()));
     }
 
     private static void verifyPrivateAttachment(Connection c, DeliveryActors a, UUID event) throws SQLException {
@@ -4220,13 +4344,70 @@ class ProjectCommandIntegrationTest {
             assertNotNull(scalar(c, assign, a.manager(), a.project(), external, true, "Authorized"));
             assertTrue(((String) scalar(c, progress, external)).contains(a.project().toString()));
             expectCollaborationState(c, "42501", ASSURANCE_REPORT, external, a.project());
+            UUID message = verifyStakeholderMessages(c, a, outsider, external);
             assertNotNull(scalar(c, assign, a.manager(), a.project(), external, false, "Withdrawal"));
+            assertFalse(((String) scalar(c, ORG_MESSAGE_PAGE,
+                    external, "INBOX")).contains(message.toString()));
+            expectCollaborationState(c, "42501", ORG_MESSAGE_STATE,
+                    external, message, "READ");
+            expectCollaborationState(c, "42501", ORG_MESSAGE_SEND,
+                    external, a.manager().toString(), null, false, null, "Revoked contact");
             assertFalse(((String) scalar(c, progress, external)).contains(a.project().toString()));
         } finally {
             c.rollback(checkpoint);
             c.releaseSavepoint(checkpoint);
             execute(c, "SET LOCAL ROLE epms_rbac_runtime");
         }
+    }
+
+    private static UUID verifyStakeholderMessages(Connection c, DeliveryActors a, UUID outsider, UUID external)
+            throws SQLException {
+        String send = ORG_MESSAGE_SEND;
+        String page = ORG_MESSAGE_PAGE;
+        String recipients = "SELECT public.epms_organization_message_recipients(?,'',100,0)";
+        String unread = "SELECT public.epms_organization_message_unread(?)";
+        String state = ORG_MESSAGE_STATE;
+        String contacts = (String) scalar(c, recipients, external);
+        assertTrue(contacts.contains(a.manager().toString()));
+        assertFalse(contacts.contains(outsider.toString()));
+        assertFalse(contacts.contains(a.recipient().toString()));
+        assertFalse(contacts.contains("email"));
+        expectCollaborationState(c, "42501", send, external, outsider.toString(), null, false, null, "Denied");
+        expectCollaborationState(c, "42501", send, external, "", null, true, null, "Denied broadcast");
+        expectCollaborationState(c, "42501", send, outsider, external.toString(), null, false, null, "Denied");
+        expectCollaborationState(c, "42501", send, a.manager(), external + "," + a.recipient(),
+                null, false, null, "Denied mixed group");
+        UUID message = workflowId(c, (String) scalar(c, send, a.manager(), external.toString(), null,
+                false, null, "External direct message"), "eventId");
+        assertTrue(((String) scalar(c, page, external, "INBOX")).contains(message.toString()));
+        assertFalse(((String) scalar(c, page, external, "SENT")).contains(message.toString()));
+        assertTrue(((String) scalar(c, page, a.manager(), "SENT")).contains(message.toString()));
+        assertFalse(((String) scalar(c, page, outsider, "INBOX")).contains(message.toString()));
+        assertTrue(flag(c, "SELECT (?::jsonb->>'unreadCount')::int=1", scalar(c, unread, external)));
+        assertNotNull(scalar(c, state, external, message, "ARCHIVE"));
+        assertTrue(flag(c, "SELECT (?::jsonb->>'unreadCount')::int=0", scalar(c, unread, external)));
+        assertTrue(((String) scalar(c, page, external, "ARCHIVED")).contains(message.toString()));
+        assertNotNull(scalar(c, state, external, message, "RESTORE"));
+        assertNotNull(scalar(c, state, external, message, "READ"));
+        assertTrue(flag(c, "SELECT (?::jsonb->>'unreadCount')::int=0", scalar(c, unread, external)));
+        String replyCandidates = ORG_REPLY_RECIPIENTS;
+        String replyContacts = (String) scalar(c, replyCandidates, external, message);
+        assertTrue(replyContacts.contains(a.manager().toString()));
+        assertFalse(replyContacts.contains(a.recipient().toString()));
+        expectCollaborationState(c, "42501", send, a.manager(), a.recipient().toString(), null, false,
+                message, "Crossed contact boundary");
+        expectCollaborationState(c, "42501", send, a.manager(), external + "," + a.recipient(),
+                null, false, message, "Expanded stakeholder reply");
+        UUID internalMessage = workflowId(c, (String) scalar(c, send, a.manager(), a.recipient().toString(),
+                null, false, null, "Internal parent"), "eventId");
+        expectCollaborationState(c, "42501", send, a.manager(), external.toString(), null, false,
+                internalMessage, "Stakeholder added to internal reply");
+        assertNotNull(scalar(c, send, external, a.manager().toString(), null, false, message, "External reply"));
+        assertTrue(((String) scalar(c, page, external, "SENT")).contains("External reply"));
+        expectCollaborationState(c, "42501", state, outsider, message, "READ");
+        assertFalse(flag(c, "SELECT has_function_privilege(current_user,"
+                + "'public.epms_organization_message_pair(uuid,uuid,uuid)','EXECUTE')"));
+        return message;
     }
 
     private static void verifyDashboardPortfolioScope(Connection c, DeliveryActors a, UUID outsider)

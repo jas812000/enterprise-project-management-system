@@ -186,3 +186,14 @@ Development and PAD Team management are independently scoped. A Team Lead may le
 ## Phase 24 — current project visibility boundary (V186–V188)
 
 The original seven-role catalog above is historical. V188 activates a separate system-defined STAKEHOLDER role for EXTERNAL_STAKEHOLDER accounts only; it is not an employee appointment. Internal HUMAN accounts cannot receive STAKEHOLDER and external accounts cannot receive internal business roles. VIEWER is an internal employee role/job and its finalized-project assignments expose only authorized summary/progress information, not internal reports, task records or mutation rights. The effective authorized Project Manager grants and revokes project assignments. Organization Administrators manage separate external registration and deactivation. Security restriction and recovery authority remains subject to the existing security policy. Neither visibility role confers audit-case authority. Protected database operations and current session authorization, not navigation, enforce these boundaries.
+
+## Messaging and display identity (V189–V192)
+
+Personal messages remain separate from internal Project notifications. Eligible
+internal actors have protected direct messaging; external stakeholders have only
+one-to-one current authorized Project Manager contacts. Initially restricted
+assistants can access personal messaging, not the restricted operational workspaces.
+Every event has a protected audience; an edited reply cannot expose prior events
+to new recipients. V192 display branding is a minimal read-only projection for
+eligible accounts, not a grant of Organization management, internal directory or
+report permissions. See [current message and report contracts](../frontend/verification-messaging-and-reports.md).

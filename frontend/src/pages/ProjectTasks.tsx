@@ -1,5 +1,6 @@
 import { CorrectionField, TaskWorkflow, ReviewerManagement } from './TaskWorkflow';
 import { TaskBoard, moveFor, taskDate, taskStatus } from './TaskBoard';
+import { TaskReports } from './TaskReports';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../api/client';
 import { projectStatusLabel as label, type ProjectOverview } from '../api/projects';
@@ -149,6 +150,7 @@ function TaskList({ project, offset, reload, grouped, group, list, showList, que
     {project.status === "ON_HOLD" && <Status warning>New tasks cannot be created while the project is on hold.</Status>}
     {!page && (loadError ? <Status error>{loadError}</Status> : <Status>Loading tasks…</Status>)}
     {page && !choice && <>
+      <TaskReports project={id} />
       {params.has('team') && <p>Team filter active for {page.cards[0]?.team_name ?? 'Selected team'}. Clear Filters to see all teams.</p>}
       <p>{page.total ? (offset + 1) + '–' + (offset + page.cards.length) + ' of ' + page.total + ' tasks' : query ? 'No tasks match these filters.' : 'No active tasks found.'}</p>
       <form className="team-section-nav" onSubmit={e => {

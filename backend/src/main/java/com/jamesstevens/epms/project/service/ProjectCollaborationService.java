@@ -55,6 +55,27 @@ public class ProjectCollaborationService {
         return ProjectServiceSupport.execute(() -> repository.messages(actor, archived, limit, offset));
     }
 
+    public String messagePage(String box, int limit, int offset) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.messagePage(actor, box, limit, offset));
+    }
+
+    public String messageRecipients(String query, int limit, int offset) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.messageRecipients(actor, query, limit, offset));
+    }
+
+    public String messageReplyRecipients(UUID reply, String query, int limit, int offset) {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(
+                () -> repository.messageReplyRecipients(actor, reply, query, limit, offset));
+    }
+
+    public String messageUnread() {
+        UUID actor = actor();
+        return ProjectServiceSupport.execute(() -> repository.messageUnread(actor));
+    }
+
     public String messageState(UUID event, String action) {
         UUID actor = actor();
         return ProjectServiceSupport.execute(() -> repository.messageState(actor, event, action));

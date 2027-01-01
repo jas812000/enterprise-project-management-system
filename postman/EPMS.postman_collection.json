@@ -5927,7 +5927,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "Returns the authenticated actor’s permitted independent organization messages; no automatic visibility of other recipients’ messages. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
+            "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. Legacy combined active or archived projection, newest first. Sender messages default read. Only currently visible organization-message events in the stored audience are returned. Reference only: explicitly enable one request on an isolated fixture."
           },
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -5952,7 +5952,7 @@
                 "value": "application/json"
               }
             ],
-            "description": "Eligible authenticated actor, exactly one permitted audience (individual recipients, Team, broadcast or reply); body validation and rate limits apply. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture.",
+            "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. Body 1–4000 characters after trimming. Select direct recipients (1–50 distinct, excluding self), Team, authorized organization broadcast, or replyToId. Replies may specify an explicit nonempty recipient list, or omit recipients to reuse eligible prior participants. Team replies remain Team scoped; contact replies only to the other visible contact; broadcasts cannot be replied to. New recipients do not gain earlier history. Team/broadcast authority is checked by the server; no stakeholder group or broadcast. No eligible recipients is a conflict. CSRF required. Reference only: explicitly enable one request on an isolated fixture.",
             "body": {
               "mode": "raw",
               "raw": "{{OrganizationMessageController_send_body}}",
@@ -5982,10 +5982,52 @@
                 "value": "application/json"
               }
             ],
-            "description": "Only eligible actor with permitted message state access may read/unread/archive/restore their own view; unrelated actor denied. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Reference only: explicitly enable one request on an isolated fixture."
+            "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. READ, UNREAD, ARCHIVE or RESTORE change only the eligible actor’s personal state for a visible MESSAGE event. Project message visibility continues to use protected project scope. CSRF required. Reference only: explicitly enable one request on an isolated fixture."
           },
           "protocolProfileBehavior": {
             "followRedirects": false
+          }
+        },
+        {
+          "name": "GET /api/messages/page",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/messages/page?box=INBOX&limit=20&offset=0",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Read the authorized personal folder; change box to SENT or ARCHIVED as needed. Reference only: explicitly enable this one request on a disposable fixture."
+          }
+        },
+        {
+          "name": "GET /api/messages/recipients",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/messages/recipients?query={{messageRecipientQuery}}&limit=20&offset=0",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Search authorized recipients; add replyToId with a visible message UUID for editable reply scope. Reference only: explicitly enable this one request on a disposable fixture."
+          }
+        },
+        {
+          "name": "GET /api/messages/unread",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/messages/unread",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Independent unread-message count. Reference only: explicitly enable this one request on a disposable fixture."
           }
         }
       ]
@@ -10894,6 +10936,65 @@
           },
           "protocolProfileBehavior": {
             "followRedirects": false
+          }
+        },
+        {
+          "name": "PUT /api/organization/branding",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/organization/branding",
+            "header": [
+              {
+                "key": "{{csrfHeader}}",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Save applicationName with current version (read applicationNameVersion first). Reference only: explicitly enable this one request on a disposable fixture.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{AppearanceController_saveApplicationName_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/branding/display",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/branding/display",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Minimal shared display identity; no management status. Reference only: explicitly enable this one request on a disposable fixture."
+          }
+        },
+        {
+          "name": "GET /api/branding/display/logo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/branding/display/logo",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "image/png"
+              }
+            ],
+            "description": "Published PNG for eligible display account; 404 if absent. Reference only: explicitly enable this one request on a disposable fixture."
           }
         }
       ]

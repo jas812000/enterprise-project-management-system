@@ -46,9 +46,6 @@ export const supportApi = {
   setPreferences: (enabled:boolean) => post('/api/project-notifications/preferences?communicationEnabled='+enabled),
   failures: (offset:number,signal?:AbortSignal) => request<DispatchFailure[]>('/api/project-notifications/dispatch-failures?limit=20&offset='+offset,{signal}),
   retry: (kind:string,id:string) => post('/api/project-notifications/dispatch-failures/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id)+'/retry'),
-  messages: (archived:boolean,offset:number,signal?:AbortSignal) => request<Communication[]>('/api/messages?archived='+archived+'&limit=20&offset='+offset,{signal}),
-  messageState: (id:string,action:string) => post('/api/messages/'+encodeURIComponent(id)+'/state?action='+action),
-  messageReply: (replyToId:string, body:string) => post('/api/messages',{replyToId,body}),
 };
 export function downloadFile(blob:Blob,name:string) {
   const url=URL.createObjectURL(blob);

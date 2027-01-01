@@ -19,7 +19,15 @@ it('submits expected version and requires reload after conflict', async () => {
   const fetcher = vi.fn().mockResolvedValueOnce(json({ ...profile, canEditProfile: true, canEditName: true }))
     .mockResolvedValueOnce(json({ headerName: 'X-CSRF-TOKEN', token: 'test' })).mockResolvedValueOnce(json({}, 409));
   vi.stubGlobal('fetch', fetcher); render(<Organization />);
-  const user = userEvent.setup(); const name = await screen.findByLabelText('Organization Name');
+  const user = userEvent.setup();
+  const edit = await screen.findByRole('button', { name: 'Edit Organization Name' });
+  expect(edit.parentElement).toHaveClass('organization-actions');
+  await user.click(edit);
+  const name = screen.getByLabelText('Organization Name');
+  await user.clear(name);
+  expect(screen.getByRole('button', { name: 'Save Organization Name' })).toBeDisabled();
+  await user.type(name, '   ');
+  expect(screen.getByRole('button', { name: 'Save Organization Name' })).toBeDisabled();
   expect(screen.queryByLabelText('Organization Description')).not.toBeInTheDocument();
   await user.clear(name); await user.type(name, 'Revised'); await user.type(screen.getByLabelText('Change Reason'), 'Fixture update'); await user.click(screen.getByLabelText('Confirm Organization Name Change')); await user.click(screen.getByRole('button', { name: 'Save Organization Name' }));
   expect(await screen.findByText('The information changed. Reload before trying again.')).toHaveAttribute('role', 'alert');
@@ -33,7 +41,13 @@ it('uses server capabilities for terminology and calendar', async () => {
     .mockResolvedValueOnce(json([{ sectionId: 'section', operationalFunctionCode: 'PROJECT_MANAGEMENT', displayName: 'Projects', managerDisplayTitle: 'Manager', description: null, version: 0 }]))
     .mockResolvedValueOnce(json({ timezone: 'UTC', revision: 1 }));
   vi.stubGlobal('fetch', fetcher); render(<Organization />);
-  expect(await screen.findByLabelText('Section Name')).toHaveValue('Projects');
+  const terminologyEdit = await screen.findByRole('button', { name: 'Edit Terminology' });
+  expect(terminologyEdit.parentElement).toHaveClass('organization-actions');
+  await userEvent.click(terminologyEdit);
+  expect(screen.getByLabelText('Section Name')).toHaveValue('Projects');
+  const timezoneEdit = screen.getByRole('button', { name: 'Edit Timezone' });
+  expect(timezoneEdit.parentElement).toHaveClass('organization-actions');
+  await userEvent.click(timezoneEdit);
   expect(screen.getByLabelText('Timezone')).toHaveValue('UTC');
   expect(screen.queryByRole('button', { name: 'Save Organization Name' })).not.toBeInTheDocument();
 });
@@ -59,6 +73,7 @@ it('explains both operational functions and terminology controls after a custom 
   expect(screen.getAllByText('Current Name:')[0].parentElement).toHaveTextContent('Current Name: Operations');
   expect(screen.getAllByText('Current Manager Title:')[0].parentElement).toHaveTextContent('Current Manager Title: Operations Manager');
   expect(screen.getByText(/Renaming does not change their responsibilities/)).toBeVisible();
+  for (const button of screen.getAllByRole('button', { name: 'Edit Terminology' })) await userEvent.click(button);
   expect(screen.getAllByText(/retaining the saved description/)).toHaveLength(2);
   expect(screen.getAllByText(/Exact duplicates cannot be overridden/)).toHaveLength(2);
   expect(fetcher).toHaveBeenCalledTimes(2);
@@ -78,13 +93,15 @@ it('offers timezone identifiers and submits the identifier without its display o
     .mockResolvedValueOnce(json({ timezone: 'America/Chicago', revision: 2 }))
     .mockResolvedValueOnce(json(settings)).mockResolvedValueOnce(json({ timezone: 'America/Chicago', revision: 2 }));
   vi.stubGlobal('fetch', fetcher); render(<Organization />);
-  const select = await screen.findByRole('combobox', { name: 'Timezone' });
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Timezone' }));
+  const select = screen.getByRole('combobox', { name: 'Timezone' });
   expect(select).toHaveValue('US/Central');
   expect(screen.getByRole('option', { name: /^America\/Chicago \(UTC-0[56]:00\)$/ })).toBeInTheDocument();
   await userEvent.selectOptions(select, 'America/Chicago');
   await userEvent.click(screen.getByRole('button', { name: 'Save Timezone' }));
   expect(await screen.findByText('Organization information updated.')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('data-state', 'saved');
+  expect(screen.queryByRole('combobox', { name: 'Timezone' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Timezone' }));
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Timezone' }), 'UTC');
   expect(screen.getByRole('button', { name: 'Save Timezone' })).toHaveAttribute('data-state', 'idle');
   expect(JSON.parse(fetcher.mock.calls[3][1].body)).toEqual({ timezone: 'America/Chicago' });
@@ -105,11 +122,41 @@ it('allows a description-only capability and preserves the name', async () => {
     .mockResolvedValueOnce(json({ ...editable, description: 'Revised', version: 1 }))
     .mockResolvedValueOnce(json({ ...editable, description: 'Revised', version: 1 }));
   vi.stubGlobal('fetch', fetcher); render(<Organization />);
-  const user = userEvent.setup(); const description = await screen.findByLabelText('Organization Description');
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit Organization Description' }));
+  const description = screen.getByLabelText('Organization Description');
   expect(screen.queryByLabelText('Organization Name')).not.toBeInTheDocument();
   await user.clear(description); await user.type(description, 'Revised');
   await user.type(screen.getByLabelText('Change Reason'), 'Fixture update');
   await user.click(screen.getByRole('button', { name: 'Save Organization Description' }));
   expect(await screen.findByText('Organization information updated.')).toBeVisible();
   expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ name: 'Example', description: 'Revised', version: 0, reason: 'Fixture update', confirmed: false });
+});
+
+it('starts editable settings read-only and cancels name and terminology drafts without writing', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(json({ ...profile, canEditName: true, canEditDescription: true,
+    canManageTerminology: true, canReadCalendar: true, canEditCalendar: true }))
+    .mockResolvedValueOnce(json([{ sectionId: 'section', operationalFunctionCode: 'PROJECT_MANAGEMENT',
+      displayName: 'Projects', managerDisplayTitle: 'Manager', description: null, version: 0 }]))
+    .mockResolvedValueOnce(json({ timezone: 'UTC', revision: 1 }));
+  vi.stubGlobal('fetch', fetcher); render(<Organization />);
+  await screen.findByRole('button', { name: 'Edit Organization Name' });
+  for (const label of ['Organization Name', 'Organization Description', 'Section Name', 'Timezone']) {
+    expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+  }
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Organization Name' }));
+  await userEvent.clear(screen.getByLabelText('Organization Name'));
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel Changes' }));
+  expect(screen.queryByLabelText('Organization Name')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Organization Name' }));
+  expect(screen.getByLabelText('Organization Name')).toHaveValue('Example');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Terminology' }));
+  await userEvent.clear(screen.getByLabelText('Section Name'));
+  expect(screen.getByRole('button', { name: 'Save Terminology' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Timezone' }));
+  expect(screen.getByRole('button', { name: 'Save Timezone' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel Changes' }));
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });

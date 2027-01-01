@@ -127,6 +127,7 @@ it('expands only the selected request within its own approval stage and clears c
     }
     if (url === '/api/organization') return Promise.resolve(json({ name: 'Acme Enterprises' }));
     if (url === '/api/settings/appearance') return Promise.resolve(json({ theme: 'SYSTEM', density: 'COMFORTABLE', sidebar: 'EXPANDED', version: 0 }));
+    if (url === '/api/branding/display') return Promise.resolve(json({ hasLogo: false, logoId: null, organizationName: 'Acme Enterprises', applicationName: 'Enterprise Project Management System' }));
     if (url === '/api/organization/branding') return Promise.resolve(json({ hasLogo: false, logoId: null, canManageLogo: false, status: 'NONE' }));
     return Promise.resolve(new Response(null, { status: 404 }));
   });

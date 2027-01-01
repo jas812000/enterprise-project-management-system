@@ -30,16 +30,17 @@ function TextArea({ id, value, onChange }: { id: string; value: string; onChange
 function ProfileForm({ profile, reload, field, saved, clearSaved }: { profile: Profile; reload: (action: string) => void; field: 'name' | 'description'; saved: boolean; clearSaved: () => void }) {
   const isName = field === 'name';
   const initial = isName ? profile.name : profile.description ?? '';
+  const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(initial);
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [blocked, setBlocked] = useState(false);
+  const valid = !!reason.trim() && (isName ? !!value.trim() && value.trim() !== initial && confirmed : value !== initial);
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy || blocked) return;
-    if (isName && !value.trim()) { setNotice('Organization name is required.'); return; }
+    if (busy || blocked || !valid) return;
     setBusy(true); setNotice('');
     try {
       await request<Profile>(PROFILE, { method: 'PUT', body: { name: isName ? value.trim() : profile.name, description: isName ? profile.description : value || null, version: profile.version, reason: reason.trim(), confirmed: isName ? confirmed : false } });
@@ -47,12 +48,17 @@ function ProfileForm({ profile, reload, field, saved, clearSaved }: { profile: P
     } catch (error) { setNotice(failure(error)); setBlocked(!(error instanceof ApiError && error.status === 400)); }
     finally { setBusy(false); }
   }
+  if (!editing) return <div className="organization-fields">
+    <h3>{isName ? 'Organization Name' : 'Organization Description'}</h3>
+    <p>{initial || 'No description'}</p>
+    <div className="organization-actions"><Button intent="secondary" onClick={() => { clearSaved(); setEditing(true); }}>{isName ? 'Edit Organization Name' : 'Edit Organization Description'}</Button></div>
+  </div>;
   return <form className="auth-form" onSubmit={save} onChange={clearSaved}>
     <fieldset disabled={busy || blocked} className="organization-fields">
       {isName ? <Field id="organization-name" label="Organization Name" required maxLength={200} value={value} onChange={e => setValue(e.target.value)} /> : <div className="field"><label htmlFor="organization-description">Organization Description</label><textarea id="organization-description" value={value} onChange={e => setValue(e.target.value)} rows={4} /></div>}
       <Field id={`organization-${field}-reason`} label="Change Reason" required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
       {isName && <><Status warning>Changing the organization name sends a mandatory critical notification to all active System Administrators, Organization Administrators and Cybersecurity personnel.</Status><label><input type="checkbox" checked={confirmed} required onChange={event => setConfirmed(event.target.checked)} /> Confirm Organization Name Change</label></>}
-      <div className="organization-actions"><Button intent="primary" pending={busy} saved={saved} pendingLabel="Saving…" type="submit">{isName ? 'Save Organization Name' : 'Save Organization Description'}</Button><Button intent="secondary" onClick={() => { setValue(initial); setNotice(''); setReason(''); setConfirmed(false); }}>Cancel Changes</Button></div>
+      <div className="organization-actions"><Button intent="primary" pending={busy} saved={saved} disabled={!valid} pendingLabel="Saving…" type="submit">{isName ? 'Save Organization Name' : 'Save Organization Description'}</Button><Button intent="secondary" onClick={() => { setValue(initial); setNotice(''); setReason(''); setConfirmed(false); setEditing(false); }}>Cancel Changes</Button></div>
     </fieldset>
     {busy && <Status>Saving profile…</Status>}{notice && <Status error>{notice}</Status>}
   </form>;
@@ -68,6 +74,7 @@ const sectionGuidance: Record<string, { heading: string; purpose: string }> = {
   },
 };
 function SectionForm({ section, reload, saved, clearSaved }: { section: Section; reload: (action: string) => void; saved: boolean; clearSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(section.displayName);
   const [title, setTitle] = useState(section.managerDisplayTitle);
   const [description, setDescription] = useState(section.description ?? '');
@@ -92,6 +99,13 @@ function SectionForm({ section, reload, saved, clearSaved }: { section: Section;
   }
   const id = section.sectionId;
   const guidance = sectionGuidance[section.operationalFunctionCode];
+  if (!editing) return <fieldset className="organization-fields">
+    <legend>{guidance?.heading ?? section.displayName}</legend>
+    <p>{guidance?.purpose ?? 'This section represents a configured operational function.'}</p>
+    <div className="terminology-current"><div><strong>Current Name:</strong> {section.displayName}</div><div><strong>Current Manager Title:</strong> {section.managerDisplayTitle}</div></div>
+    <p>{section.description || 'No description'}</p>
+    <div className="organization-actions"><Button intent="secondary" onClick={() => { clearSaved(); setEditing(true); }}>Edit Terminology</Button></div>
+  </fieldset>;
   return <form onSubmit={save} onChange={clearSaved} className="auth-form"><fieldset disabled={busy || blocked} className="organization-fields">
     <legend>{guidance?.heading ?? section.displayName}</legend>
     <p>{guidance?.purpose ?? 'This section represents a configured operational function.'}</p>
@@ -104,7 +118,10 @@ function SectionForm({ section, reload, saved, clearSaved }: { section: Section;
     <label><input type="checkbox" checked={override} onChange={e => setOverride(e.target.checked)} /> Explicit Similarity Override</label>
     <p>Use only when a proposed name or title has a similarity conflict. A reason is required and recorded in history. Exact duplicates cannot be overridden.</p>
     {override && <Field id={`${id}-reason`} label="Override Reason" required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />}
-    <Button intent="primary" pending={busy} saved={saved} pendingLabel="Saving…" type="submit">Save Terminology</Button>
+    <div className="organization-actions"><Button intent="primary" pending={busy} saved={saved}
+      disabled={(!restore && (!name.trim() || !title.trim())) || (override && !reason.trim())}
+      pendingLabel="Saving…" type="submit">Save Terminology</Button>
+      <Button intent="secondary" onClick={() => { setName(section.displayName); setTitle(section.managerDisplayTitle); setDescription(section.description ?? ''); setRestore(false); setOverride(false); setReason(''); setNotice(''); setEditing(false); }}>Cancel Changes</Button></div>
   </fieldset>{busy && <Status>Saving terminology…</Status>}{notice && <Status error>{notice}</Status>}</form>;
 }
 // Use the runtime timezone catalog and preserve a stored legacy identifier.
@@ -122,6 +139,7 @@ function timezoneOptions(saved: string | null) {
   return Array.from(new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...(saved ? [saved] : [])])).sort();
 }
 function CalendarForm({ calendar, editable, reload, saved, clearSaved }: { calendar: Calendar; editable: boolean; reload: (action: string) => void; saved: boolean; clearSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
   const [zone, setZone] = useState(calendar.timezone ?? '');
   const [date] = useState(() => new Date());
   const [options] = useState(() => timezoneOptions(calendar.timezone));
@@ -136,7 +154,7 @@ function CalendarForm({ calendar, editable, reload, saved, clearSaved }: { calen
     catch (error) { setNotice(failure(error)); setBlocked(!(error instanceof ApiError && error.status === 400)); }
     finally { setBusy(false); }
   }
-  return editable ? <form onSubmit={save} onChange={clearSaved} className="auth-form"><fieldset disabled={busy || blocked} className="organization-fields">
+  return editable && editing ? <form onSubmit={save} onChange={clearSaved} className="auth-form"><fieldset disabled={busy || blocked} className="organization-fields">
     <div className="field"><label htmlFor="organization-timezone">Timezone</label>
       <select id="organization-timezone" value={zone} required onChange={e => setZone(e.target.value)}>
         <option value="">Select a timezone</option>
@@ -144,8 +162,9 @@ function CalendarForm({ calendar, editable, reload, saved, clearSaved }: { calen
       </select>
     </div>
     <p>UTC offsets reflect the current date and may change with daylight saving time. Reload before editing because the calendar API does not check an expected revision.</p>
-    <Button intent="primary" pending={busy} saved={saved} pendingLabel="Saving…" type="submit">Save Timezone</Button></fieldset>{busy && <Status>Saving timezone…</Status>}{notice && <Status error>{notice}</Status>}</form>
-    : <div><p>Organization Timezone</p><p>{calendar.timezone ? timezoneLabel(calendar.timezone, date) : 'Not configured'}</p></div>;
+    <div className="organization-actions"><Button intent="primary" pending={busy} saved={saved} disabled={!zone || zone === calendar.timezone} pendingLabel="Saving…" type="submit">Save Timezone</Button>
+    <Button intent="secondary" onClick={() => { setZone(calendar.timezone ?? ''); setNotice(''); setEditing(false); }}>Cancel Changes</Button></div></fieldset>{busy && <Status>Saving timezone…</Status>}{notice && <Status error>{notice}</Status>}</form>
+    : <div className="organization-fields"><p><strong>Organization Timezone</strong></p><p>{calendar.timezone ? timezoneLabel(calendar.timezone, date) : 'Not configured'}</p>{editable && <div className="organization-actions"><Button intent="secondary" onClick={() => { clearSaved(); setEditing(true); }}>Edit Timezone</Button></div>}</div>;
 }
 type Loaded = { profile: Profile; sections?: Section[]; calendar?: Calendar; settingsError?: string };
 function OrganizationContent({ updated, reload, savedAction, clearSaved }: { updated: boolean; reload: (action: string) => void; savedAction: string; clearSaved: () => void }) {
@@ -194,11 +213,11 @@ export function Organization() {
   const [savedAction, setSavedAction] = useState('');
   useEffect(() => {
     if (!savedAction) return;
-    const timer = window.setTimeout(() => setSavedAction(''), 3000);
+    const timer = window.setTimeout(() => { setSavedAction(''); setUpdated(false); }, 5000);
     return () => window.clearTimeout(timer);
   }, [savedAction, revision]);
   const reload = (action: string) => { setSavedAction(action); setUpdated(true); setRevision(value => value + 1); };
-  const clearSaved = () => setSavedAction('');
+  const clearSaved = () => { setSavedAction(''); setUpdated(false); };
   const refresh = () => { clearSaved(); setUpdated(false); setRevision(value => value + 1); };
   return <><PageHeading>Organization</PageHeading><Button intent="secondary" onClick={refresh}>Reload organization</Button><OrganizationContent key={revision} updated={updated} reload={reload} savedAction={savedAction} clearSaved={clearSaved} /><OrganizationBranding manage /></>;
 }

@@ -41,6 +41,29 @@ class InitialAccessProfileTest {
     }
 
     @Test
+    void permitsOnlyExactProtectedOrganizationMessageOperations() {
+        String state = "/api/messages/" + OTHER + "/state";
+        for (String path : new String[]{"/messages", "/api/messages", "/api/messages/page",
+                "/api/messages/recipients", "/api/messages/unread"}) {
+            assertTrue(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, "GET", OWNER), path);
+            assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, "PUT", OWNER), path);
+        }
+        assertTrue(AuthenticatedSessionValidationFilter.initialAccessAllowed("/api/messages", "POST", OWNER));
+        assertTrue(AuthenticatedSessionValidationFilter.initialAccessAllowed(state, "POST", OWNER));
+        assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(state, "GET", OWNER));
+        for (String path : new String[]{"/api/messages/admin", "/api/messages/page", "/api/messages/unread",
+                "/api/messages/recipients", "/api/messages/not-a-uuid/state", state + "/extra",
+                "/api/project-notifications", "/api/project-portfolio", "/api/employees"}) {
+            assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, "POST", OWNER), path);
+        }
+        for (String path : new String[]{"/api/messages/admin", "/api/messages/not-a-uuid/state",
+                "/api/messages/recipients/extra", "/api/project-notifications", "/api/project-portfolio",
+                "/api/employees", "/projects/inbox", "/projects/reports"}) {
+            assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, "GET", OWNER), path);
+        }
+    }
+
+    @Test
     void permitsOwnSelfServiceButNeverManagementOrReviewWrites() {
         for (String path : new String[]{OWN + "/personal", OWN + "/photo", OWN + "/corrections",
                 "/api/employees/correction-inbox/" + OTHER + "/acknowledge"}) {
@@ -50,6 +73,20 @@ class InitialAccessProfileTest {
                 OWN + "/identity", OWN + "/official", OWN + "/department", OWN + "/job",
                 OWN + "/security-departmental-position", OWN + "/corrections/" + OTHER}) {
             assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, "POST", OWNER), path);
+        }
+    }
+
+    @Test
+    void permitsPublishedBrandingDisplayButNotManagement() {
+        for (String path : new String[]{"/api/branding/display", "/api/branding/display/logo"}) {
+            assertTrue(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, "GET", OWNER));
+            for (String verb : new String[]{"PUT", "POST", "DELETE"}) {
+                assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, verb, OWNER));
+            }
+        }
+        for (String path : new String[]{"/api/organization/branding", "/api/organization/branding/logo",
+                "/api/branding/display/private", "/organization"}) {
+            assertFalse(AuthenticatedSessionValidationFilter.initialAccessAllowed(path, "GET", OWNER));
         }
     }
 }

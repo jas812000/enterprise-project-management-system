@@ -3,7 +3,7 @@
   "info": {
     "title": "EPMS API",
     "version": "1.0.0-draft",
-    "description": "Source-derived OpenAPI 3.1.1 contract for 255 documented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination. The employee assignment and Project Management Assistant additions are source-derived; reference requests are not additional runtime acceptance evidence. Eight additional Project workspace and criterion withdrawal operations are source-derived; new reference requests have not been independently executed. Phase 23 adds five source-derived operations and reconciles protected task board/history projections through V180. Targeted browser and automated integration acceptance passed; the new guarded Postman references have not been independently executed."
+    "description": "Source-derived OpenAPI 3.1.1 contract for 273 documented application operations. Session authentication and CSRF, not bearer JWT. Previously accepted source-specific policy/response reviews are retained; the final G–J review corrects management appointments, acceptance decisions, evidence, calendars, reporting, pagination and related constraints. Representative execution covered eight authentication and 120 business requests (57 business operation IDs). x-contract-source-index is source navigation; x-verification-pending retains the original limitations, and x-verification-scope classifies them separately. The contract is a scoped development release candidate pending final local formal/focused verification and mandatory PR CI, not exhaustive certification of every source branch or runtime role/error/response combination. The employee assignment and Project Management Assistant additions are source-derived; reference requests are not additional runtime acceptance evidence. Eight additional Project workspace and criterion withdrawal operations are source-derived; new reference requests have not been independently executed. Phase 23 adds five source-derived operations and reconciles protected task board/history projections through V180. Targeted browser and automated integration acceptance passed; the new guarded Postman references have not been independently executed. V189–V192 add six documented operations for organization message folders, authorized recipient lookup, unread counts, application name and shared branding; existing messaging and native report contracts reconciled against source and representative integration/browser acceptance. Guarded Postman reference requests are not independently executed."
   },
   "servers": [
     {
@@ -1383,7 +1383,7 @@
           "OrganizationMessage"
         ],
         "summary": "Inbox",
-        "description": "Returns the authenticated actor’s permitted independent organization messages; no automatic visibility of other recipients’ messages. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. V127: archive filter selects the personal archived state; results are ordered newest first by occurrence and event ID. Sender messages default to read, others to unread; archive defaults to false. Only messages visible to the current actor and in their audience are returned. Requires an active, nonarchived HUMAN actor with a current active role. Personal archive/read state is joined only for the actor; the message must belong to the same organization, have no Project, include the actor in its stored audience and pass current communication visibility. Limit 1–100 and nonnegative offset.",
+        "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. Legacy combined active or archived projection, newest first. Sender messages default read. Only currently visible organization-message events in the stored audience are returned.",
         "security": [
           {
             "sessionCookie": []
@@ -1494,103 +1494,28 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-          "line": "32",
-          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+          "line": "33",
+          "condition": "epms.rbac.enabled=true"
         },
         "x-verification-pending": [
-          "Representative authorization and response assertions defined; remaining role/branch reconciliation not exhaustive"
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
         ],
         "x-response-source": {
           "function": "epms_organization_message_read",
-          "migration": "V127__protected_communication_and_portfolio_completion.sql"
+          "migration": "V189__protected_organization_message_workspace.sql"
         },
-        "x-contract-checks": [
-          {
-            "request": "Recipient sees independent message",
-            "expectedStatus": 200
-          },
-          {
-            "request": "Outsider independent inbox empty",
-            "expectedStatus": 200
-          }
-        ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
-        "x-contract-source-index": {
-          "controller": {
-            "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-            "line": 32,
-            "handler": "inbox"
-          },
-          "javaMethodCandidates": [
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-              "method": "inbox",
-              "line": 33
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectCollaborationService.java",
-              "method": "messages",
-              "line": 52
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-              "method": "response",
-              "line": 49
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/repository/ProjectCollaborationRepository.java",
-              "method": "messages",
-              "line": 50
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectCollaborationService.java",
-              "method": "actor",
-              "line": 129
-            }
-          ],
-          "sqlFunctionCandidates": [
-            {
-              "function": "epms_organization_message_read",
-              "migration": "V127__protected_communication_and_portfolio_completion.sql",
-              "permissionOrCommandLiterals": [],
-              "possibleJsonKeyLiterals": []
-            }
-          ],
-          "interpretation": "Static navigation evidence: overloaded methods, helper functions and conditional branches may need manual review; literals are not a complete permission matrix or response schema.",
-          "remainingCategories": [
-            "contract-detail"
-          ]
-        },
-        "x-final-source-review": {
-          "controller": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-          "source": [
-            {
-              "function": "epms_organization_message_read",
-              "migration": "V127__protected_communication_and_portfolio_completion.sql"
-            },
-            {
-              "function": "epms_project_notification_actor",
-              "migration": "V113__protected_project_notification_delivery.sql"
-            },
-            {
-              "function": "epms_project_notification_page",
-              "migration": "V113__protected_project_notification_delivery.sql"
-            }
-          ],
-          "reviewedContract": "Requires an active, nonarchived HUMAN actor with a current active role. Personal archive/read state is joined only for the actor; the message must belong to the same organization, have no Project, include the actor in its stored audience and pass current communication visibility. Limit 1–100 and nonnegative offset.",
-          "scope": "Specified contract clauses checked against source. Additional branch combinations were not independently live-tested."
-        },
+        "x-runtime-evidence": "V189–V190 source review and representative authenticated HTTP/database, frontend and isolated browser acceptance (direct, group, reply, state, contact and restricted-account scenarios).",
         "x-verification-scope": {
           "sourceReviewEvidence": [
-            "x-final-source-review"
+            "x-source",
+            "x-response-source"
           ],
           "limitations": [
             {
               "category": "additional-branch-detail-and-runtime",
-              "originalNote": "Representative authorization and response assertions defined; remaining role/branch reconciliation not exhaustive"
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
             }
-          ],
-          "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
+          ]
         }
       },
       "post": {
@@ -1599,7 +1524,7 @@
           "OrganizationMessage"
         ],
         "summary": "Send",
-        "description": "Eligible authenticated actor, exactly one permitted audience (individual recipients, Team, broadcast or reply); body validation and rate limits apply. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. V127: exactly one effective audience: nonempty direct recipient list, Team, broadcast or reply. Direct recipients must be distinct, eligible users in the same organization, excluding the sender (1–50). Broadcast requires ORG_ADMIN with PROJECT_READ. Team messages require current Team membership or ORG_ADMIN with PROJECT_READ for an active Team. Replies require visibility of an organization message, cannot target broadcasts, and reuse the eligible audience excluding the sender. All modes require at least one eligible recipient. Requires the same current eligible human/role boundary. Body must contain 1–4000 characters after trimming. The author is included in the stored audience, but cannot be selected as a direct recipient. Replies retain the original thread, scope and Team, with only still-visible recipients. Ineligible audiences and disallowed replies are denied; no eligible recipients is a conflict. The successful receipt contains eventId and threadId.",
+        "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. Body 1–4000 characters after trimming. Select direct recipients (1–50 distinct, excluding self), Team, authorized organization broadcast, or replyToId. Replies may specify an explicit nonempty recipient list, or omit recipients to reuse eligible prior participants. Team replies remain Team scoped; contact replies only to the other visible contact; broadcasts cannot be replied to. New recipients do not gain earlier history. Team/broadcast authority is checked by the server; no stakeholder group or broadcast. No eligible recipients is a conflict. CSRF required.",
         "security": [
           {
             "sessionCookie": []
@@ -1669,11 +1594,11 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-          "line": "39",
-          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+          "line": "61",
+          "condition": "epms.rbac.enabled=true"
         },
         "x-verification-pending": [
-          "Representative authorization and response assertions defined; remaining role/branch reconciliation not exhaustive"
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
         ],
         "requestBody": {
           "required": true,
@@ -1693,93 +1618,20 @@
         },
         "x-response-source": {
           "function": "epms_organization_message_send",
-          "migration": "V127__protected_communication_and_portfolio_completion.sql"
+          "migration": "V190__protected_organization_message_reply_audiences.sql"
         },
-        "x-contract-checks": [
-          {
-            "request": "Independent message",
-            "expectedStatus": 200
-          }
-        ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
-        "x-contract-source-index": {
-          "controller": {
-            "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-            "line": 39,
-            "handler": "send"
-          },
-          "javaMethodCandidates": [
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-              "method": "send",
-              "line": 40
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectCollaborationService.java",
-              "method": "sendMessage",
-              "line": 47
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-              "method": "response",
-              "line": 49
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/repository/ProjectCollaborationRepository.java",
-              "method": "sendMessage",
-              "line": 44
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectCollaborationService.java",
-              "method": "actor",
-              "line": 129
-            }
-          ],
-          "sqlFunctionCandidates": [
-            {
-              "function": "epms_organization_message_send",
-              "migration": "V127__protected_communication_and_portfolio_completion.sql",
-              "permissionOrCommandLiterals": [
-                "ORG_ADMIN",
-                "PROJECT_READ"
-              ],
-              "possibleJsonKeyLiterals": [
-                "eventId",
-                "threadId"
-              ]
-            }
-          ],
-          "interpretation": "Static navigation evidence: overloaded methods, helper functions and conditional branches may need manual review; literals are not a complete permission matrix or response schema.",
-          "remainingCategories": [
-            "contract-detail"
-          ]
-        },
-        "x-final-source-review": {
-          "controller": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-          "source": [
-            {
-              "function": "epms_organization_message_send",
-              "migration": "V127__protected_communication_and_portfolio_completion.sql"
-            },
-            {
-              "function": "epms_project_notification_actor",
-              "migration": "V113__protected_project_notification_delivery.sql"
-            }
-          ],
-          "reviewedContract": "Requires the same current eligible human/role boundary. Body must contain 1–4000 characters after trimming. The author is included in the stored audience, but cannot be selected as a direct recipient. Replies retain the original thread, scope and Team, with only still-visible recipients. Ineligible audiences and disallowed replies are denied; no eligible recipients is a conflict. The successful receipt contains eventId and threadId.",
-          "scope": "Specified contract clauses checked against source. Additional branch combinations were not independently live-tested."
-        },
+        "x-runtime-evidence": "V189–V190 source review and representative authenticated HTTP/database, frontend and isolated browser acceptance (direct, group, reply, state, contact and restricted-account scenarios).",
         "x-verification-scope": {
           "sourceReviewEvidence": [
-            "x-final-source-review"
+            "x-source",
+            "x-response-source"
           ],
           "limitations": [
             {
               "category": "additional-branch-detail-and-runtime",
-              "originalNote": "Representative authorization and response assertions defined; remaining role/branch reconciliation not exhaustive"
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
             }
-          ],
-          "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
+          ]
         }
       }
     },
@@ -1790,7 +1642,7 @@
           "OrganizationMessage"
         ],
         "summary": "State",
-        "description": "Changes only the authenticated actor’s personal state for a visible MESSAGE event. Requires a current eligible human actor with an active role, collaboration eligibility and inclusion in the stored audience. Organization TEAM messages additionally require current Team membership, except the author with current ORG_ADMIN and PROJECT_READ. Project messages require current Project collaboration scope. READ and UNREAD change only the read flag; ARCHIVE and RESTORE change only the archive flag. Initial defaults are read for the author, unread for others, and not archived. State is upserted for (event, actor), not other recipients. Invalid commands return 400; invisible or unavailable messages return 403. Returns eventId, read and archived. Session authentication applies; unsafe methods require CSRF.",
+        "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. READ, UNREAD, ARCHIVE or RESTORE change only the eligible actor’s personal state for a visible MESSAGE event. Project message visibility continues to use protected project scope. CSRF required.",
         "security": [
           {
             "sessionCookie": []
@@ -1885,11 +1737,11 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-          "line": "44",
-          "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
+          "line": "66",
+          "condition": "epms.rbac.enabled=true"
         },
         "x-verification-pending": [
-          "Runtime authorization, denial and response variants not independently exercised."
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
         ],
         "x-csrf": {
           "tokenEndpoint": "/api/auth/csrf",
@@ -1899,69 +1751,9 @@
         },
         "x-response-source": {
           "function": "epms_message_personal_state",
-          "migration": "V127__protected_communication_and_portfolio_completion.sql"
+          "migration": "V189__protected_organization_message_workspace.sql"
         },
-        "x-contract-checks": [
-          {
-            "request": "Recipient marks message read",
-            "expectedStatus": 200
-          },
-          {
-            "request": "Outsider cannot change message state",
-            "expectedStatus": 403
-          }
-        ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
-        "x-contract-source-index": {
-          "controller": {
-            "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-            "line": 44,
-            "handler": "state"
-          },
-          "javaMethodCandidates": [
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-              "method": "state",
-              "line": 45
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectCollaborationService.java",
-              "method": "messageState",
-              "line": 57
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
-              "method": "response",
-              "line": 49
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/repository/ProjectCollaborationRepository.java",
-              "method": "messageState",
-              "line": 55
-            },
-            {
-              "path": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectCollaborationService.java",
-              "method": "actor",
-              "line": 129
-            }
-          ],
-          "sqlFunctionCandidates": [
-            {
-              "function": "epms_message_personal_state",
-              "migration": "V127__protected_communication_and_portfolio_completion.sql",
-              "permissionOrCommandLiterals": [],
-              "possibleJsonKeyLiterals": [
-                "archived",
-                "eventId",
-                "read"
-              ]
-            }
-          ],
-          "interpretation": "Static navigation evidence: overloaded methods, helper functions and conditional branches may need manual review; literals are not a complete permission matrix or response schema.",
-          "remainingCategories": [
-            "contract-detail"
-          ]
-        },
+        "x-runtime-evidence": "V189–V190 source review and representative authenticated HTTP/database, frontend and isolated browser acceptance (direct, group, reply, state, contact and restricted-account scenarios).",
         "x-af-source-review": {
           "sources": [
             "V127__protected_communication_and_portfolio_completion.sql",
@@ -1973,15 +1765,15 @@
         },
         "x-verification-scope": {
           "sourceReviewEvidence": [
-            "x-af-source-review"
+            "x-source",
+            "x-response-source"
           ],
           "limitations": [
             {
-              "category": "runtime-coverage",
-              "originalNote": "Runtime authorization, denial and response variants not independently exercised."
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
             }
-          ],
-          "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
+          ]
         }
       }
     },
@@ -19934,7 +19726,7 @@
           "ProjectPortfolio"
         ],
         "summary": "Export",
-        "description": "Actor-scoped Project reporting export, respecting filters and bounded pages. Export history recorded even though HTTP method is GET. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Portfolio visibility includes Project collaboration scope or a nonarchived Pending Setup draft created by the actor before manager appointment with current PROJECT_MANAGER and PROJECT_READ. Reporting additionally requires finalized Project scope: effective PM with PROJECT_READ, ORG_ADMIN with PROJECT_READ, or PAD oversight authority; portfolio scope must also hold. A Team filter additionally requires reporting scope and current Team participation. Name query maximum 200 characters, ordered date bounds, offset maximum 10000; sort NAME, START or UPDATED. Page ordering uses Project ID as final tie-breaker. Query defaults: sort NAME, limit 50, offset 0. Limit 1–100; offset 0–10000. Status is one of the documented setup/lifecycle codes; date range must be ordered. Pagination applies to returned/exported rows where the selected operation returns a page.",
+        "description": "Actor-scoped Project reporting export, respecting filters and bounded pages. Export history recorded even though HTTP method is GET. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Portfolio visibility includes Project collaboration scope or a nonarchived Pending Setup draft created by the actor before manager appointment with current PROJECT_MANAGER and PROJECT_READ. Reporting additionally requires finalized Project scope: effective PM with PROJECT_READ, ORG_ADMIN with PROJECT_READ, or PAD oversight authority; portfolio scope must also hold. A Team filter additionally requires reporting scope and current Team participation. Name query maximum 200 characters, ordered date bounds, offset maximum 10000; sort NAME, START or UPDATED. Page ordering uses Project ID as final tie-breaker. Query defaults: sort NAME, limit 50, offset 0. Limit 1–100; offset 0–10000. Status is one of the documented setup/lifecycle codes; date range must be ordered. Pagination applies to returned/exported rows where the selected operation returns a page. CSV contains only UTF-8 data and camelCase headers: projectId,name,status,startDate,endDate. Empty results retain headers.",
         "security": [
           {
             "sessionCookie": []
@@ -20103,7 +19895,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "68",
+          "line": "103",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -20115,7 +19907,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
+        "x-runtime-evidence": "Representative native export integration and isolated browser acceptance, including scope denial, empty results, branded and no-logo presentation. Not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -20212,7 +20004,8 @@
             }
           ],
           "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
-        }
+        },
+        "x-presentation-source": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectReportPresentation.java"
       }
     },
     "/api/project-portfolio/export/xlsx": {
@@ -20222,7 +20015,7 @@
           "ProjectPortfolio"
         ],
         "summary": "Excel",
-        "description": "Actor-scoped Project reporting export, respecting filters and bounded pages. Export history recorded even though HTTP method is GET. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Portfolio visibility includes Project collaboration scope or a nonarchived Pending Setup draft created by the actor before manager appointment with current PROJECT_MANAGER and PROJECT_READ. Reporting additionally requires finalized Project scope: effective PM with PROJECT_READ, ORG_ADMIN with PROJECT_READ, or PAD oversight authority; portfolio scope must also hold. A Team filter additionally requires reporting scope and current Team participation. Name query maximum 200 characters, ordered date bounds, offset maximum 10000; sort NAME, START or UPDATED. Page ordering uses Project ID as final tie-breaker. Query defaults: sort NAME, limit 50, offset 0. Limit 1–100; offset 0–10000. Status is one of the documented setup/lifecycle codes; date range must be ordered. Pagination applies to returned/exported rows where the selected operation returns a page.",
+        "description": "Actor-scoped Project reporting export, respecting filters and bounded pages. Export history recorded even though HTTP method is GET. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Portfolio visibility includes Project collaboration scope or a nonarchived Pending Setup draft created by the actor before manager appointment with current PROJECT_MANAGER and PROJECT_READ. Reporting additionally requires finalized Project scope: effective PM with PROJECT_READ, ORG_ADMIN with PROJECT_READ, or PAD oversight authority; portfolio scope must also hold. A Team filter additionally requires reporting scope and current Team participation. Name query maximum 200 characters, ordered date bounds, offset maximum 10000; sort NAME, START or UPDATED. Page ordering uses Project ID as final tie-breaker. Query defaults: sort NAME, limit 50, offset 0. Limit 1–100; offset 0–10000. Status is one of the documented setup/lifecycle codes; date range must be ordered. Pagination applies to returned/exported rows where the selected operation returns a page. Excel uses Report Information and Data sheets, approved logo if available, organization/application names, UTC generated timestamp, scope, page details, typed dates and camelCase headers: projectId,name,status,startDate,endDate.",
         "security": [
           {
             "sessionCookie": []
@@ -20392,7 +20185,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "76",
+          "line": "111",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -20404,7 +20197,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
+        "x-runtime-evidence": "Representative native export integration and isolated browser acceptance, including scope denial, empty results, branded and no-logo presentation. Not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -20506,7 +20299,8 @@
             }
           ],
           "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
-        }
+        },
+        "x-presentation-source": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectReportPresentation.java"
       }
     },
     "/api/project-portfolio/export/pdf": {
@@ -20516,7 +20310,7 @@
           "ProjectPortfolio"
         ],
         "summary": "Pdf",
-        "description": "Actor-scoped Project reporting export, respecting filters and bounded pages. Export history recorded even though HTTP method is GET. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Portfolio visibility includes Project collaboration scope or a nonarchived Pending Setup draft created by the actor before manager appointment with current PROJECT_MANAGER and PROJECT_READ. Reporting additionally requires finalized Project scope: effective PM with PROJECT_READ, ORG_ADMIN with PROJECT_READ, or PAD oversight authority; portfolio scope must also hold. A Team filter additionally requires reporting scope and current Team participation. Name query maximum 200 characters, ordered date bounds, offset maximum 10000; sort NAME, START or UPDATED. Page ordering uses Project ID as final tie-breaker. Query defaults: sort NAME, limit 50, offset 0. Limit 1–100; offset 0–10000. Status is one of the documented setup/lifecycle codes; date range must be ordered. Pagination applies to returned/exported rows where the selected operation returns a page.",
+        "description": "Actor-scoped Project reporting export, respecting filters and bounded pages. Export history recorded even though HTTP method is GET. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Portfolio visibility includes Project collaboration scope or a nonarchived Pending Setup draft created by the actor before manager appointment with current PROJECT_MANAGER and PROJECT_READ. Reporting additionally requires finalized Project scope: effective PM with PROJECT_READ, ORG_ADMIN with PROJECT_READ, or PAD oversight authority; portfolio scope must also hold. A Team filter additionally requires reporting scope and current Team participation. Name query maximum 200 characters, ordered date bounds, offset maximum 10000; sort NAME, START or UPDATED. Page ordering uses Project ID as final tie-breaker. Query defaults: sort NAME, limit 50, offset 0. Limit 1–100; offset 0–10000. Status is one of the documented setup/lifecycle codes; date range must be ordered. Pagination applies to returned/exported rows where the selected operation returns a page. Landscape PDF uses current published logo and names, human-readable status/date labels, complete UUIDs, page metadata and numbering; empty rows display No matching projects.",
         "security": [
           {
             "sessionCookie": []
@@ -20686,7 +20480,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
-          "line": "81",
+          "line": "116",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -20698,7 +20492,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
+        "x-runtime-evidence": "Representative native export integration and isolated browser acceptance, including scope denial, empty results, branded and no-logo presentation. Not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/project/web/ProjectPortfolioController.java",
@@ -20800,7 +20594,8 @@
             }
           ],
           "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
-        }
+        },
+        "x-presentation-source": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectReportPresentation.java"
       }
     },
     "/api/project-portfolio/{projectId}/assurance": {
@@ -26886,7 +26681,7 @@
           "TaskReport"
         ],
         "summary": "Csv",
-        "description": "Authorized actor-scoped Task reporting export. Bounded page; export does not grant unrestricted Task visibility. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Requires an eligible collaboration actor and finalized nonarchived Project, with effective PM PROJECT_READ or scoped Development participation. Only nonarchived Tasks satisfying Task collaboration scope are included. Work minutes are limited to the actor’s own entries unless effective PM or scoped Development Team Lead for the Task. Overdue uses the organization calendar timezone, default UTC; completed and cancelled Tasks are excluded from overdue. Offset cannot exceed 10000. Export rows are ordered by due date and Task ID; successful export records format, actor, page and row count. Limit 1–100, default 100; offset 0–10000, default 0. Only the selected export page is rendered; successful protected export records access history.",
+        "description": "Authorized actor-scoped Task reporting export. Bounded page; export does not grant unrestricted Task visibility. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Requires an eligible collaboration actor and finalized nonarchived Project, with effective PM PROJECT_READ or scoped Development participation. Only nonarchived Tasks satisfying Task collaboration scope are included. Work minutes are limited to the actor’s own entries unless effective PM or scoped Development Team Lead for the Task. Overdue uses the organization calendar timezone, default UTC; completed and cancelled Tasks are excluded from overdue. Offset cannot exceed 10000. Export rows are ordered by due date and Task ID; successful export records format, actor, page and row count. Limit 1–100, default 100; offset 0–10000, default 0. Only the selected export page is rendered; successful protected export records access history. CSV contains only UTF-8 data and camelCase headers: taskId,title,status,startDate,dueDate,team,visibleWorkMinutes. Empty results retain headers.",
         "security": [
           {
             "sessionCookie": []
@@ -26995,7 +26790,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
-          "line": "40",
+          "line": "43",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -27007,7 +26802,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
+        "x-runtime-evidence": "Representative native export integration and isolated browser acceptance, including scope denial, empty results, branded and no-logo presentation. Not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
@@ -27110,7 +26905,8 @@
             }
           ],
           "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
-        }
+        },
+        "x-presentation-source": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectReportPresentation.java"
       }
     },
     "/api/projects/{project}/tasks/reports/export/xlsx": {
@@ -27120,7 +26916,7 @@
           "TaskReport"
         ],
         "summary": "Excel",
-        "description": "Authorized actor-scoped Task reporting export. Bounded page; export does not grant unrestricted Task visibility. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Requires an eligible collaboration actor and finalized nonarchived Project, with effective PM PROJECT_READ or scoped Development participation. Only nonarchived Tasks satisfying Task collaboration scope are included. Work minutes are limited to the actor’s own entries unless effective PM or scoped Development Team Lead for the Task. Overdue uses the organization calendar timezone, default UTC; completed and cancelled Tasks are excluded from overdue. Offset cannot exceed 10000. Export rows are ordered by due date and Task ID; successful export records format, actor, page and row count. Limit 1–100, default 100; offset 0–10000, default 0. Only the selected export page is rendered; successful protected export records access history.",
+        "description": "Authorized actor-scoped Task reporting export. Bounded page; export does not grant unrestricted Task visibility. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Requires an eligible collaboration actor and finalized nonarchived Project, with effective PM PROJECT_READ or scoped Development participation. Only nonarchived Tasks satisfying Task collaboration scope are included. Work minutes are limited to the actor’s own entries unless effective PM or scoped Development Team Lead for the Task. Overdue uses the organization calendar timezone, default UTC; completed and cancelled Tasks are excluded from overdue. Offset cannot exceed 10000. Export rows are ordered by due date and Task ID; successful export records format, actor, page and row count. Limit 1–100, default 100; offset 0–10000, default 0. Only the selected export page is rendered; successful protected export records access history. Excel uses Report Information and Data sheets, approved logo if available, organization/application names, UTC generated timestamp, scope, page details, typed dates and camelCase headers: taskId,title,status,startDate,dueDate,team,visibleWorkMinutes.",
         "security": [
           {
             "sessionCookie": []
@@ -27230,7 +27026,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
-          "line": "46",
+          "line": "49",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -27242,7 +27038,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
+        "x-runtime-evidence": "Representative native export integration and isolated browser acceptance, including scope denial, empty results, branded and no-logo presentation. Not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
@@ -27345,7 +27141,8 @@
             }
           ],
           "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
-        }
+        },
+        "x-presentation-source": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectReportPresentation.java"
       }
     },
     "/api/projects/{project}/tasks/reports/export/pdf": {
@@ -27355,7 +27152,7 @@
           "TaskReport"
         ],
         "summary": "Pdf",
-        "description": "Authorized actor-scoped Task reporting export. Bounded page; export does not grant unrestricted Task visibility. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Requires an eligible collaboration actor and finalized nonarchived Project, with effective PM PROJECT_READ or scoped Development participation. Only nonarchived Tasks satisfying Task collaboration scope are included. Work minutes are limited to the actor’s own entries unless effective PM or scoped Development Team Lead for the Task. Overdue uses the organization calendar timezone, default UTC; completed and cancelled Tasks are excluded from overdue. Offset cannot exceed 10000. Export rows are ordered by due date and Task ID; successful export records format, actor, page and row count. Limit 1–100, default 100; offset 0–10000, default 0. Only the selected export page is rendered; successful protected export records access history.",
+        "description": "Authorized actor-scoped Task reporting export. Bounded page; export does not grant unrestricted Task visibility. Download media is determined by route. Existing session authentication applies; unsafe methods require CSRF. Source implementation remains authoritative. Requires an eligible collaboration actor and finalized nonarchived Project, with effective PM PROJECT_READ or scoped Development participation. Only nonarchived Tasks satisfying Task collaboration scope are included. Work minutes are limited to the actor’s own entries unless effective PM or scoped Development Team Lead for the Task. Overdue uses the organization calendar timezone, default UTC; completed and cancelled Tasks are excluded from overdue. Offset cannot exceed 10000. Export rows are ordered by due date and Task ID; successful export records format, actor, page and row count. Limit 1–100, default 100; offset 0–10000, default 0. Only the selected export page is rendered; successful protected export records access history. Landscape PDF uses current published logo and names, human-readable status/date labels, complete UUIDs, page metadata and numbering; empty rows display No matching tasks.",
         "security": [
           {
             "sessionCookie": []
@@ -27465,7 +27262,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
-          "line": "54",
+          "line": "57",
           "condition": "@ConditionalOnProperty(name = \"epms.rbac.enabled\", havingValue = \"true\")"
         },
         "x-verification-pending": [
@@ -27477,7 +27274,7 @@
             "expectedStatus": 200
           }
         ],
-        "x-runtime-evidence": "Representative business workflow verified; operation and authorization coverage is not exhaustive.",
+        "x-runtime-evidence": "Representative native export integration and isolated browser acceptance, including scope denial, empty results, branded and no-logo presentation. Not exhaustive.",
         "x-contract-source-index": {
           "controller": {
             "path": "backend/src/main/java/com/jamesstevens/epms/task/web/TaskReportController.java",
@@ -27580,7 +27377,8 @@
             }
           ],
           "interpretation": "Source-reviewed documented clauses and representative HTTP tests are accepted separately. The listed limitations do not assert failed endpoints or exhaustive branch certification."
-        }
+        },
+        "x-presentation-source": "backend/src/main/java/com/jamesstevens/epms/project/service/ProjectReportPresentation.java"
       }
     },
     "/api/security/users/{userId}/lifecycle": {
@@ -32612,7 +32410,7 @@
           "Appearance"
         ],
         "summary": "Read organization branding",
-        "description": "Authenticated human reads published branding; administrator sees pending status.",
+        "description": "Management metadata including versioned application name. Ordinary authorized human users see only published status; management administrators see candidate status. Restricted assistants and stakeholders are denied this endpoint.",
         "security": [
           {
             "sessionCookie": []
@@ -32641,16 +32439,110 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
-          "line": "56",
+          "line": "88",
           "condition": "epms.rbac.enabled=true"
         },
         "x-response-source": {
           "function": "epms_organization_branding",
-          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+          "migration": "V191__protected_application_branding.sql"
         },
         "x-verification-pending": [
-          "Runtime acceptance of the new operation remains to be verified."
-        ]
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-runtime-evidence": "V191–V192 source review and representative authenticated HTTP/database and browser acceptance: admin management, published logo, eligible display, persistence and restricted management denial.",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
+      },
+      "put": {
+        "operationId": "AppearanceController_saveApplicationName",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Save versioned application name",
+        "description": "Authorized branding administrator with current applicationNameVersion as version; trimmed nonblank name at most 100 characters, no control characters. Stale version returns 409. Existing logo and organization name unchanged. Fresh CSRF required.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationBranding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          },
+          "400": {
+            "description": "Invalid request."
+          },
+          "409": {
+            "description": "Stale appearance version."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "83",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_organization_application_name",
+          "migration": "V191__protected_application_branding.sql"
+        },
+        "x-verification-pending": [
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-csrf": {
+          "tokenEndpoint": "/api/auth/csrf",
+          "headerNameField": "headerName",
+          "tokenField": "token",
+          "refreshAfterLogin": true
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationNameRequest"
+              }
+            }
+          }
+        },
+        "x-runtime-evidence": "V191–V192 source review and representative authenticated HTTP/database and browser acceptance: admin management, published logo, eligible display, persistence and restricted management denial.",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
       }
     },
     "/api/organization/branding/logo": {
@@ -32660,7 +32552,7 @@
           "Appearance"
         ],
         "summary": "Read published organization logo",
-        "description": "Published clean PNG only; no pending or rejected content.",
+        "description": "Published PNG only, not pending content. Restricted assistants and stakeholders must use the display logo route.",
         "security": [
           {
             "sessionCookie": []
@@ -32693,7 +32585,7 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
-          "line": "61",
+          "line": "103",
           "condition": "epms.rbac.enabled=true"
         },
         "x-response-source": {
@@ -32701,8 +32593,21 @@
           "migration": "V143__appearance_preferences_and_organization_branding.sql"
         },
         "x-verification-pending": [
-          "Runtime acceptance of the new operation remains to be verified."
-        ]
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-runtime-evidence": "V191–V192 source review and representative authenticated HTTP/database and browser acceptance: admin management, published logo, eligible display, persistence and restricted management denial.",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
       },
       "post": {
         "operationId": "AppearanceController_upload",
@@ -32710,7 +32615,7 @@
           "Appearance"
         ],
         "summary": "Submit organization logo",
-        "description": "Current System Administrator with configuration authority or current Organization Administrator; fresh CSRF; quarantined until clean scanner completion. Existing published logo is retained until successful replacement.",
+        "description": "Authorized System or Organization Administrator, fresh CSRF, structurally validated PNG of at most 1 MiB and 2048 × 2048; existing clean logo retained until replacement passes scanning. Browser normalization of JPEG/WebP does not change this API contract.",
         "security": [
           {
             "sessionCookie": []
@@ -32745,15 +32650,15 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
-          "line": "70",
+          "line": "116",
           "condition": "epms.rbac.enabled=true"
         },
         "x-response-source": {
           "function": "epms_organization_branding",
-          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+          "migration": "V191__protected_application_branding.sql"
         },
         "x-verification-pending": [
-          "Runtime acceptance of the new operation remains to be verified."
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
         ],
         "x-csrf": {
           "tokenEndpoint": "/api/auth/csrf",
@@ -32780,6 +32685,19 @@
               }
             }
           }
+        },
+        "x-runtime-evidence": "V191–V192 source review and representative authenticated HTTP/database and browser acceptance: admin management, published logo, eligible display, persistence and restricted management denial.",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
         }
       },
       "delete": {
@@ -32788,7 +32706,7 @@
           "Appearance"
         ],
         "summary": "Remove organization logo",
-        "description": "Current System Administrator with configuration authority or current Organization Administrator; clears the published logo and cancels a pending replacement.",
+        "description": "Authorized System or Organization Administrator, fresh CSRF; removes published content and cancels pending replacement.",
         "security": [
           {
             "sessionCookie": []
@@ -32820,21 +32738,34 @@
         },
         "x-source": {
           "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
-          "line": "82",
+          "line": "128",
           "condition": "epms.rbac.enabled=true"
         },
         "x-response-source": {
           "function": "epms_organization_branding",
-          "migration": "V143__appearance_preferences_and_organization_branding.sql"
+          "migration": "V191__protected_application_branding.sql"
         },
         "x-verification-pending": [
-          "Runtime acceptance of the new operation remains to be verified."
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
         ],
         "x-csrf": {
           "tokenEndpoint": "/api/auth/csrf",
           "headerNameField": "headerName",
           "tokenField": "token",
           "refreshAfterLogin": true
+        },
+        "x-runtime-evidence": "V191–V192 source review and representative authenticated HTTP/database and browser acceptance: admin management, published logo, eligible display, persistence and restricted management denial.",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
         }
       }
     },
@@ -40378,6 +40309,543 @@
           }
         }
       }
+    },
+    "/api/messages/page": {
+      "get": {
+        "operationId": "OrganizationMessageController_page",
+        "tags": [
+          "OrganizationMessage"
+        ],
+        "summary": "Read personal message folder",
+        "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. Folder INBOX or SENT selects nonarchived messages by author; ARCHIVED selects personal archived events; ALL combines nonarchived received/sent events. Includes eligible reply recipients and author name. Unseen earlier event IDs are not disclosed.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "box",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "INBOX",
+                "SENT",
+                "ARCHIVED"
+              ],
+              "default": "INBOX"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganizationMessage"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
+          "line": "40",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-verification-pending": [
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-response-source": {
+          "function": "epms_organization_message_page",
+          "migration": "V190__protected_organization_message_reply_audiences.sql"
+        },
+        "x-runtime-evidence": "V189–V190 source review and representative authenticated HTTP/database, frontend and isolated browser acceptance (direct, group, reply, state, contact and restricted-account scenarios).",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
+      }
+    },
+    "/api/messages/recipients": {
+      "get": {
+        "operationId": "OrganizationMessageController_recipients",
+        "tags": [
+          "OrganizationMessage"
+        ],
+        "summary": "Search authorized recipients",
+        "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. Search eligible display names, optionally restricted to the permitted audience of a visible reply target. Without replyToId uses V189 epms_organization_message_recipients; no self recipient or unrelated account directory.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": ""
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "replyToId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganizationMessageRecipient"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
+          "line": "47",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-verification-pending": [
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-response-source": {
+          "function": "epms_organization_message_reply_recipients",
+          "migration": "V190__protected_organization_message_reply_audiences.sql"
+        },
+        "x-runtime-evidence": "V189–V190 source review and representative authenticated HTTP/database, frontend and isolated browser acceptance (direct, group, reply, state, contact and restricted-account scenarios).",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
+      }
+    },
+    "/api/messages/unread": {
+      "get": {
+        "operationId": "OrganizationMessageController_unread",
+        "tags": [
+          "OrganizationMessage"
+        ],
+        "summary": "Count unread personal messages",
+        "description": "Current eligible internal actor or eligible external stakeholder. External messages are only between one stakeholder and an authorized effective project manager with PROJECT_READ on a currently visible project. Session and current audience eligibility are enforced. Count currently visible unread, unarchived received organization messages independently of system notifications.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current authorized response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMessageUnread"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or operation unavailable; exact status and body depend on security and exception handling."
+          },
+          "401": {
+            "description": "Authentication required or session invalid; some filter paths may return an empty or framework-generated response."
+          },
+          "400": {
+            "description": "Invalid request or unsupported command (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable when the underlying command maps a not-found error (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Data, version or lifecycle conflict (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database operation unavailable (shared error mapping; applicability depends on operation).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/project/web/OrganizationMessageController.java",
+          "line": "56",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-verification-pending": [
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-response-source": {
+          "function": "epms_organization_message_unread",
+          "migration": "V189__protected_organization_message_workspace.sql"
+        },
+        "x-runtime-evidence": "V189–V190 source review and representative authenticated HTTP/database, frontend and isolated browser acceptance (direct, group, reply, state, contact and restricted-account scenarios).",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
+      }
+    },
+    "/api/branding/display": {
+      "get": {
+        "operationId": "AppearanceController_displayBranding",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Read published display identity",
+        "description": "Minimal published branding for eligible active human or external stakeholder accounts, including initially restricted assistants. No management rights or candidate details.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplayBranding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "93",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_display_branding",
+          "migration": "V192__shared_published_branding.sql"
+        },
+        "x-verification-pending": [
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-runtime-evidence": "V191–V192 source review and representative authenticated HTTP/database and browser acceptance: admin management, published logo, eligible display, persistence and restricted management denial.",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
+      }
+    },
+    "/api/branding/display/logo": {
+      "get": {
+        "operationId": "AppearanceController_displayLogo",
+        "tags": [
+          "Appearance"
+        ],
+        "summary": "Read published display logo",
+        "description": "Minimal published branding for eligible active human or external stakeholder accounts, including initially restricted assistants. No management rights or candidate details. No published logo returns 404.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized response.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Access denied or CSRF rejection."
+          },
+          "503": {
+            "description": "Operation unavailable."
+          },
+          "404": {
+            "description": "No published logo."
+          }
+        },
+        "x-source": {
+          "path": "backend/src/main/java/com/jamesstevens/epms/organization/web/AppearanceController.java",
+          "line": "98",
+          "condition": "epms.rbac.enabled=true"
+        },
+        "x-response-source": {
+          "function": "epms_display_branding_logo",
+          "migration": "V192__shared_published_branding.sql"
+        },
+        "x-verification-pending": [
+          "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+        ],
+        "x-runtime-evidence": "V191–V192 source review and representative authenticated HTTP/database and browser acceptance: admin management, published logo, eligible display, persistence and restricted management denial.",
+        "x-verification-scope": {
+          "sourceReviewEvidence": [
+            "x-source",
+            "x-response-source"
+          ],
+          "limitations": [
+            {
+              "category": "additional-branch-detail-and-runtime",
+              "originalNote": "Representative HTTP and isolated browser acceptance; not exhaustive role, request or error combination coverage. Guarded Postman references have not been independently executed."
+            }
+          ]
+        }
+      }
     }
   },
   "components": {
@@ -40538,7 +41006,8 @@
                   "format": "uuid"
                 },
                 "maxItems": 50,
-                "uniqueItems": true
+                "uniqueItems": true,
+                "minItems": 1
               },
               {
                 "type": "null"
@@ -40571,52 +41040,199 @@
             ]
           }
         },
-        "description": "Source record OrganizationMessageRequest.OrganizationMessageRequest. Business rules may add constraints.",
+        "description": "Direct, Team or broadcast send; replyToId may accompany an explicit recipient list. The protected command checks current audience eligibility, uniqueness, self exclusion and scope.",
         "required": [
           "body"
         ],
         "additionalProperties": false,
         "oneOf": [
           {
-            "required": [
-              "recipients"
-            ],
-            "properties": {
-              "recipients": {
-                "type": "array",
-                "minItems": 1
+            "allOf": [
+              {
+                "required": [
+                  "recipients"
+                ],
+                "properties": {
+                  "recipients": {
+                    "type": "array"
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "teamId"
+                  ],
+                  "properties": {
+                    "teamId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "broadcast"
+                  ],
+                  "properties": {
+                    "broadcast": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "replyToId"
+                  ],
+                  "properties": {
+                    "replyToId": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
-            }
+            ]
           },
           {
-            "required": [
-              "teamId"
-            ],
-            "properties": {
-              "teamId": {
-                "type": "string"
+            "allOf": [
+              {
+                "required": [
+                  "teamId"
+                ],
+                "properties": {
+                  "teamId": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "recipients"
+                  ],
+                  "properties": {
+                    "recipients": {
+                      "type": "array"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "broadcast"
+                  ],
+                  "properties": {
+                    "broadcast": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "replyToId"
+                  ],
+                  "properties": {
+                    "replyToId": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
-            }
+            ]
           },
           {
-            "required": [
-              "broadcast"
-            ],
-            "properties": {
-              "broadcast": {
-                "const": true
+            "allOf": [
+              {
+                "required": [
+                  "broadcast"
+                ],
+                "properties": {
+                  "broadcast": {
+                    "const": true
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "recipients"
+                  ],
+                  "properties": {
+                    "recipients": {
+                      "type": "array"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "teamId"
+                  ],
+                  "properties": {
+                    "teamId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "replyToId"
+                  ],
+                  "properties": {
+                    "replyToId": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
-            }
+            ]
           },
           {
-            "required": [
-              "replyToId"
-            ],
-            "properties": {
-              "replyToId": {
-                "type": "string"
+            "allOf": [
+              {
+                "required": [
+                  "replyToId"
+                ],
+                "properties": {
+                  "replyToId": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "teamId"
+                  ],
+                  "properties": {
+                    "teamId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "broadcast"
+                  ],
+                  "properties": {
+                    "broadcast": {
+                      "const": true
+                    }
+                  }
+                }
               }
-            }
+            ]
           }
         ]
       },
@@ -46565,6 +47181,24 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "authorName": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationMessageSenderRecipient"
+            }
+          },
+          "contactReply": {
+            "type": "boolean"
+          },
+          "replyRecipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationMessageRecipient"
+            }
           }
         },
         "required": [
@@ -46577,7 +47211,11 @@
           "teamId",
           "occurredAt",
           "read",
-          "archived"
+          "archived",
+          "authorName",
+          "recipients",
+          "contactReply",
+          "replyRecipients"
         ]
       },
       "ProjectCommunication": {
@@ -49603,7 +50241,10 @@
           "hasLogo",
           "logoId",
           "canManageLogo",
-          "status"
+          "status",
+          "organizationName",
+          "applicationName",
+          "applicationNameVersion"
         ],
         "properties": {
           "hasLogo": {
@@ -49629,6 +50270,17 @@
               "CLEAN",
               "CANCELLED"
             ]
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "applicationName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "applicationNameVersion": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -50814,6 +51466,106 @@
           "total",
           "events"
         ]
+      },
+      "OrganizationMessageRecipient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "external": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "external"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationMessageSenderRecipient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationMessageUnread": {
+        "type": "object",
+        "properties": {
+          "unreadCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "unreadCount"
+        ],
+        "additionalProperties": false
+      },
+      "DisplayBranding": {
+        "type": "object",
+        "properties": {
+          "organizationName": {
+            "type": "string"
+          },
+          "applicationName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "hasLogo": {
+            "type": "boolean"
+          },
+          "logoId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "organizationName",
+          "applicationName",
+          "hasLogo",
+          "logoId"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationNameRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "applicationName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "version",
+          "applicationName"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

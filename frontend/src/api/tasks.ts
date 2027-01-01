@@ -15,7 +15,13 @@ export type Detail = Pick<Card, 'task_id' | 'title' | 'priority_code' | 'start_d
   { deficiency_event_id?: string | null; participation_id: string; description: string | null };
 const path = (project: string) => '/api/projects/' + encodeURIComponent(project) + '/tasks';
 const item = (project: string, task: string) => path(project) + '/' + encodeURIComponent(task);
+export const TASK_REPORT_PAGE_SIZE = 100;
 export const taskApi = {
+  reportMetrics: (project: string, signal: AbortSignal) =>
+    request<{ total: number }>(path(project) + '/reports/metrics', { signal }),
+  reportExport: (project: string, format: 'csv' | 'xlsx' | 'pdf', offset: number, signal: AbortSignal) =>
+    request<Blob>(path(project) + '/reports/export' + (format === 'csv' ? '' : '/' + format)
+      + '?limit=' + TASK_REPORT_PAGE_SIZE + '&offset=' + offset, { response: 'blob', signal }),
   page: (project: string, offset: number, signal: AbortSignal, query = "") =>
     request<{ cards: Card[]; total: number; reviewTeams?:ReviewTeam[]; openDeficiencies?:Deficiency[] }>(path(project) + '/board?limit=25&offset=' + offset + query, { signal }),
   reviewerHistory: (project:string, participation:string, limit:number, offset:number, signal:AbortSignal) =>

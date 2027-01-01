@@ -8,12 +8,15 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Exactly one audience: explicit recipients, Team, administrative broadcast or prior message. */
+/** An explicit audience, team, broadcast or prior message with an optional explicit reply audience. */
 public record OrganizationMessageRequest(@NotBlank @Size(max = 4000) String body,
                                          @Size(max = 50) List<@NotNull UUID> recipients,
                                          UUID teamId, boolean broadcast, UUID replyToId)
         implements ProjectStrictRequest {
     public OrganizationMessageRequest {
+        if (recipients != null && recipients.isEmpty()) {
+            throw new IllegalArgumentException("Explicit message audience cannot be empty.");
+        }
         recipients = recipients == null ? List.of() : List.copyOf(recipients);
     }
 

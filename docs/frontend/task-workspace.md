@@ -21,4 +21,12 @@ GET /api/project-notifications/unread returns {unread}, the count of currently v
 
 ## Acceptance and boundaries
 
-The accepted Phase 23 V180 workspace covers scoped task discovery, creation/editing, corrective work, assignment/recovery, workflow, dependencies, reviewer management/history, status filters, browser session warning and expiry, notifications, presentation and authorization. Backend integration and frontend tests complement targeted isolated browser scenarios. No browser interface for dedicated Label administration or every backend Task operation is claimed; time entry, attachment management, and specialized reports remain separate API capabilities. Do not interpret representative acceptance as exhaustive role/error/branch or production readiness certification. Use an isolated synthetic fixture for Postman examples. Apply migrations through the recovery/rehearsal and protected-owner procedure, not application startup.
+The accepted Phase 23 V180 workspace covers scoped task discovery, creation/editing, corrective work, assignment/recovery, workflow, dependencies, reviewer management/history, status filters, browser session warning and expiry, notifications, presentation and authorization. Backend integration and frontend tests complement targeted isolated browser scenarios. No browser interface for dedicated Label administration or every backend Task operation is claimed; time entry and attachment management remain separate API capabilities. Do not interpret representative acceptance as exhaustive role/error/branch or production readiness certification. Use an isolated synthetic fixture for Postman examples. Apply migrations through the recovery/rehearsal and protected-owner procedure, not application startup.
+
+## Task reports
+
+The Task Reports section is available from the authorized task list, not task
+details. It exports the current authorized report page independently of board
+filters, includes cancelled nonarchived tasks and supports CSV, XLSX and PDF.
+See [Browser verification, messages and report exports](verification-messaging-and-reports.md)
+for report count, page boundaries, native formatting and access rules.

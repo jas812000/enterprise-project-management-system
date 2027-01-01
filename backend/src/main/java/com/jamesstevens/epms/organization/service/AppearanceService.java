@@ -37,8 +37,30 @@ public class AppearanceService {
                 actor, update, version, theme, density, sidebar)));
     }
 
+    public String displayBranding() {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return allowed(ProjectServiceSupport.execute(() -> jdbc.queryForObject(
+                "SELECT public.epms_display_branding(?)", String.class, actor)));
+    }
+
+    public byte[] displayLogo() {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        byte[] content = ProjectServiceSupport.execute(() -> jdbc.queryForObject(
+                "SELECT public.epms_display_branding_logo(?)", byte[].class, actor));
+        if (content == null) {
+            throw new ResourceNotFoundException("Organization logo unavailable");
+        }
+        return content;
+    }
+
     public String readBranding() {
         return branding("READ", null);
+    }
+
+    public String updateApplicationName(Long version, String name) {
+        UUID actor = ProjectServiceSupport.actorId(users);
+        return allowed(ProjectServiceSupport.execute(() -> jdbc.queryForObject(
+                "SELECT public.epms_organization_application_name(?,?,?)", String.class, actor, version, name)));
     }
 
     public String uploadLogo(byte[] content) {
