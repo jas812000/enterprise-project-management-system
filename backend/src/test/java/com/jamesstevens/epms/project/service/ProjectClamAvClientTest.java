@@ -88,6 +88,16 @@ class ProjectClamAvClientTest {
     }
 
     @Test
+    void containerScannerHostnameIsExplicitAndOtherDestinationsAreRejected() {
+        var client = new ProjectClamAvClient(3311, trust(TRUSTED), "scanner-tls");
+        assertEquals(ERROR, client.scan(new byte[0]));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProjectClamAvClient(3311, trust(TRUSTED), "scanner.example.invalid"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProjectClamAvClient(3311, trust(TRUSTED), "127.0.0.2"));
+    }
+
+    @Test
     void completeInfectedResponseIsRecognized() throws Exception {
         verifyResponse("stream: Fixture FOUND\0", "INFECTED", "TLSv1.3");
     }

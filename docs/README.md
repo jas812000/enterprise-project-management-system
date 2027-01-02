@@ -43,6 +43,7 @@ services, migrations and tests remain the authoritative implementation.
 
 ## Development and verification
 
+- [Local Docker container operation](../docker/container/README.md) — independent installation, private configuration, migration, bootstrap, recovery and lifecycle.
 - [Backend development](../backend/README.md)
 - [Frontend development](../frontend/README.md)
 - [Developer rules](developer-rules.md)

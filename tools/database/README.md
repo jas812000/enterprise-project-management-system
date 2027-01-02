@@ -151,5 +151,23 @@ application-name branding, and V192 projects published branding for eligible
 accounts. Each migration declares the temporary RBAC function owner in the
 checksum-bound manifest. Use the existing preflight, verified recovery point,
 isolated rehearsal, explicit owner elevation, cleanup and audit workflow; do not
-edit applied migrations. The accepted persistent schema is V192 with no pending
-versions. Native report presentation and frontend tests introduce no new migration.
+edit applied migrations. Native report presentation and frontend tests introduce no new migration.
+
+### Container database and initial-access permissions (V193)
+
+V193 transfers the initial-access predicate to `epms_rbac_function_owner`
+and makes the foundational SELECT permissions on users, organizations,
+account_types and departments migration-managed for `epms_app`. It retains
+the required outer predicate execution privileges while keeping its internal
+recipient helper private. No new direct write grants are introduced.
+
+Both the shared PostgreSQL database on port 5432 and the independent Compose
+database on port 15432 were validated at V193 with zero pending migrations.
+The checked V193 prerequisite requires temporary RBAC function-owner elevation.
+Keep the independent credentials and recovery dumps separate. For the Compose
+database use [the container operator](../../docker/container/README.md),
+which stops application writes before migration by requiring its backend to
+be stopped, verifies the target, backs up before pending migrations and invokes
+this migration utility. For the shared database use the existing shared
+environment and independent migration procedure. Application startup never
+applies migrations.

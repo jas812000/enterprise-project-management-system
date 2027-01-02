@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.mock.env.MockEnvironment;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -55,4 +56,38 @@ class RecoveryMailerTest {
         assertEquals("http://127.0.0.1:5173", RecoveryMailConfiguration.validatedOrigin(
                 "http://127.0.0.1:5173", true));
     }
+    @Test
+    void containerMailAcceptsOnlyThePrivateMailpitService() {
+        JavaMailSenderImpl sender = RecoveryMailConfiguration.configuredSender(
+                "container-local", "mailpit", 1025, "", "");
+        assertEquals("mailpit", sender.getHost());
+        assertEquals(1025, sender.getPort());
+        assertEquals("false", sender.getJavaMailProperties().getProperty("mail.smtp.auth"));
+        assertEquals("false", sender.getJavaMailProperties().getProperty("mail.smtp.starttls.required"));
+        assertThrows(IllegalArgumentException.class, () -> RecoveryMailConfiguration.configuredSender(
+                "local", "mailpit", 1025, "", ""));
+        assertThrows(IllegalArgumentException.class, () -> RecoveryMailConfiguration.configuredSender(
+                "container-local", "smtp.example.invalid", 1025, "", ""));
+        assertThrows(IllegalArgumentException.class, () -> RecoveryMailConfiguration.configuredSender(
+                "container-local", "mailpit", 25, "", ""));
+        assertThrows(IllegalArgumentException.class, () -> RecoveryMailConfiguration.configuredSender(
+                "container-local", "mailpit", 1025, "user", "fixture"));
+    }
+
+    @Test
+    void containerMailRequiresContainerProfileAndLoopbackBrowserOrigin() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("epms.security.recovery.mail.mode", "container-local")
+                .withProperty("epms.security.recovery.mail.host", "mailpit")
+                .withProperty("epms.security.recovery.mail.port", "1025")
+                .withProperty("epms.security.recovery.mail.from", "epms@example.invalid")
+                .withProperty("epms.security.recovery.mail.origin", "http://localhost:8088");
+        var configuration = new RecoveryMailConfiguration();
+        assertThrows(IllegalArgumentException.class, () -> configuration.recoveryMailer(environment));
+        environment.setActiveProfiles("container");
+        assertNotNull(configuration.recoveryMailer(environment));
+        environment.setProperty("epms.security.recovery.mail.origin", "http://example.invalid");
+        assertThrows(IllegalArgumentException.class, () -> configuration.recoveryMailer(environment));
+    }
+
 }

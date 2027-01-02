@@ -2,9 +2,22 @@
 
 EPMS authenticates the local scanner endpoint and sends attachment contents only
 through TLS 1.2 or 1.3. The Java client trusts the per-machine scanner certificate
-and verifies its IP subject alternative name (127.0.0.1). Missing trust material,
+and verifies its endpoint identity: IP subject alternative name (127.0.0.1)
+for host development or the scanner-tls DNS subject alternative name for the
+independent Compose installation. Missing trust material,
 invalid/expired certificates, failed handshakes, invalid scan responses and
 unavailable services return ERROR. Quarantine remains fail-closed.
+
+## Independent full-application container stack
+
+The [container operation guide](../docker/container/README.md) covers a separate
+scanner pair on the private Compose networks. The backend connects to
+`scanner-tls:3311` and validates the separately provisioned DNS certificate;
+stunnel forwards to `clamav:3310`. Neither scanner port is published to the
+host in this installation. Its scanner signature volume and owner-only
+certificate files are independent of the host-development scanner. Do not
+reuse the host loopback certificate or private key. The procedures below apply
+to the separately maintained host-development scanner.
 
 ## Local infrastructure
 

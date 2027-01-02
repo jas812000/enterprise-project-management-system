@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 /** Explicit transport policy: unauthenticated SMTP is permitted only to local development Mailpit. */
@@ -16,6 +17,9 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 public class RecoveryMailConfiguration {
     private static final String PREFIX = "epms.security.recovery.mail.";
     private static final String LOCAL = "local";
+    private static final String CONTAINER_LOCAL = "container-local";
+    private static final String MAILPIT = "mailpit";
+    private static final int MAILPIT_SMTP_PORT = 1025;
     private static final String SMTP = "smtp";
     private static final int MAX_PORT = 65_535;
 
@@ -27,19 +31,25 @@ public class RecoveryMailConfiguration {
         String username = environment.getProperty(PREFIX + "username", "");
         String password = environment.getProperty(PREFIX + "password", "");
         String from = environment.getRequiredProperty(PREFIX + "from");
-        String origin = validatedOrigin(environment.getRequiredProperty(PREFIX + "origin"), LOCAL.equals(mode));
+        if (CONTAINER_LOCAL.equals(mode) && !environment.acceptsProfiles(Profiles.of("container"))) {
+            throw new IllegalArgumentException("Container development mail requires the container profile");
+        }
+        String origin = validatedOrigin(environment.getRequiredProperty(PREFIX + "origin"),
+                isDevelopmentMode(mode));
         JavaMailSenderImpl sender = configuredSender(mode, host, port, username, password);
         return new RecoveryMailer(sender::send, from, origin);
     }
 
     public static JavaMailSenderImpl configuredSender(String mode, String host, int port,
             String username, String password) {
-        boolean local = LOCAL.equals(mode);
+        boolean local = isDevelopmentMode(mode);
         if ((!local && !SMTP.equals(mode)) || host.isBlank() || port < 1 || port > MAX_PORT) {
             throw new IllegalArgumentException("Invalid recovery mail configuration");
         }
-        if (local && (!isLoopback(host) || !username.isEmpty() || !password.isEmpty())) {
-            throw new IllegalArgumentException("Development mail must use loopback without credentials");
+        boolean allowedLocalEndpoint = LOCAL.equals(mode) && isLoopback(host)
+                || CONTAINER_LOCAL.equals(mode) && MAILPIT.equals(host) && port == MAILPIT_SMTP_PORT;
+        if (local && (!allowedLocalEndpoint || !username.isEmpty() || !password.isEmpty())) {
+            throw new IllegalArgumentException("Invalid development mail endpoint or credentials");
         }
         if (!local && (username.isBlank() || password.isBlank())) {
             throw new IllegalArgumentException("Authenticated SMTP credentials are required");
@@ -76,6 +86,10 @@ public class RecoveryMailConfiguration {
             throw new IllegalArgumentException("Invalid recovery link origin");
         }
         return uri.getScheme() + "://" + uri.getRawAuthority();
+    }
+
+    private static boolean isDevelopmentMode(String mode) {
+        return LOCAL.equals(mode) || CONTAINER_LOCAL.equals(mode);
     }
 
     private static boolean isLoopback(String host) {

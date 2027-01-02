@@ -22,7 +22,25 @@ source ~/.config/epms/env
 env -u EPMS_FLYWAY_URL -u EPMS_FLYWAY_USERNAME -u EPMS_FLYWAY_PASSWORD EPMS_RBAC_ENABLED=true ./mvnw spring-boot:run
 ```
 
-The local backend listens at `http://127.0.0.1:8080`. Start the [frontend](../frontend/README.md) separately. Stop the backend with Control+C. Do not bootstrap an initialized database or modify stored credentials directly.
+The host-development backend listens at `http://127.0.0.1:8080`. Start the
+[frontend](../frontend/README.md) separately. Stop it with Control+C. Do not
+bootstrap an initialized database or modify stored credentials directly.
+
+## Containerized backend
+
+The [Dockerfile](Dockerfile) builds the Java 25 application using the committed
+Maven wrapper in a JDK stage, then copies the runnable JAR into a JRE stage.
+The [container profile](src/main/resources/application-container.properties)
+uses the isolated Compose PostgreSQL database, read-only secret files,
+restricted runtime identities and private scanner/database/mail networks.
+The backend is not host-published; NGINX forwards browser API requests to it.
+Its management health endpoint is restricted to container loopback.
+
+Use the [local container operator](../docker/container/README.md) from the
+repository root for build, initialization and startup. Flyway remains disabled
+in the runtime; the container migration operator uses the separate isolated
+database on port 15432. Do not supply the shared private environment or reuse
+its passwords for the containerized installation.
 
 ## Source layout
 
@@ -80,4 +98,7 @@ accounts without granting management access. Report PDF/XLSX uses the current
 approved logo and names after protected report authorization. See
 [Browser verification, messages and report exports](../docs/frontend/verification-messaging-and-reports.md)
 and [branding contracts](../docs/appearance-and-branding.md). The accepted
-local schema is V192; the migration operator remains separate from startup.
+local schema is V193; the migration operator remains separate from startup.
+V193 corrects the protected initial-access predicate owner and four foundational
+application SELECT privileges while keeping the internal helper private. No
+new direct write permissions are introduced.
