@@ -31,6 +31,11 @@ service, with no SMTP credentials. Self-service recovery is disabled by
 default and can be explicitly enabled for this local-only stack. Assisted
 privileged-account recovery remains disabled.
 
+NGINX uses a fixed backend upstream with Docker DNS re-resolution, requiring
+NGINX 1.27.3 or newer. The browser-facing API remains accessible; the backend
+management port remains private. The TLS client creates an SSL socket directly
+and authenticates the configured endpoint before sending scan data.
+
 The reverse proxy does not establish a trusted forwarded client identity. The
 existing rate-limiting policy sees the proxy address for the containerized
 installation. Public deployment and trusted proxy configuration are separate

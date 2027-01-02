@@ -29,15 +29,18 @@ class ProjectClamAvClientTest {
     static Path directory;
     private static SSLContext trustedServer;
     private static SSLContext wrongServer;
+    private static SSLContext dnsServer;
     private static final String HOST = "127.0.0.1";
     private static final String TRUSTED = "trusted";
     private static final String WRONG = "wrong";
+    private static final String DNS = "dns";
     private static final String ERROR = "ERROR";
 
     @BeforeAll
     static void createCertificates() throws Exception {
         trustedServer = certificate(TRUSTED, "ip:" + HOST);
         wrongServer = certificate(WRONG, "ip:127.0.0.2");
+        dnsServer = certificate(DNS, "dns:scanner-tls");
     }
 
     private static SSLContext certificate(String name, String san) throws Exception {
@@ -131,6 +134,11 @@ class ProjectClamAvClientTest {
     @Test
     void trustedCertificateWithWrongIdentityFailsClosed() throws Exception {
         verifyRejected(wrongServer, trust(WRONG));
+    }
+
+    @Test
+    void dnsOnlyCertificateCannotAuthenticateLoopbackIp() throws Exception {
+        verifyRejected(dnsServer, trust(DNS));
     }
 
     @Test

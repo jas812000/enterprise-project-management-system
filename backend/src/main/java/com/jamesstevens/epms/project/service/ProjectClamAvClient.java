@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -91,27 +90,23 @@ public final class ProjectClamAvClient {
 
     private String transmit(byte[] content) throws IOException, GeneralSecurityException {
         SSLContext context = scannerContext();
-        try (Socket connection = new Socket()) {
-            connection.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
-            connection.setSoTimeout(TIMEOUT_MS);
-            // The layered socket authenticates the configured service name, not a reverse DNS name.
-            try (SSLSocket socket = (SSLSocket) context.getSocketFactory()
-                    .createSocket(connection, host, port, true)) {
-                SSLParameters parameters = socket.getSSLParameters();
-                parameters.setEndpointIdentificationAlgorithm("HTTPS");
-                parameters.setProtocols(new String[] {"TLSv1.3", "TLSv1.2"});
-                socket.setSSLParameters(parameters);
-                socket.setSoTimeout(TIMEOUT_MS);
-                socket.startHandshake();
-                try (DataOutputStream output = new DataOutputStream(socket.getOutputStream());
-                        InputStream input = socket.getInputStream()) {
-                    output.write("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII));
-                    output.writeInt(content.length);
-                    output.write(content);
-                    output.writeInt(0);
-                    output.flush();
-                    return readOutcome(socket, input);
-                }
+        try (SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket()) {
+            SSLParameters parameters = socket.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            parameters.setProtocols(new String[] {"TLSv1.3", "TLSv1.2"});
+            socket.setSSLParameters(parameters);
+            // Connect using the configured endpoint name and retain both bounded timeouts.
+            socket.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
+            socket.setSoTimeout(TIMEOUT_MS);
+            socket.startHandshake();
+            try (DataOutputStream output = new DataOutputStream(socket.getOutputStream());
+                    InputStream input = socket.getInputStream()) {
+                output.write("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII));
+                output.writeInt(content.length);
+                output.write(content);
+                output.writeInt(0);
+                output.flush();
+                return readOutcome(socket, input);
             }
         }
     }
