@@ -702,6 +702,35 @@ class EmployeeJobFoundationIntegrationTest {
         }
     }
 
+    @Test
+    void restrictedApplicationCanEvaluateInitialAccessWithoutExposingInternalHelper() throws SQLException {
+        try (Connection c = connect()) {
+            UUID unassigned = user(c, organizationId, "InitialAccessRestricted");
+            assertTrue(flag(c, """
+                    SELECT prosecdef AND pg_get_userbyid(proowner)='epms_rbac_function_owner'
+                     AND proconfig @> ARRAY['search_path=pg_catalog']
+                    FROM pg_proc WHERE oid=to_regprocedure('public.epms_employee_initial_access_restricted(uuid)')
+                    """));
+            execute(c, "SET ROLE epms_app");
+            assertTrue(flag(c, "SELECT current_user='epms_app'"));
+            assertTrue(flag(c, "SELECT NOT public.epms_employee_initial_access_restricted(?)", bootstrapAdmin));
+            assertTrue(flag(c, "SELECT public.epms_employee_initial_access_restricted(?)", unassigned));
+            assertTrue(flag(c, """
+                    SELECT NOT has_function_privilege(current_user,
+                     'public.epms_project_recipient_eligible(uuid,uuid)','EXECUTE')
+                     AND NOT has_table_privilege(current_user,'public.users','INSERT,UPDATE,DELETE')
+                    """));
+            assertTrue(flag(c, """
+                    SELECT bool_and(has_table_privilege(current_user,t.name,'SELECT'))
+                    FROM (VALUES ('public.users'),('public.organizations'),
+                      ('public.account_types'),('public.departments')) t(name)
+                    """));
+            execute(c, "RESET ROLE");
+            assertNotNull(runtimeJdbc().queryForObject(
+                    "SELECT public.epms_employee_action_inbox(?,?)", String.class, bootstrapAdmin, 0));
+        }
+    }
+
     private static Connection connect() throws SQLException {
         return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
     }

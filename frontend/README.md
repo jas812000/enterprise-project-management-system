@@ -14,6 +14,20 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite listens on loopback and forwards `/api` to `http://127.0.0.1:8080` by default. For a different local backend origin, copy `.env.example` to `.env.local` and configure `EPMS_BACKEND_URL`. The proxy accepts only loopback HTTP(S) origins. Stop Vite with Control+C. Production hosting must provide equivalent same-origin API routing; the Vite development server is not a production server.
 
+## Containerized frontend
+
+The [Dockerfile](Dockerfile) uses Node.js 24 and `npm ci` to build the React
+assets, then copies the build into an unprivileged NGINX image.
+[nginx.conf](nginx.conf) serves the SPA, forwards relative API requests to the
+private backend and exposes a frontend health path. No Vite development server
+runs in this container. Use the [container operator](../docker/container/README.md)
+to build and start both application services. Open http://localhost:8088.
+
+The server-managed authentication cookie is shared among tabs in the same
+browser profile. Sign out before switching accounts there, or use independent
+browser profiles or browsers to test several roles concurrently. Do not share
+cookies or credentials between profiles.
+
 ## Implemented browser functionality
 
 - Sign In, session restoration, sign-out, required and voluntary password changes, accessible clear and password-visibility controls.
@@ -68,7 +82,8 @@ Dashboard metrics and drilldowns use current authorized server responses. Accoun
 ## Browser verification, messages and exports
 
 Read [Browser verification, messages and report exports](../docs/frontend/verification-messaging-and-reports.md)
-for the V192 behavior and local test baseline. Messages and Notifications are
+for the messaging and reporting behavior and V192 test baseline. The container
+installation has subsequently been verified at V193. Messages and Notifications are
 separate workspaces. The task report workspace is inside the authorized task list,
 independent of task board filters. Reports use the approved shared organization
 branding and never grant additional resource scope. Browser image preparation

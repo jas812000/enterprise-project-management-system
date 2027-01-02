@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +22,8 @@ import javax.net.ssl.TrustManagerFactory;
 /** Authenticated local TLS clamd INSTREAM client. An incomplete or unknown response never releases content. */
 public final class ProjectClamAvClient {
     private static final byte IPV4_LOOPBACK_FIRST_OCTET = 127;
+    private static final String LOOPBACK = ipv4Loopback();
+    private static final String CONTAINER_SCANNER = "scanner-tls";
     private static final int TIMEOUT_MS = 10_000;
     private static final int MAX_CONTENT = 1_048_576;
     private static final int MAX_PHOTO_CONTENT = 25 * 1_048_576;
@@ -30,19 +33,39 @@ public final class ProjectClamAvClient {
     private static final String CLEAN_RESPONSE = "stream: OK";
     private final int port;
     private final Path certificate;
+    private final String host;
 
     public ProjectClamAvClient(int port) {
         this(port, Path.of(System.getProperty("epms.clamav.certificate",
                 Path.of(System.getProperty("user.home"), ".config", "epms",
-                        "clamav-tls", "server.crt").toString())));
+                        "clamav-tls", "server.crt").toString())),
+                System.getProperty("epms.clamav.host", LOOPBACK));
     }
 
     /* default */ ProjectClamAvClient(int port, Path certificate) {
+        this(port, certificate, LOOPBACK);
+    }
+
+    /* default */ ProjectClamAvClient(int port, Path certificate, String host) {
         if (port < 1 || port > MAX_PORT) {
             throw new IllegalArgumentException("Invalid clamd port");
         }
+        if (!LOOPBACK.equals(host) && !CONTAINER_SCANNER.equals(host)) {
+            throw new IllegalArgumentException("Unsupported clamd endpoint");
+        }
         this.port = port;
         this.certificate = certificate;
+        this.host = host;
+    }
+
+    private static String ipv4Loopback() {
+        // Preserve the IPv4 certificate identity used by the existing local scanner.
+        try {
+            return InetAddress.getByAddress(
+                    new byte[] {IPV4_LOOPBACK_FIRST_OCTET, 0, 0, 1}).getHostAddress();
+        } catch (UnknownHostException exception) {
+            throw new IllegalStateException("Invalid IPv4 loopback address", exception);
+        }
     }
 
     public String scan(byte[] content) {
@@ -56,31 +79,36 @@ public final class ProjectClamAvClient {
     private String scanBounded(byte[] content, int limit) {
         String result = ERROR;
         if (content != null && content.length > 0 && content.length <= limit) {
-            try (SSLSocket socket = (SSLSocket) scannerContext().getSocketFactory().createSocket()) {
-                SSLParameters parameters = socket.getSSLParameters();
-                parameters.setEndpointIdentificationAlgorithm("HTTPS");
-                parameters.setProtocols(new String[] {"TLSv1.3", "TLSv1.2"});
-                socket.setSSLParameters(parameters);
-                // Docker publishes only IPv4 loopback; retain the IP certificate identity.
-                String loopback = InetAddress.getByAddress(
-                        new byte[] {IPV4_LOOPBACK_FIRST_OCTET, 0, 0, 1}).getHostAddress();
-                socket.connect(new InetSocketAddress(loopback, port), TIMEOUT_MS);
-                socket.setSoTimeout(TIMEOUT_MS);
-                socket.startHandshake();
-                try (DataOutputStream output = new DataOutputStream(socket.getOutputStream());
-                        InputStream input = socket.getInputStream()) {
-                    output.write("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII));
-                    output.writeInt(content.length);
-                    output.write(content);
-                    output.writeInt(0);
-                    output.flush();
-                    result = readOutcome(socket, input);
-                }
+            try {
+                result = transmit(content);
             } catch (IOException | GeneralSecurityException exception) {
                 result = ERROR;
             }
         }
         return result;
+    }
+
+    private String transmit(byte[] content) throws IOException, GeneralSecurityException {
+        SSLContext context = scannerContext();
+        try (SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket()) {
+            SSLParameters parameters = socket.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            parameters.setProtocols(new String[] {"TLSv1.3", "TLSv1.2"});
+            socket.setSSLParameters(parameters);
+            // Connect using the configured endpoint name and retain both bounded timeouts.
+            socket.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
+            socket.setSoTimeout(TIMEOUT_MS);
+            socket.startHandshake();
+            try (DataOutputStream output = new DataOutputStream(socket.getOutputStream());
+                    InputStream input = socket.getInputStream()) {
+                output.write("zINSTREAM\0".getBytes(StandardCharsets.US_ASCII));
+                output.writeInt(content.length);
+                output.write(content);
+                output.writeInt(0);
+                output.flush();
+                return readOutcome(socket, input);
+            }
+        }
     }
 
     private SSLContext scannerContext() throws IOException, GeneralSecurityException {

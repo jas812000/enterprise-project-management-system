@@ -121,5 +121,7 @@ V191 adds versioned application-name branding; V192 exposes minimal shared
 published branding to eligible accounts. No new direct runtime table grants.
 Apply through the existing migration operator with reviewed checksums, isolated
 rehearsal, recovery point and temporary owner grants removed and audited. V192
-is the accepted local schema; no pending versions. Further deployment and
-production hardening remain later milestones.
+is the messaging and branding checkpoint. Both local databases subsequently
+passed migration and audit at V193 with zero pending versions. The independent
+[local Docker installation](../../docker/container/README.md) has passed browser
+and restart acceptance; production deployment and hardening remain later work.

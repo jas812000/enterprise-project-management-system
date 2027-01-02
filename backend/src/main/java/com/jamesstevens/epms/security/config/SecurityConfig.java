@@ -5,6 +5,7 @@ import com.jamesstevens.epms.security.service.AssistedRecoveryService;
 import com.jamesstevens.epms.security.web.UnifiedRecoveryLoginFilter;
 import com.jamesstevens.epms.security.web.AuthenticationRateLimitFilter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import com.jamesstevens.epms.security.web.EpmsAuthenticationFailureHandler;
 import com.jamesstevens.epms.security.web.PersistentServletSessionHandler;
 
@@ -73,30 +74,35 @@ public class SecurityConfig {
             AuthenticatedSessionValidationFilter sessionValidationFilter,
             AuthenticationRateLimitFilter rateLimitFilter,
             PersistentServletSessionHandler persistentSessions,
-            ObjectProvider<AssistedRecoveryService> assistedRecovery) {
+            ObjectProvider<AssistedRecoveryService> assistedRecovery,
+            @Value("${epms.container.health-enabled:false}") boolean containerHealthEnabled) {
 
         HttpSessionCsrfTokenRepository csrfRepository =
                 new HttpSessionCsrfTokenRepository();
 
         http
                 .authenticationProvider(provider)
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/auth/csrf",
-                                "/api/auth/recovery/status",
-                                "/api/auth/recovery/assisted/session"
-                        ).permitAll()
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/api/auth/login",
-                                "/api/auth/recovery/request",
-                                "/api/auth/recovery/complete",
-                                "/api/auth/recovery/assisted/sign-in",
-                                "/api/auth/recovery/assisted/change-password"
-                        ).permitAll()
-                        .anyRequest().authenticated()
-                )
+                .authorizeHttpRequests(authorize -> {
+                    if (containerHealthEnabled) {
+                        authorize.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll();
+                    }
+                    authorize
+                            .requestMatchers(
+                                    HttpMethod.GET,
+                                    "/api/auth/csrf",
+                                    "/api/auth/recovery/status",
+                                    "/api/auth/recovery/assisted/session"
+                            ).permitAll()
+                            .requestMatchers(
+                                    HttpMethod.POST,
+                                    "/api/auth/login",
+                                    "/api/auth/recovery/request",
+                                    "/api/auth/recovery/complete",
+                                    "/api/auth/recovery/assisted/sign-in",
+                                    "/api/auth/recovery/assisted/change-password"
+                            ).permitAll()
+                            .anyRequest().authenticated();
+                })
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                 )

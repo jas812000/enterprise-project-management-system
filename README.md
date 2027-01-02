@@ -84,7 +84,7 @@ for acceptance testing and troubleshooting.
 | Spring Boot Test / MockMvc | Verifies application contexts, HTTP request handling and security boundaries. |
 | Testcontainers | Creates disposable PostgreSQL instances for realistic integration and migration tests without modifying the persistent EPMS database. |
 | Maven Surefire | Executes the backend test suite and produces test reports. |
-| Docker Desktop | Provides the local container runtime for Testcontainers and ClamAV. |
+| Docker Desktop | Provides the local container runtime for Testcontainers, malware scanning and the independent full EPMS installation. |
 
 ### Quality assurance and continuous integration
 
@@ -171,14 +171,26 @@ Mandatory pull request CI checks remain required before merge.
 | Vitest, React Testing Library and jsdom | Component, behavior and integration-contract tests. |
 | ESLint | TypeScript and React source checks. |
 
+### Local application containerization
+
+| Technology | Purpose in EPMS |
+| --- | --- |
+| Docker and Docker Compose | Build and coordinate a separate six-service local EPMS installation with its own database, networking, secrets and volumes. |
+| NGINX | Serves the compiled React application and proxies same-origin API requests to the private Spring Boot service. |
+| Eclipse Temurin | Java 25 JDK build and JRE runtime images for the backend. |
+| Mailpit | Captures synthetic password recovery email inside the local development environment; no delivery to external recipients. |
+
+The [container operation guide](docker/container/README.md) documents first-time
+setup, runtime boundaries, optional password recovery and safe shutdown.
+
 ### Planned technologies and integrations
 
 | Technology | Intended purpose |
 | --- | --- |
 | Kubernetes | Container orchestration and deployment management for production deployment. |
 
-Docker is already used for local testing and malware scanning; full application
-containerization and production deployment remain future work.
+The full local Docker Compose installation has been implemented and verified.
+Production deployment and Kubernetes orchestration remain planned work.
 
 ## Application capabilities and limitations
 
@@ -197,10 +209,57 @@ Use the independent migration operator before starting the backend. Local tests,
 - `tools/database/` — Independent Flyway operator, migration prerequisites and tests
 - `quality/` — EPMS installation of the portable Quality Gates Framework
 - `diagrams/` — Editable diagrams and exported images
-- `docker/` — Docker-related configuration
+- [`docker/container/`](docker/container/README.md) — independent local application operator and operating guide
+- `compose.yaml` — six-service local EPMS Compose definition
+- `docker/clamav/` and `docker/mailpit/` — separate host-development services
 - `kubernetes/` — Kubernetes configuration
 - `postman/` — Postman API collections
 - `.github/` — GitHub configuration and workflows
+
+## Run EPMS with Docker locally
+
+The existing host development workflow below remains supported. The containerized
+installation is independent and can run alongside it; it uses a different
+database, configuration, service names and browser origin.
+
+| Component | Host development | Independent container installation |
+| --- | --- | --- |
+| Browser | http://127.0.0.1:5173 | http://localhost:8088 |
+| Backend | http://127.0.0.1:8080 | Private; NGINX proxies API requests |
+| PostgreSQL | 127.0.0.1:5432 | 127.0.0.1:15432 (operator only) |
+| ClamAV TLS | 127.0.0.1:3311 | Private scanner-tls service |
+| Mailpit UI | http://127.0.0.1:8025, when started | http://127.0.0.1:18025 |
+
+From the repository root, with Docker Desktop running, perform first-time setup
+using the [container operation guide](docker/container/README.md). It explains
+independent credentials, migration backups, explicit initial organization and
+administrator bootstrap. Do not source the shared environment for container
+operations. For an already initialized installation:
+
+```sh
+python3 docker/container/manage.py up
+python3 docker/container/manage.py status
+```
+
+Open http://localhost:8088. Stop only this Compose project with:
+
+```sh
+python3 docker/container/manage.py stop
+```
+
+The named database and malware signature volumes and private configuration are
+retained. Rebuild images after reviewed application source changes; use the
+container operator for migrations, not ad hoc grants or automatic startup
+migration. Do not remove volumes to troubleshoot a retained installation.
+
+Use the same browser profile for one account at a time. Separate browser
+profiles or browsers allow independent role-based acceptance test sessions.
+
+This is a local development installation, not an internet-facing deployment.
+The three published host ports bind to loopback; the backend and scanner
+endpoints are private. Production proxy identity, HTTPS, external mail,
+secret management, operational backups and orchestration require separate
+deployment design and verification.
 
 ## Daily Development Procedures
 
@@ -491,8 +550,10 @@ replies and scoped Reply All. External stakeholder contacts remain one-to-one
 with authorized effective project managers. Published organization and application
 names and clean logo are shared across eligible accounts, including restricted
 assistants and stakeholders. Portfolio and Task reports provide native CSV, Excel
-and PDF downloads within current authorization. The local protected schema is V192;
-V189–V192 established messaging and shared branding. See [Browser verification, messages and report exports](docs/frontend/verification-messaging-and-reports.md)
+and PDF downloads within current authorization. Both accepted local databases
+are at V193 with zero pending migrations. V189–V192 established messaging and
+shared branding; V193 corrects restricted initial-access function ownership and
+foundational application reads. See [Browser verification, messages and report exports](docs/frontend/verification-messaging-and-reports.md)
 for behavior, limitations and verification. The frontend regression suite contains
 504 passing tests at the accepted checkpoint. Existing hosted gates remain required;
-frontend CI/CD and production packaging are later milestones.
+frontend CI/CD and production deployment are later milestones.

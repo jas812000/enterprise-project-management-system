@@ -20,9 +20,21 @@ A configured Spring Mail sender sends an owner-only reset link, whose token is i
 
 `docker compose -f docker/mailpit/compose.yaml up -d` starts a pinned, local-only Mailpit container, binding SMTP on `127.0.0.1:1025` and the web inbox on `127.0.0.1:8025`. Use only disposable synthetic addresses and data. Stop the service after testing. The capture server is not for production use and does not relay mail. Automated tests use simulated delivery and a disposable Mailpit container; no real email is sent.
 
+### Independent containerized development
+
+The full local Compose installation uses its own Mailpit service on a private
+network. Its web inbox is http://127.0.0.1:18025; SMTP is not published.
+Use the [container operator](../../docker/container/README.md) to explicitly
+enable or disable local self-service recovery. The optional local preference
+survives stack restart. Recovery links target http://localhost:8088. Mail is
+captured locally and not relayed; the Mailpit message store is temporary.
+Ordinary email reset remains restricted to eligible accounts; assisted
+privileged-account recovery is disabled in this stack. The separate
+host-development Mailpit instructions above remain unchanged.
+
 ### Transport configuration
 
-The recovery service and custom mail configuration activate only when `EPMS_PASSWORD_RECOVERY_ENABLED=true`; enable only in an approved environment. Defaults leave recovery disabled. Production transport requires authenticated SMTP and mandatory STARTTLS with certificate hostname verification. The configured public origin must be HTTPS; local development permits only loopback HTTP/HTTPS origins. Keep mail credentials in the existing private environment/configuration outside Git. No credentials are committed. The application does not derive the reset-link origin from an HTTP Host header.
+For the host-development or approved non-container runtime, the recovery service and custom mail configuration activate only when `EPMS_PASSWORD_RECOVERY_ENABLED=true`; enable only in an approved environment. Defaults leave recovery disabled. Production transport requires authenticated SMTP and mandatory STARTTLS with certificate hostname verification. The configured public origin must be HTTPS; local development permits only loopback HTTP/HTTPS origins. Keep mail credentials in the existing private environment/configuration outside Git. No credentials are committed. The application does not derive the reset-link origin from an HTTP Host header.
 
 | Environment variable | Purpose |
 | --- | --- |

@@ -1,0 +1,174 @@
+# Independent, local-development EPMS installation. Use docker/container/manage.py.
+name: epms-container
+services:
+  db:
+    image: ${EPMS_CONTAINER_POSTGRES_IMAGE:?Run container prepare first}
+    environment:
+      POSTGRES_USER: epms_container_admin
+      POSTGRES_DB: epms
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    secrets:
+      - admin_password
+    volumes:
+      - db-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:15432:5432"
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "epms_container_admin", "-d", "epms"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 30
+    restart: "no"
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        JDK_IMAGE: ${EPMS_CONTAINER_JDK_IMAGE:?Run container prepare first}
+        JRE_IMAGE: ${EPMS_CONTAINER_JRE_IMAGE:?Run container prepare first}
+    image: epms-container-backend:local
+    user: "${EPMS_CONTAINER_UID:?Run container prepare first}:${EPMS_CONTAINER_GID:?Run container prepare first}"
+    environment:
+      SPRING_PROFILES_ACTIVE: container
+      EPMS_CONTAINER_DB_HOST: db
+      EPMS_CONTAINER_RECOVERY_ENABLED: "${EPMS_CONTAINER_RECOVERY_ENABLED:-false}"
+      HOME: /tmp
+    secrets:
+      - source: app_password
+        target: EPMS_DB_PASSWORD
+      - source: rbac_password
+        target: EPMS_RBAC_PASSWORD
+      - source: scanner_password
+        target: EPMS_PROJECT_ATTACHMENTS_SCANNER_PASSWORD
+      - source: rate_hmac
+        target: EPMS_RATE_LIMIT_HMAC_KEY
+      - source: audit_hmac
+        target: EPMS_AUTH_AUDIT_HMAC_KEY
+      - source: scanner_certificate
+        target: /run/epms/server.crt
+    depends_on:
+      db:
+        condition: service_healthy
+      scanner-tls:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    networks:
+      - web
+      - data
+      - scanner-access
+      - mail
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 18
+    restart: "no"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NODE_IMAGE: ${EPMS_CONTAINER_NODE_IMAGE:?Run container prepare first}
+        NGINX_IMAGE: ${EPMS_CONTAINER_NGINX_IMAGE:?Run container prepare first}
+    image: epms-container-frontend:local
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:8080"
+    networks:
+      - web
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: "no"
+
+  clamav:
+    image: ${EPMS_CONTAINER_CLAMAV_IMAGE:?Run container prepare first}
+    volumes:
+      - scanner-signatures:/var/lib/clamav
+    networks:
+      - scanner-engine
+    restart: "no"
+
+  scanner-tls:
+    build:
+      context: ./docker/clamav
+      args:
+        STUNNEL_BASE_IMAGE: ${EPMS_CONTAINER_STUNNEL_BASE:?Run container prepare first}
+    image: epms-container-scanner-tls:local
+    user: "${EPMS_CONTAINER_UID:?Run container prepare first}:${EPMS_CONTAINER_GID:?Run container prepare first}"
+    depends_on:
+      clamav:
+        condition: service_healthy
+    secrets:
+      - source: scanner_certificate
+        target: /run/epms/server.crt
+      - source: scanner_key
+        target: /run/epms/server.key
+    networks:
+      - scanner-access
+      - scanner-engine
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  mailpit:
+    image: ${EPMS_CONTAINER_MAILPIT_IMAGE:?Run container prepare first}
+    ports:
+      - "127.0.0.1:18025:8025"
+    environment:
+      MP_MAX_MESSAGES: "100"
+    tmpfs:
+      - /data
+    networks:
+      - mail
+    restart: "no"
+
+networks:
+  web:
+  data:
+  scanner-access:
+    internal: true
+  scanner-engine:
+  mail:
+
+volumes:
+  db-data:
+  scanner-signatures:
+
+secrets:
+  admin_password:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/admin_password
+  app_password:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/app_password
+  rbac_password:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/rbac_password
+  scanner_password:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/scanner_password
+  rate_hmac:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/rate_hmac
+  audit_hmac:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/audit_hmac
+  scanner_certificate:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/server.crt
+  scanner_key:
+    file: ${EPMS_CONTAINER_DIR:?Run container prepare first}/server.key
